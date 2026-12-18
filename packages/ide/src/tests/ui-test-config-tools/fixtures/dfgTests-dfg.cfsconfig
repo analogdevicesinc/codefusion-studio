@@ -19,7 +19,7 @@
       "PlatformConfig": {
         "ProjectName": "m55",
         "ZephyrVersion": "4.2.0",
-        "ZephyrBoardName": "granite_fpga/adau2042/css"
+        "ZephyrBoardName": "dfgboard/dfgtests/css"
       },
       "Partitions": [],
       "Peripherals": []
@@ -34,7 +34,7 @@
       "PlatformConfig": {
         "ProjectName": "hifi",
         "ZephyrVersion": "4.2.0",
-        "ZephyrBoardName": "granite_fpga/adau2042/dss"
+        "ZephyrBoardName": "dfgboard/dfgtests/dss"
       },
       "Partitions": [],
       "Peripherals": []

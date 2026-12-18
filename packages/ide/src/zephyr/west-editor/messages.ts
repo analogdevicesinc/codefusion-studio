@@ -15,8 +15,11 @@
 
 import type { NotificationType, RequestType } from "vscode-messenger-common";
 import type {
+  WestEditorAccess,
   WestManifest,
   WestManifestImport,
+  WestProjectResolution,
+  WestProjectResolutionFailures,
   WestProjectStatuses,
 } from "./types";
 
@@ -50,6 +53,40 @@ export const westEditorOpenManifestRequest: RequestType<string, void> = {
   method: "open-west-manifest",
 };
 
+/** Webview -> extension: reveal a project folder in the Explorer. */
+export const westEditorRevealProjectRequest: RequestType<
+  { name: string; path: string },
+  void
+> = {
+  method: "reveal-west-project",
+};
+
+/**
+ * Webview -> extension: settle a project whose checkout and manifest differ.
+ * `update-manifest` writes the checked-out commit into the open document;
+ * `update-project` saves the document and runs `west update` on the project.
+ * Fails with the reason when it could not be applied.
+ */
+export const westEditorResolveProjectRequest: RequestType<
+  { name: string; action: WestProjectResolution },
+  void
+> = {
+  method: "resolve-west-project",
+};
+
+/**
+ * Webview -> extension: {@link westEditorResolveProjectRequest} for several
+ * projects at once, with a single manifest edit and status refresh. Answers
+ * with the projects that failed; fails as a whole only when none could be
+ * tried, such as outside a west workspace.
+ */
+export const westEditorResolveProjectsRequest: RequestType<
+  { names: string[]; action: WestProjectResolution },
+  WestProjectResolutionFailures
+> = {
+  method: "resolve-west-projects",
+};
+
 /**
  * Webview -> extension: open the document in the text editor with the given
  * offsets selected, typically the span of a YAML error.
@@ -70,8 +107,9 @@ export const westEditorChangedNotification: NotificationType<void> = {
 };
 
 /**
- * Webview -> extension: compare each project on disk with the workspace.
- * The host reads the open document itself.
+ * Webview -> extension: compare each project on disk with the workspace, as
+ * last read. The host reads the open document itself; later changes come
+ * with {@link westEditorStatusChangedNotification}.
  */
 export const westEditorProjectStatusRequest: RequestType<
   void,
@@ -81,9 +119,31 @@ export const westEditorProjectStatusRequest: RequestType<
 };
 
 /**
- * Extension -> webview: project statuses may have changed (the manifest was
- * saved, or the panel is visible again). The webview should re-request.
+ * Extension -> webview: project statuses changed (a project changed on disk,
+ * the manifest was saved, or the panel is visible again). Carries them all.
  */
-export const westEditorStatusChangedNotification: NotificationType<void> = {
-  method: "west-project-statuses-changed",
+export const westEditorStatusChangedNotification: NotificationType<WestProjectStatuses> =
+  {
+    method: "west-project-statuses-changed",
+  };
+
+/** Webview -> extension: whether the editor may change the open manifest. */
+export const westEditorAccessRequest: RequestType<void, WestEditorAccess> = {
+  method: "get-west-editor-access",
+};
+
+/**
+ * Webview -> extension: make a manifest outside the workspace editable in this
+ * editor. Fails for a `package` manifest, which stays read-only.
+ */
+export const westEditorUnlockRequest: RequestType<void, void> = {
+  method: "unlock-west-editor",
+};
+
+/**
+ * Extension -> webview: the access may have changed (workspace folders,
+ * installed packages or tool search folders). The webview should re-request.
+ */
+export const westEditorAccessChangedNotification: NotificationType<void> = {
+  method: "west-editor-access-changed",
 };

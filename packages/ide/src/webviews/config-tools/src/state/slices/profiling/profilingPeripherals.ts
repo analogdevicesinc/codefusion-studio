@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,9 +14,31 @@
  */
 
 import type {SocPeripheral, ZephelinInterface} from 'cfs-types';
+import {getProjectInfoList} from '../../../utils/config';
+import {getIsPeripheralConfigAvailable} from '../../../utils/soc-peripherals';
 
 const interfaces = new Set<ZephelinInterface>();
 let uartPorts: Record<string, SocPeripheral> = {};
+
+/**
+ * Determines whether the Profiling screen should be available.
+ *
+ * @returns `true` when profiling is supported and any project targets Zephyr.
+ */
+export function getIsProfilingAvailable(): boolean {
+	return (
+		getIsProfilingSupported() &&
+		(getProjectInfoList()?.some(
+			p => p.FirmwarePlatform === 'zephyr'
+		) ??
+			false)
+	);
+}
+
+// The trace interface (UART/USB) is configured in Peripheral Allocation.
+function getIsProfilingSupported(): boolean {
+	return getIsPeripheralConfigAvailable();
+}
 
 export function getInterfaces() {
 	return Array.from(interfaces);

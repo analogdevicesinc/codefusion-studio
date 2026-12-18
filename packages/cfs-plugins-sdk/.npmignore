@@ -1,0 +1,7 @@
+# Replaces .gitignore for npm pack/publish, so keep these in sync with .gitignore
+*-debug.log
+*-error.log
+
+# Agent instructions for monorepo contributors
+AGENTS.md
+CLAUDE.md

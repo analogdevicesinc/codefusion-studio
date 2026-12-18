@@ -67,6 +67,15 @@ export function getCoreMemoryDictionary(): Record<
 	return coreMemoryDictionary;
 }
 
+/**
+ * Determines whether the Memory Allocation screen should be available.
+ *
+ * @returns `true` when any core defines memory blocks.
+ */
+export function getIsMemoryConfigAvailable(): boolean {
+	return Object.keys(getCoreMemoryDictionary()).length > 0;
+}
+
 // For Cypress Tests.
 // Should be called in tests to ensure clean state.
 export function resetCoreMemoryDictionary() {

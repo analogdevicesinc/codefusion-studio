@@ -39,6 +39,23 @@ export type PlatformId =
 	(typeof PLATFORM_IDS)[keyof typeof PLATFORM_IDS];
 
 /**
+ * Checks whether a firmware platform setting value names Zephyr
+ * (case-insensitive).
+ *
+ * @param firmwarePlatform - A firmware platform setting value, such as
+ * `cfs.project.firmwarePlatform`.
+ * @returns `true` when the firmware platform is Zephyr.
+ */
+export function isZephyrFirmwarePlatform(
+	firmwarePlatform: unknown
+): boolean {
+	return (
+		typeof firmwarePlatform === "string" &&
+		firmwarePlatform.toLowerCase() === PLATFORM_IDS.ZEPHYR
+	);
+}
+
+/**
  * Tool id of the Zephyr ARM toolchain package. Like every Zephyr SDK toolchain
  * package it includes the Zephyr SDK host-tools (`cmake/Zephyr-sdkConfig.cmake`);
  * Xtensa projects, whose compiler ships separately, take the host-tools from

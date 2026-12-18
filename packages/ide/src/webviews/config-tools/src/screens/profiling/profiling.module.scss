@@ -22,7 +22,7 @@
 	flex-direction: column;
 	align-items: center;
 	padding: layout.$spacing-9;
-	padding-bottom: 0;
+	overflow-y: auto;
 }
 
 .container {

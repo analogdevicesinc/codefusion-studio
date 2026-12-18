@@ -18,6 +18,7 @@ import {useLocaleContext} from '../../../common/contexts/LocaleContext';
 import {useCatalogContext} from '../contexts/CatalogContext';
 import {
 	useBoard,
+	useCompatibilityErrors,
 	useCompatibilityStatus,
 	useErrors,
 	useRunModelOn,
@@ -41,7 +42,8 @@ import {
 	Badge,
 	Divider,
 	DropDown,
-	InlineMessage
+	InlineMessage,
+	Tooltip
 } from 'cfs-react-library';
 import Toggle from '../../../common/components/toggle/Toggle';
 import {Spinner} from '../../../common/components/spinner/Spinner';
@@ -204,6 +206,7 @@ function SelectedSocContent({
 	const errors = useErrors();
 
 	const compatStatus = useCompatibilityStatus(soc ?? '');
+	const compatErrors = useCompatibilityErrors(soc ?? '');
 
 	const socData = catalog.find(s => s.name === soc);
 
@@ -310,13 +313,12 @@ function SelectedSocContent({
 							)}
 							{typeof compatStatus === 'object' &&
 								compatStatus[core.dataModelCoreID] !== undefined && (
-									<Badge appearance='secondary'>
-										{compatStatus[core.dataModelCoreID] === 'error'
-											? l10n?.error
-											: compatStatus[core.dataModelCoreID]
-												? l10n?.compatible
-												: l10n?.incompatible}
-									</Badge>
+									<CompatibilityBadge
+										status={compatStatus[core.dataModelCoreID]}
+										errorMessage={
+											compatErrors?.[core.dataModelCoreID]
+										}
+									/>
 								)}
 						</span>
 						<div
@@ -342,4 +344,47 @@ function SelectedSocContent({
 			)}
 		</div>
 	);
+}
+
+// Longer error messages are cut off in the tooltip, the full message is
+// available in the CodeFusion Studio output.
+const MAX_ERROR_TOOLTIP_LENGTH = 250;
+
+function truncateErrorMessage(message: string): string {
+	return message.length > MAX_ERROR_TOOLTIP_LENGTH
+		? `${message.slice(0, MAX_ERROR_TOOLTIP_LENGTH).trimEnd()}…`
+		: message;
+}
+
+function CompatibilityBadge({
+	status,
+	errorMessage
+}: {
+	readonly status: boolean | 'error';
+	readonly errorMessage?: string;
+}) {
+	const l10n = useLocaleContext()?.socSection;
+
+	const badge = (
+		<Badge appearance='secondary'>
+			{status === 'error'
+				? l10n?.error
+				: status
+					? l10n?.compatible
+					: l10n?.incompatible}
+		</Badge>
+	);
+
+	if (status === 'error' && errorMessage) {
+		return (
+			<Tooltip
+				title={truncateErrorMessage(errorMessage)}
+				dataTest='compatibility-error-tooltip'
+			>
+				{badge}
+			</Tooltip>
+		);
+	}
+
+	return badge;
 }

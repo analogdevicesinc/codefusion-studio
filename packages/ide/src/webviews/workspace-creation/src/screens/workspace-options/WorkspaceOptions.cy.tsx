@@ -1,3 +1,25 @@
+/**
+ *
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+// Must be imported first: installs the messenger mock before the
+// webview modules request their startup data.
+import {setupWorkspaceCreationMock} from '../../test-utils/messenger-mocks';
+import {
+	getHostPlatformRequest,
+	getMulticoreTemplatesRequest
+} from '@constants/messages/workspace-creation-messages';
 import {store} from '../../state/store';
 import WorkspaceOptions from './WorkspaceOptions';
 import WrkspFooter from '../../components/WrkspFooter/WrkspFooter';
@@ -32,12 +54,11 @@ const packageId = 'WLP';
 
 describe('WorkspaceOptions', () => {
 	beforeEach(() => {
-		localStorage.setItem('host-platform', JSON.stringify('windows'));
-
 		cy.viewport(1200, 800);
-		localStorage.setItem(
-			'workspace-templates',
-			JSON.stringify([
+
+		setupWorkspaceCreationMock({
+			[getHostPlatformRequest.method]: 'windows',
+			[getMulticoreTemplatesRequest.method]: [
 				{
 					firmwarePlatform: 'Zephyr 3.7',
 					pluginId: 'Hello World',
@@ -85,8 +106,8 @@ describe('WorkspaceOptions', () => {
 						}
 					]
 				}
-			])
-		);
+			]
+		});
 	});
 
 	it('Should display 1 card, template Selection container and the correct page description', () => {

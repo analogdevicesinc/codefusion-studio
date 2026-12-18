@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,6 +15,7 @@
 
 import * as vscode from "vscode";
 import { CoreDumpConfig } from "../types";
+import { selectTaskByName } from "./task-selection";
 import { EXTENSION_ID } from "../../../constants";
 import { Utils } from "../../../utils/utils";
 import path from "path";
@@ -80,18 +81,19 @@ export async function getProjectCoreDumpConfig(
 }
 
 /**
- * Finds a VS Code task by name.
+ * Finds a VS Code task by name, restricted to the given folder when provided.
  */
 export async function findTaskByName(
   name: string,
+  folder?: vscode.WorkspaceFolder,
 ): Promise<vscode.Task | undefined> {
-  const tasks = await vscode.tasks.fetchTasks();
-  return tasks.find((t) => t.name === name);
+  return selectTaskByName(await vscode.tasks.fetchTasks(), name, folder);
 }
 
 /**
  * Prompts the user to select a project folder for core dump analysis.
- * Filters out folders with '.cfs' in the name.
+ * Filters out folders with '.cfs' in the name. Returns undefined if the
+ * user dismisses the picker.
  */
 export async function selectProjectFolder(): Promise<
   vscode.WorkspaceFolder | undefined
@@ -109,7 +111,8 @@ export async function selectProjectFolder(): Promise<
   const selected = await vscode.window.showQuickPick(items, {
     placeHolder: "Select the project for core dump analysis",
   });
-  return projects.find((f) => f.name === selected?.label) || projects[0];
+  if (!selected) return undefined;
+  return projects.find((f) => f.name === selected.label);
 }
 
 /**

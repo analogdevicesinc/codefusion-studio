@@ -35,27 +35,46 @@ import {
 import type {
   BuildStatus,
   DeployStatus,
+  ProfilingCaptureSource,
 } from "../types/ai-hardware-profiling-types";
 import { MessageParticipant } from "vscode-messenger-common";
 import { Utils, getProjectFolderPath } from "../utils/utils";
-import { CfsAiProfilingData, CfsConfig, CfsSocDataModel } from "cfs-types";
+import {
+  CfsAiProfilingData,
+  CfsConfig,
+  CfsSocDataModel,
+  ProfilingAction,
+  ProfilingOutputInterface,
+} from "cfs-types";
 import { IDEShellEnvProvider } from "../toolchains/shell-env-provider";
 import {
   CfsDataModelManager,
-  DEFAULT_SERIAL_PORT_SETTINGS,
-  getWorkspaceSerialSettings,
+  DEFAULT_PROFILING_RUN_ORDER,
+  JLINK_RTT_PORT,
+  aiProfilingRequiresSerialPort,
+  createAiProfilingSourceConfig,
   globFiles,
   readJsonFile,
   Recording,
-  SerialSourceConfig,
   convertTefToReport,
-  type SerialPortSettings,
 } from "cfs-lib";
 import { SerialPort } from "serialport";
 import { startTraceConversion } from "../debug-tools/profiler/trace-conversion-ui-helper";
 import { getTelemetryManager } from "../telemetry/telemetry";
 import { TELEMETRY_ACTIONS } from "../telemetry/action-names";
 import { logger } from "../utils/logger";
+
+/**
+ * Resolves where the traces of an AI profiling setup are captured from.
+ * @param outputInterface - The interface the firmware outputs its traces on.
+ * @returns `"rtt"` when the traces are read through the debugger, `"serial"`
+ * otherwise.
+ */
+function getCaptureSource(
+  outputInterface: ProfilingOutputInterface | undefined,
+): ProfilingCaptureSource {
+  return aiProfilingRequiresSerialPort(outputInterface) ? "serial" : "rtt";
+}
 
 export class AiHardwareProfilingEditor
   implements vscode.CustomTextEditorProvider
@@ -66,6 +85,9 @@ export class AiHardwareProfilingEditor
   private deployStatus: DeployStatus = "undeployed";
   private recording: Recording | undefined;
   private deployStartTime: number | undefined;
+
+  // Track recording error in case it happens while flashing
+  private deploymentRecordingError: Error | undefined;
 
   private projectCfsConfig?: CfsConfig;
   private projectDataModel?: CfsSocDataModel;
@@ -148,10 +170,13 @@ export class AiHardwareProfilingEditor
             debuggers: Object.keys(aiProfilingData.Debuggers ?? {}),
             usbPorts: (await SerialPort.list()).map((port) => port.path),
             port: aiProfilingData.Output?.Port,
+            captureSource: getCaptureSource(aiProfilingData.Output?.Interface),
+            defaultRttPort: JLINK_RTT_PORT,
           },
           profilingConfig: {
             selectedDebugger: aiProfilingData.SelectedDebugger,
             selectedUsbPort: aiProfilingData.SelectedPort,
+            rttPort: aiProfilingData.RttPort,
           },
           applicationStatus: {
             buildStatus: this.buildStatus,
@@ -173,6 +198,7 @@ export class AiHardwareProfilingEditor
           ...currentData,
           SelectedDebugger: config.selectedDebugger,
           SelectedPort: config.selectedUsbPort,
+          RttPort: config.rttPort,
         };
 
         const edit = new vscode.WorkspaceEdit();
@@ -197,12 +223,19 @@ export class AiHardwareProfilingEditor
           document.getText() || "{}",
         );
 
+        if (!aiProfilingData.SelectedDebugger) {
+          vscode.window.showErrorMessage(
+            "Please select a debugger before deploying.",
+          );
+          return;
+        }
+
         if (
-          !aiProfilingData.SelectedDebugger ||
+          aiProfilingRequiresSerialPort(aiProfilingData.Output?.Interface) &&
           !aiProfilingData.SelectedPort
         ) {
           vscode.window.showErrorMessage(
-            "Please select both a debugger and a USB port before deploying.",
+            "Please select a USB port before deploying.",
           );
           return;
         }
@@ -211,33 +244,76 @@ export class AiHardwareProfilingEditor
         telemetryManager.logAction(TELEMETRY_ACTIONS.AI_HW_DEPLOY_STARTED, {});
         this.deployStartTime = Date.now();
 
-        this.updateDeployStatus("deploying");
-        try {
-          await this.startRecording(
-            aiProfilingData.SelectedPort,
-            this.getProfilingOutputFolder(),
-            aiProfilingData.Output.Format === "TEXT" ? "txt" : "ctf",
-            aiProfilingData.Cores?.[0],
-          );
+        const selectedDebugger = aiProfilingData.SelectedDebugger;
+        const selectedPort = aiProfilingData.SelectedPort;
+        const runOrder =
+          aiProfilingData.RunOrder ?? DEFAULT_PROFILING_RUN_ORDER;
 
-          await Utils.executeAndWaitForCFSTask(
-            aiProfilingData.Debuggers[aiProfilingData.SelectedDebugger],
-            { scope: this.taskScope },
-          );
+        this.updateDeployStatus("deploying");
+
+        const actionHandlers: Record<ProfilingAction, () => Promise<unknown>> =
+          {
+            flash: () =>
+              Utils.executeAndWaitForCFSTask(
+                aiProfilingData.Debuggers[selectedDebugger],
+                { scope: this.taskScope },
+              ),
+            capture: () =>
+              this.startRecording(
+                aiProfilingData.Output?.Interface,
+                selectedPort,
+                aiProfilingData.RttPort,
+                this.getProfilingOutputFolder(),
+                aiProfilingData.Output.Format === "TEXT" ? "txt" : "ctf",
+                aiProfilingData.Cores?.[0],
+              ),
+          };
+
+        this.deploymentRecordingError = undefined;
+
+        try {
+          for (const action of runOrder) {
+            await actionHandlers[action]();
+
+            // A recording started earlier in the sequence may have failed
+            // while this action was pending.
+            if (this.deploymentRecordingError) {
+              throw this.deploymentRecordingError;
+            }
+          }
 
           this.updateDeployStatus("running");
+
+          if (aiProfilingData.DebugMessage) {
+            void vscode.window.showInformationMessage(
+              aiProfilingData.DebugMessage,
+            );
+          }
           telemetryManager.logAction(
             TELEMETRY_ACTIONS.AI_HW_DEPLOY_RUNNING,
             {},
           );
         } catch (error) {
+          const isRecordingError = error === this.deploymentRecordingError;
+          this.deploymentRecordingError = undefined;
+
+          // With the default run order the recording is already running when
+          // flashing fails, so release the serial port again.
+          await this.recording?.stop().catch((stopError: unknown) => {
+            logger.error(
+              "Failed to stop recording after deploy error:",
+              stopError,
+            );
+          });
+          this.recording = undefined;
+
           vscode.window.showErrorMessage(`Model Deployment failed: ${error}`);
           console.error("Error during deployment process:", error);
           this.updateDeployStatus("error");
 
           telemetryManager.logAction(TELEMETRY_ACTIONS.AI_HW_DEPLOY_FAILED, {
             errorType: error instanceof Error ? error.name : "UnknownError",
-            stageReached: "deploy",
+            stageReached: isRecordingError ? "recording" : "deploy",
           });
         }
       },
@@ -266,30 +342,62 @@ export class AiHardwareProfilingEditor
   }
 
   private async startRecording(
-    serialPort: string,
+    outputInterface: ProfilingOutputInterface | undefined,
+    serialPort: string | undefined,
+    rttPort: number | undefined,
     outputFolder: string,
     format: "txt" | "ctf",
     coreId?: string,
   ): Promise<void> {
     try {
-      const { baudRate, ...lineOptions } = this.getSerialPortSettings(coreId);
-      const sourceConfig = new SerialSourceConfig(
+      // The serial settings may have changed since the last build in this
+      // editor, e.g. when firmware was rebuilt through the regular tasks.
+      const { cfsConfig } = await this.loadProjectCfsConfig();
+
+      const sourceConfig = createAiProfilingSourceConfig({
+        outputInterface,
         serialPort,
-        baudRate,
-        lineOptions,
-      );
+        rttPort,
+        cfsConfig,
+        coreId,
+      });
 
       void getTelemetryManager().then((telemetryManager) => {
         telemetryManager.logAction(TELEMETRY_ACTIONS.HW_PROFILING_STARTED, {});
       });
 
-      this.recording = await Recording.start({
+      const recording = await Recording.start({
         source: sourceConfig,
         outputFolder,
         format,
       });
+      this.recording = recording;
 
-      this.recording.onError((error) => {
+      recording.onError((error) => {
+        if (this.recording !== recording) {
+          // Late error of a session that has already been released.
+          return;
+        }
+
+        if (this.deployStatus === "deploying") {
+          // Reported by the deployment sequence once the pending action ends.
+          this.deploymentRecordingError ??= new Error(
+            `Recording error: ${error.message}`,
+          );
+          return;
+        }
+
+        // Release the failed session (e.g. its trace file) right away: Stop
+        // is unavailable in the error state, and the next Run starts a new
+        // session.
+        this.recording = undefined;
+        void recording.dispose().catch((disposeError: unknown) => {
+          logger.error(
+            "Failed to dispose recording after recording error:",
+            disposeError,
+          );
+        });
+
         this.updateDeployStatus("error");
         vscode.window.showErrorMessage(`Recording error: ${error.message}`);
         void getTelemetryManager().then((telemetryManager) => {
@@ -304,28 +412,6 @@ export class AiHardwareProfilingEditor
       }`;
       throw new Error(errorMessage);
     }
-  }
-
-  private getSerialPortSettings(
-    coreId: string | undefined,
-  ): Readonly<SerialPortSettings> {
-    const workspaceFile = vscode.workspace.workspaceFile;
-    const project = this.projectCfsConfig?.Projects.find((configuredProject) =>
-      coreId
-        ? configuredProject.CoreId === coreId
-        : configuredProject.Profiling?.Zephelin?.Enabled,
-    );
-
-    if (!workspaceFile || !project) {
-      return DEFAULT_SERIAL_PORT_SETTINGS;
-    }
-
-    return (
-      getWorkspaceSerialSettings(
-        path.dirname(workspaceFile.fsPath),
-        String(project.PlatformConfig?.ProjectName || project.ProjectId),
-      ) ?? DEFAULT_SERIAL_PORT_SETTINGS
-    );
   }
 
   private async stopRecordingAndHandleOutput(): Promise<void> {
@@ -392,27 +478,7 @@ export class AiHardwareProfilingEditor
 
       await Utils.isExtensionReady();
 
-      const workspaceFile = vscode.workspace.workspaceFile;
-
-      const workspacePath = workspaceFile
-        ? path.dirname(workspaceFile.fsPath)
-        : path.join(os.tmpdir(), "cfs").replace(/\\/g, "/");
-
-      const cfsconfig = (
-        await globFiles(["**/*.cfsconfig"], {
-          cwd: workspacePath,
-          deep: 2,
-          absolute: true,
-        })
-      )[0];
-
-      if (!cfsconfig) {
-        throw new Error("No .cfsconfig file found.");
-      }
-
-      const cfsConfig = (await readJsonFile(cfsconfig)) as CfsConfig;
-
-      this.projectCfsConfig = cfsConfig;
+      const { cfsConfig, workspacePath } = await this.loadProjectCfsConfig();
 
       const aiProfilingData: Partial<CfsAiProfilingData> = JSON.parse(
         document.getText() || "{}",
@@ -448,6 +514,41 @@ export class AiHardwareProfilingEditor
       console.error("Error during build process:", error);
       this.updateBuildStatus("error");
     }
+  }
+
+  /**
+   * Reads the workspace's system configuration from disk and caches it, so
+   * changes saved since the last build are picked up.
+   * @returns The system configuration and the root path of the workspace.
+   * @throws When the workspace has no `.cfsconfig` file.
+   */
+  private async loadProjectCfsConfig(): Promise<{
+    cfsConfig: CfsConfig;
+    workspacePath: string;
+  }> {
+    const workspaceFile = vscode.workspace.workspaceFile;
+
+    const workspacePath = workspaceFile
+      ? path.dirname(workspaceFile.fsPath)
+      : path.join(os.tmpdir(), "cfs").replace(/\\/g, "/");
+
+    const cfsconfig = (
+      await globFiles(["**/*.cfsconfig"], {
+        cwd: workspacePath,
+        deep: 2,
+        absolute: true,
+      })
+    )[0];
+
+    if (!cfsconfig) {
+      throw new Error("No .cfsconfig file found.");
+    }
+
+    const cfsConfig = (await readJsonFile(cfsconfig)) as CfsConfig;
+
+    this.projectCfsConfig = cfsConfig;
+
+    return { cfsConfig, workspacePath };
   }
 
   /**

@@ -20,8 +20,7 @@
 .container {
 	position: relative;
 	display: flex;
-	height: 161px;
-	padding: layout.$spacing-4;
+	padding: 36px;
 	justify-content: center;
 	align-items: center;
 	align-self: stretch;
@@ -55,6 +54,23 @@
 .signInHeader {
 	@include fonts.heading-h2;
 	color: colors.$notifications-foreground;
+}
+
+// Spans the banner's width, like the text above it
+.refreshing {
+	align-self: stretch;
+}
+
+.visuallyHidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
 }
 
 .signInDesc {

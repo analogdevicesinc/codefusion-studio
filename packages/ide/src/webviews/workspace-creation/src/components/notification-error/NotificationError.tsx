@@ -25,7 +25,8 @@ export default function NotificationError({
 	error: Errors;
 	testId?: string;
 }>): JSX.Element | undefined {
-	if (!error?.notifications?.length) return undefined;
+	if (!error?.notifications?.length && !error?.messages?.length)
+		return undefined;
 
 	return (
 		<section className={styles.notificationErrorContainer}>
@@ -37,6 +38,19 @@ export default function NotificationError({
 				>
 					<CfsNotification
 						message={ERROR_MESSAGES[errMessageKey]}
+						type='error'
+						testId={testId ?? ''}
+					/>
+				</div>
+			))}
+			{error.messages?.map(message => (
+				<div
+					key={`notification-error-${testId}--${message}`}
+					data-test={`${testId}--message`}
+					className={styles.item}
+				>
+					<CfsNotification
+						message={message}
 						type='error'
 						testId={testId ?? ''}
 					/>

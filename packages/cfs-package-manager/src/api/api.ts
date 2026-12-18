@@ -72,7 +72,7 @@ export interface CfsManagedPackageRemote extends CfsPackageRemoteBase {
 }
 
 export interface CfsCustomPackageRemote extends CfsPackageRemoteBase {
-	auth?: CfsCustomPackageRemoteAuth; // only enabled custom remotes can have auth info
+	auth?: CfsCustomPackageRemoteAuth; // a disabled custom remote reports the auth it had when it was disabled, if known
 	custom: true; // custom remotes are user added
 }
 
@@ -84,7 +84,7 @@ export type CfsPackageRemote =
 						disabled: false;
 						auth: CfsCustomPackageRemoteAuth;
 				  }
-				| { disabled: true; auth?: never }
+				| { disabled: true; auth?: CfsCustomPackageRemoteAuth }
 			));
 
 /** A plain remote object, with no auth state, for quick access & UI filtering */

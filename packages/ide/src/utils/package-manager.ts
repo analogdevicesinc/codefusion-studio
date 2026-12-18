@@ -37,7 +37,6 @@ import {
   MANIFEST_FILE_NAME,
 } from "cfs-package-manager";
 import {} from "cfs-package-manager";
-import * as fg from "fast-glob";
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
@@ -50,6 +49,7 @@ import type { CustomRemoteCatalogService } from "./custom-remote-catalog";
 import type { AuthService } from "../services/auth-service";
 import { logger } from "./logger";
 import { Utils } from "./utils";
+import { findManifestPaths } from "./manifest-discovery";
 
 type LicenseAction =
   | "accept"
@@ -573,16 +573,16 @@ export async function getRequiredPackages(): Promise<Map<string, string[]>> {
 
   const manifestPathLists = await Promise.all(
     folders.map((folder) =>
-      fg.async(`**/${MANIFEST_FILE_NAME}`, {
-        cwd: folder.uri.fsPath,
-        absolute: true,
-        dot: true,
-        onlyFiles: true,
-        suppressErrors: true,
-        // Package folders added to the workspace carry large trees that can
-        // never hold a manifest, and west checkouts carry one `.git` per module.
-        ignore: ["**/node_modules/**", "**/.git/**"],
-      }),
+      // This view-only lookup stays best-effort: an unreadable folder yields no manifests.
+      findManifestPaths(folder.uri.fsPath, MANIFEST_FILE_NAME).catch(
+        (error) => {
+          logger.warn(
+            `Could not look for manifests in ${folder.uri.fsPath}:`,
+            error,
+          );
+          return [] as string[];
+        },
+      ),
     ),
   );
 
@@ -629,7 +629,14 @@ export function showSkippedPackagesWarning(
 }
 
 /**
+ * A Python bytes literal (`b'...'`). Conan quotes a response body this way in
+ * some errors, e.g. the HTML page a URL that isn't a Conan remote serves.
+ */
+const BYTES_LITERAL = /\bb(['"])(?:\\.|(?!\1)[^\\])*\1/g;
+
+/**
  * Normalizes an error message for user-facing display:
+ * - Drops HTML pages quoted in it, which no user can read
  * - Replaces uppercase "ERROR:" prefixes with "Error:"
  * - Ensures the message ends with a sentence-terminating punctuation mark
  * - Prepends a leading space so it can be appended directly to a base message
@@ -645,6 +652,10 @@ export function formatErrorForDisplay(error: unknown): string {
         ? error
         : "";
   const errorMessage = rawMessage
+    // "html>" is how Conan itself tells a page from a Conan response
+    .replace(BYTES_LITERAL, (literal) =>
+      /html>/i.test(literal) ? "" : literal,
+    )
     .replace(/(^|\s)ERROR:\s*/gi, "$1Error: ")
     .replace(/\r/g, "") // Remove actual carriage return bytes
     .trim();

@@ -100,7 +100,10 @@ import {
 } from './utils/ai-tools-persistence-middleware';
 import {profilingReducer} from './slices/profiling/profiling.reducer';
 import type {ProfilingState} from './slices/profiling/profiling.reducer';
-import {applicationPackagesReducer} from './slices/application-packages/applicationPackages.reducer';
+import {
+	applicationPackagesReducer,
+	setImageFileSizes
+} from './slices/application-packages/applicationPackages.reducer';
 import {
 	getProfilingPersistenceListenerMiddleware,
 	getDebouncedProfilingPersistenceListenerMiddleware,
@@ -124,7 +127,8 @@ import {
 import {initializeMemoryAccessOverrides} from '../utils/memory-access';
 import {
 	applyPersistedSettings,
-	applyPersistedApplicationPackages
+	applyPersistedApplicationPackages,
+	loadImageFileSizes
 } from '../utils/mcuboot-persistence';
 import {applyPersistedFirewall} from '../utils/firewall-persistence';
 import {
@@ -219,7 +223,8 @@ export function configurePreloadedStore(
 	clockControls?: Record<string, ControlCfg[]>,
 	scopes?: ScopesDictionary,
 	controlsByProjectScope?: ControlsByProjectScope,
-	resolvedPluginVersions?: Record<string, string>
+	resolvedPluginVersions?: Record<string, string>,
+	primaryProjectId = ''
 ) {
 	// Unified initialization for all SoC-related data structures
 	sysPlannerDataInit(soc, persistedConfig, resolvedPluginVersions);
@@ -374,7 +379,11 @@ export function configurePreloadedStore(
 		reducer: rootReducer,
 		middleware: getDefaultMiddleware =>
 			getDefaultMiddleware().prepend(
-				...getScopesListenerMiddleware(scopedValueActions),
+				...getScopesListenerMiddleware(
+					scopedValueActions,
+					soc.Gaskets,
+					primaryProjectId
+				),
 				...getPersistenceListenerMiddleware(persistedActions),
 				...getDFGPersistenceListenerMiddleware(persistedDfgActions),
 				...getAiToolsPersistenceListenerMiddleware(
@@ -496,7 +505,9 @@ export async function getPreloadedStateStore() {
 	// Populate the scope dictionary with configs that include "Scope" field
 	const scopes = buildScopesDictionary(
 		controlsByProjectScope,
-		configOptions
+		configOptions,
+		formattedDataModel.Gaskets,
+		primaryProjectId
 	);
 
 	await Promise.allSettled(
@@ -525,7 +536,19 @@ export async function getPreloadedStateStore() {
 		clockControls,
 		scopes,
 		controlsByProjectScope,
-		resolvedPluginVersions
+		resolvedPluginVersions,
+		primaryProjectId
+	);
+
+	// Image sizes are not persisted; load them before any screen renders so
+	// MCUboot container capacity validation does not depend on the editor.
+	store.dispatch(
+		setImageFileSizes(
+			await loadImageFileSizes(
+				store.getState().applicationPackagesReducer
+					.applicationPackages
+			)
+		)
 	);
 
 	return store;

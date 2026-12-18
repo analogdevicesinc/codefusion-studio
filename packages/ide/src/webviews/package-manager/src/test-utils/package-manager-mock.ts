@@ -39,13 +39,11 @@ import {
 	getPackageDependentsRequest,
 	getInstallPlanRequest,
 	getPackageListRequest,
-	getPreferenceRequest,
 	getRemotesRequest,
 	getSocListRequest,
 	installPackagesRequest,
 	openLicensePreviewRequest,
 	removeRemoteRequest,
-	setPreferenceRequest,
 	setRemoteCredentialsRequest,
 	setRemoteEnabledRequest,
 	signInRequest,
@@ -95,16 +93,16 @@ export type MockPackageManagerState = {
 	resolutionFailure?: string;
 	/** License payloads keyed by `name/version`. */
 	licenses: Record<string, FetchLicenseDataResponse>;
-	/** Workspace preferences, e.g. the uninstall-confirmation opt-out. */
-	preferences: Record<string, boolean>;
 	loggedIn: boolean;
 	/** When set, `install-packages` reports failure instead of installing. */
 	installFails: boolean;
 	/** When set, `uninstall-packages` reports failure. */
 	uninstallFails: boolean;
 	/**
-	 * Configured remotes. Disabled custom remotes keep their credentials here,
-	 * but like the real backend, `get-remotes` doesn't report them.
+	 * Configured remotes, as `get-remotes` reports them. Like the real
+	 * backend, disabling a custom remote keeps its credentials, while one
+	 * without `auth` stands for a disabled custom remote whose credentials the
+	 * package manager doesn't know.
 	 */
 	remotes: PackageManagerRemote[];
 	/** Custom remotes being indexed, as reported when the panel opens. */
@@ -201,7 +199,6 @@ const emptyState = (): MockPackageManagerState => ({
 	conflict: undefined,
 	resolutionFailure: undefined,
 	licenses: {},
-	preferences: {},
 	loggedIn: true,
 	installFails: false,
 	uninstallFails: false,
@@ -211,26 +208,16 @@ const emptyState = (): MockPackageManagerState => ({
 
 /**
  * The remote list as the extension reports it: custom remotes first, then
- * managed ones, each by name, without credentials for disabled custom remotes.
+ * managed ones, each by name.
  */
 function reportRemotes(
 	state: MockPackageManagerState
 ): PackageManagerRemote[] {
-	return state.remotes
-		.map(remote => {
-			if (!remote.custom || !remote.disabled) {
-				return remote;
-			}
-
-			const {auth: _auth, username: _username, ...reported} = remote;
-
-			return reported;
-		})
-		.sort(
-			(a, b) =>
-				Number(b.custom) - Number(a.custom) ||
-				a.name.localeCompare(b.name)
-		);
+	return [...state.remotes].sort(
+		(a, b) =>
+			Number(b.custom) - Number(a.custom) ||
+			a.name.localeCompare(b.name)
+	);
 }
 
 /**
@@ -525,14 +512,6 @@ export function mockPackageManager(
 				licenseText: 'Apache License, Version 2.0'
 			},
 		[openLicensePreviewRequest.method]: () => undefined,
-		[getPreferenceRequest.method]: (message: {
-			params: {key: string};
-		}) => state.preferences[message.params.key] ?? false,
-		[setPreferenceRequest.method](message: {
-			params: {key: string; value: boolean};
-		}) {
-			state.preferences[message.params.key] = message.params.value;
-		},
 		[installPackagesRequest.method](message: {
 			params: {packages: CfsPackageReference[]};
 		}) {

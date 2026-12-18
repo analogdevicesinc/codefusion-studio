@@ -1,6 +1,7 @@
 ---
 name: cfs-ai-evaluation
-description: Run a deterministic AI model evaluation on Analog Devices hardware with CodeFusion Studio 2.4.0 or later, and return a structured evidence bundle. Use for evaluating a model from ADI Model Zoo or a supplied file on a real board, covering compatibility, resource estimates, workspace creation, build, flash and inference, with Zephelin traces when the current target supports them. Produces evidence, not analysis; invoke cfs-ai-report afterwards only when the user asks for an engineering report, interpretation, bottlenecks or optimization advice. Do not use for general AI questions, LLM evaluation, training, workspace-only onboarding or CFS versions below 2.4.0.
+description: Run a deterministic AI model evaluation on Analog Devices hardware with CodeFusion Studio 2.5.0 or later, and return a structured evidence bundle. Use for evaluating a model from ADI Model Zoo or a supplied file on a real board, covering compatibility, resource estimates, workspace creation, build, flash and inference, with Zephelin traces when the current target supports them. Produces evidence, not analysis; invoke cfs-ai-report afterwards only when the user asks for an engineering report, interpretation, bottlenecks or optimization advice. Do not use for general AI questions, LLM evaluation, training, workspace-only onboarding or CFS versions below 2.5.0.
+compatibility: Requires CodeFusion Studio 2.5.0 or later and Python 3. Flash and capture runs need a connected board; static-only and build-only runs (--stop-after static or build) do not. Needs network access to download the model index, model and dataset from ADI Model Zoo on GitHub (raw.githubusercontent.com) or from a URL the user supplies, and to install packages with --install-pinned. Local model and dataset files need no download.
 ---
 
 # CFS AI Model Evaluation
@@ -20,7 +21,7 @@ measured outcome when the run completes.
 | `scripts/build_bundle.py` | Evidence directory → bundle. Runs standalone on an older evidence directory. |
 | `scripts/prebuild_gate.py` | Called by the runner. Standalone for a Zephyr inventory (`--list-zephyr`). |
 | `scripts/analyze_tef.py` | Called by the runner. Standalone to re-analyse a trace with `--warmup N`. |
-| `scripts/analyze_text.py` | Called by the runner for an ordinary, non-Zephelin TFLM workspace. Extracts smoke-level runtime facts from UART text. |
+| `scripts/analyze_text.py` | Called by the runner for text output: the ordinary TFLM workspace and profiling templates that print text. Extracts runtime facts from the captured text. |
 | `scripts/check_build_timing.py` | Called by the runner. Standalone to audit a build's wall time. |
 | `references/evidence-output.md` | Read after completion for the stable result tables and artifact layout. |
 | `references/known-issues.md` | Read **only** when a phase fails or a caveat needs explaining. |
@@ -48,7 +49,7 @@ $env:PATH = "C:\analog\cfs\<CFS_VERSION>\Utils\cfsutil\bin;$env:PATH"  # Windows
 ```
 
 The runner finds `cfsutil` itself via `$CFSUTIL`, `PATH`, then `~/analog/cfs/*/Utils`.
-Requires 2.4.0 or later; it records the build string. Never fall back to 2.3.
+Requires 2.5.0 or later; it records the build string. Never fall back to an earlier version.
 
 **For `cfsutil` flag syntax, consult the `cfs-cli` skill.** It is the maintained
 reference for every topic and flag. Do not run `--help` sweeps on a normal path —
@@ -66,7 +67,7 @@ If the request is to analyse saved results, go directly to the named manifest an
 `cfs-ai-report`. A fresh evaluation request requires a fresh evidence directory;
 never substitute a previous successful bundle for a new run.
 
-Resolve before running: model and sample data; SoC and board; probe; serial port;
+Resolve before running: model and sample data; SoC and board; probe; serial port, for serial output;
 evidence destination. Everything else — package, project folder, template, flash task
 name, capture format, expected inference count, capture window — is derived by the
 runner. Do not pre-compute them.
@@ -89,11 +90,24 @@ AI capability, model compatibility and an executable profiling workflow are sepa
 checks. The current plugin catalog determines eligible templates for the selected
 SoC/board/package/core; the generated project's `AIModels`, backend and build metadata
 determine execution. Do not infer a profiler, accelerator, transport, clock, memory
-size or toolchain from a chip name or a Model Zoo tag. If no compatible runtime route
-exists, preserve static evidence and report the missing capability; do not substitute
-another target or claim hardware success. The runner currently handles Zephelin traces
-and the stock TFLM text harness; a different harness needs its own validated evidence
-contract before it can be reported as a completed hardware evaluation.
+size or toolchain from a chip name or a Model Zoo tag.
+
+The model target in the workspace selects the accelerator: the template default for a
+new workspace, or what an existing `--workspace` records. The runner has no `--acc`
+option, and its absence does not mean a CPU build.
+
+When the user names an accelerator, say before building that the runner cannot select
+one and builds the accelerator recorded in the workspace. This is not a target
+substitution, so build. Then compare the request with `execution.ai_model_target` by
+catalog identifier, such as `NPU_HE`. If they differ, say plainly that the requested
+accelerator was not used and that this runner cannot select it. If the request cannot
+be matched to an identifier, report the recorded one and say the match is unconfirmed.
+
+If no compatible runtime route exists, preserve static evidence and report the missing
+capability; do not substitute another target or claim hardware success. The runner
+currently handles Zephelin traces and the stock TFLM text harness; a different harness
+needs its own validated evidence contract before it can be reported as a completed
+hardware evaluation.
 
 Resolve an ambiguous target core from the requested workflow:
 
@@ -146,8 +160,21 @@ python3 scripts/run_evaluation.py \
   --tile 64
 ```
 
+`--port` is needed only when the workspace outputs over serial. For a workspace that
+outputs over RTT, omit it: the runner captures from the RTT telnet server of the J-Link
+GDB server, which needs `cfs.jlink.path` in the `cfsutil` `config.json`. If you pass
+`--port` for an RTT workspace, the runner ignores it. The runner captures text over RTT
+only; for a workspace that outputs CTF traces over RTT, use the
+[`ai e2e` route](references/e2e-route.md), even on a first run.
+
+Some profiling templates print text instead of Zephelin traces. The runner records these
+runs as `runtime_mode: profiling_text` with status `completed`: whole-inference timing
+over the dataset linked by the template, with no per-layer timing or accuracy. The §3b
+Zephelin notice applies only to the ordinary TFLM fallback, not to these runs.
+
 Use `--model <path|url> --dataset <path|url>` instead of `--zoo-*` for a supplied
-model. Useful options:
+model. Supported models are TensorFlow Lite only.
+Useful options:
 
 - `--tile N` — guarantee the dataset drives at least N inferences. Model Zoo sample
   binaries are frequently a *single* sample, which makes mean/min/max, percentiles and
@@ -219,18 +246,27 @@ execution continues. Do not turn them into a table, interpret a bottleneck, or a
 whether to continue. `NOT_OK` lists model issues and is still advisory; a command
 that exits nonzero fails the static phase and enters §5.
 
-An explicit hardware evaluation request authorizes build, flash and capture on the
-selected board. **Say once that flashing replaces the board's firmware, resolve
-*which* physical board, then proceed** — do not re-request authorization already
-given. A debugger type or port name alone does not disambiguate multiple attached
-boards; match the probe serial to the port. Use the catalog's board identifier and
-record the physical board's silkscreen revision separately.
+Flashing replaces the board's firmware. **Before a run that flashes, resolve *which*
+physical board, tell the user that flashing replaces its firmware, name the board
+(catalog identifier, probe serial and port), and ask the user to confirm. Wait until
+the user confirms before running.** A run with `--stop-after static` or
+`--stop-after build` writes nothing to the board and needs no confirmation. In an
+unattended run, where nobody can confirm, use `--stop-after build` and report that the
+board was not flashed. Ask once
+per evaluation: the confirmation covers build, flash and capture of that run on that
+board. Ask again before flashing a different board. A debugger type or port name
+alone does not disambiguate multiple attached boards; match the probe serial to the
+port. Use the catalog's board identifier and record the physical board's silkscreen
+revision separately.
 
 Preserve existing workspaces and original inputs. Use a unique workspace name. Keep
 original inputs outside the output parent — template creation replaces assets
 recursively. Do not install missing packages or upload artifacts without permission.
 
 ### 3b. Ordinary TFLM fallback when Zephelin is unavailable
+
+Profiling templates that print text (`runtime_mode: profiling_text`) aren't this
+fallback; see §3.
 
 The `.tflm` template is sufficient for a limited end-to-end execution. In `auto`
 mode, the runner inventories the current plugin catalog first. It prefers a compatible
@@ -273,6 +309,13 @@ Read `run_record.json` and `manifest.json` once. For a successful evaluation, us
 Both `completed` and `completed_smoke` qualify when capture is complete.
 A text smoke result may contain no timing and no `runtime.cfsreport`; report the
 available smoke and memory facts, and mark unsupported fields unavailable.
+
+For any run that completed the build, report the core, accelerator, and backend from
+`execution.ai_model_target` in `run_record.json`. If it is missing, say the target is
+unknown; if its accelerator is null, say no accelerator is recorded. Never infer one.
+A static-only run built nothing: report the estimates only. A build-only run did not
+run anything on the board: say what was built, never that the model ran.
+
 Then follow §7. Do not inspect successful phase logs or repeat analysis.
 
 ## 5. The investigation path
@@ -288,10 +331,11 @@ need re-running — their evidence is already on disk.
 | `static` | `ai compat` or `ai profile` **exited non-zero**. Stop; report the issues. A zero exit whose report merely lists issues is a `NOT_OK` early estimate, not this (§3a). |
 | `workspace` | Neither the selected current template nor a generated project folder was usable. Absence of an aiprof template alone is handled by the text route and does not enter this table. |
 | `prebuild_gate` | A compatibility gate failed or the gate could not produce a valid result. Nothing was built or flashed. See below. |
+| `jlink_path` | The workspace outputs over RTT with a J-Link probe, but `cfs.jlink.path` (or `JLINK_PATH`) doesn't point to a J-Link folder with the GDB server. Nothing was built or flashed. The error names the `config.json` to fix. Ask the user to set it, or set it with their permission, then rerun. |
 | `build` | Firmware build failed. Only now may you run `cfsutil validate dependencies` to annotate it — it returns one result per manifest; read per-package `status`, not each result's `valid`. |
 | `flash_capture` | Probe, port or board state. Resolve which board before reflashing. |
 | `text_run_marker` | Unsupported text harness layout; no build or flash was attempted. Inspect the selected template. |
-| `analyze_text` | Missing current run marker or incomplete ordered four-test sequence. Inspect raw text; do not combine boots or treat the sine demo's pass/fail labels as model accuracy. |
+| `analyze_text` | Missing current run marker, or incomplete output: the ordered four-test sequence for the stock template, or the numbered inference lines and summary for a profiling template. Inspect raw text; do not combine boots or treat the pass/fail labels of the sine demo as model accuracy. |
 | `build_bundle` | Packaging failed. Correct the packaging issue and rebuild the bundle from saved, validated evidence; do not reflash. |
 | `analyze_tef` | No complete inference spans. Most often a too-small arena: the profiling build has no console, so a failed `AllocateTensors()` is **silent**. Re-run with a larger `--arena-size`. |
 
@@ -359,4 +403,11 @@ per-layer bottlenecks or measured-versus-estimated latency when timing is absent
 
 Neither a profiler trace nor the stock sine demo establishes accuracy for the user's
 model. Accuracy requires a model-appropriate input/output harness and labelled data.
+
+No run mode measures throughput. Never derive an inferences-per-second figure from
+latency, whether one inference or a mean over several, and never quote
+`inference_summary.throughput_ips` from `runtime.cfsreport`: it is
+`1000 / avg_latency_ms`, not a measurement. Report the measured latency and say
+throughput was not measured.
+
 There is no `cfsutil ai report` command; the report skill reads the saved bundle.

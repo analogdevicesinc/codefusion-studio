@@ -13,12 +13,13 @@
  *
  */
 
-import {getWorkspaceConfig} from './api';
+import {HOST_EXTENSION} from 'vscode-messenger-common';
+import {messenger} from '@common/contexts/MessengerContext';
+import {getWorkspaceConfigRequest} from '@constants/messages/workspace-creation-messages';
 import type {
 	WorkspaceConfig,
 	WorkspaceCore
 } from '../common/types/config';
-import {isCypressEnvironment} from '@common/utils/env';
 import type {CfsPluginInfo} from 'cfs-types';
 import type {StateProject} from '../common/types/state';
 
@@ -34,25 +35,25 @@ import {
 
 export {isWorkspaceNameInvalid} from '@common/utils/workspace-name';
 
-export let workspaceConfig: WorkspaceConfig;
-
-if (isCypressEnvironment()) {
-	workspaceConfig = {
-		Soc: '',
-		WorkspacePluginId: '',
-		Board: '',
-		Package: '',
-		Cores: [],
-		WorkspaceName: '',
-		Location: ''
-	};
-} else {
-	const res = await getWorkspaceConfig();
-	workspaceConfig = res as WorkspaceConfig;
-}
+export const workspaceConfig = (await messenger.sendRequest(
+	getWorkspaceConfigRequest,
+	HOST_EXTENSION
+)) as WorkspaceConfig;
 
 export function getCurrentConfigOptions() {
 	return workspaceConfig;
+}
+
+/**
+ * Builds the path of the directory a workspace is created in. Only trailing
+ * forward slashes are removed, because a backslash is part of the directory
+ * name on Linux and macOS.
+ * @param path - Location of the workspace
+ * @param name - Name of the workspace
+ * @returns Path of the workspace directory
+ */
+export function getWorkspaceDirectory(path: string, name: string) {
+	return `${path.replace(/\/+$/, '')}/${name}`;
 }
 
 export function isPathInvalid(path: string) {

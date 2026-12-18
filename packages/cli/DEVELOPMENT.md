@@ -36,7 +36,7 @@ For development workflows, you can customize `config.json` with the following op
 
 ```json
 {
-  "dataModelSearchPaths": ["/absolute/path/to/packages/cfs-data-models/socs"],
+  "dataModelSearchPaths": ["/absolute/path/to/cfs-datamodel/socs"],
   "toolSearchPaths": ["/opt/toolchains/arm-gnu-toolchain/bin"],
   "catalogStorePath": "/custom/path/to/catalog",
   "cfsInstallPath": "/absolute/path/to/cfs/install",
@@ -49,7 +49,7 @@ For development workflows, you can customize `config.json` with the following op
 
 **Configuration options:**
 
-- **`dataModelSearchPaths`** – Array of absolute paths to search for SoC data model packages. Use this to override the default packaged data models with local development versions.
+- **`dataModelSearchPaths`** – Array of absolute paths to search for SoC data model packages. Use this to override the default packaged data models with local development versions. The referenced path must contain the .cfsdatamodels index file.
 - **`toolSearchPaths`** – Array of absolute paths to search for tools and toolchains. The CLI searches these paths when resolving tool commands.
 - **`catalogStorePath`** – Optional custom path for storing catalog data. Defaults to `~/cfs/<version>/.catalog`, where `<version>` is the version-specific CodeFusion Studio subdirectory.
 - **`cfsInstallPath`** – Fallback path to the CFS installation directory (must contain `cfs.json`). Used when `CFS_INSTALL_DIR` environment variable and `cfs.sdk.path` are not set. Setting this avoids expensive directory traversal during startup.
@@ -103,34 +103,6 @@ The configuration file `src/config/auth.json` is generated automatically from th
 
 ```sh
 yarn ws:cli auth-cfg
-```
-
-### Data model package paths
-
-To use custom SoC data model paths during development, set the `dataModelSearchPaths` option in your `config.json` (see example configuration above).
-
-#### Generate the `.cfsdatamodels` index file
-
-The `.cfsdatamodels` index file marks a directory as containing valid SoC data models. It is required by both the CLI and the IDE to resolve available models.
-
-To generate this file, run the following command from the root of the repository:
-
-```bash
-    yarn ws:data-models generate-index
-```
-
-This scans the `packages/cfs-data-models/socs/` directory and creates a `.cfsdatamodels` index file:
-
-```text
-Generated data model index file: /path/to/packages/cfs-data-models/socs/.cfsdatamodels
-MAX32650: TQFP, WLP
-MAX32655: CTBGA, WLP
-MAX32657: WLP
-MAX32658: WLP
-MAX32670: TQFN, WLP
-MAX32690: TQFN, WLP
-MAX78000: CTBGA
-MAX78002: CSBGA
 ```
 
 ## Debug the CLI in development

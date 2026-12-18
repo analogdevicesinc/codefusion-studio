@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { CfsConfig, CfsFeature } from "cfs-types";
+import type { CfsConfig, CfsTemplateFeature } from "cfs-types";
 import { CfsEtaCodeGenerator } from "../../../src/generic/components/eta/cfs-eta-code-generator.js";
 import {
 	cleanupTempRoot,
@@ -10,7 +10,7 @@ import {
 	resolveFixturePath
 } from "../../utilities/test-helpers.js";
 
-function createCodegenFeature(): CfsFeature {
+function createCodegenFeature(): CfsTemplateFeature {
 	return {
 		files: [
 			{

@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Analog Devices, Inc.
-"""Extract smoke-level runtime facts from the stock non-Zephelin TFLM demo.
+"""Extract runtime facts from text-output TFLM firmware.
 
-The ordinary ``com.analog.zephyr.workspace.tflm`` template prints arena use,
-one ``Test N`` line per invocation, an optional template-provided cycle summary, and a
-final ``Done`` line.  This parser deliberately leaves predictions and pass/fail
-results uninterpreted: the demo's sine inputs are not the user's dataset and do
-not establish accuracy for a replacement model.
+Two output formats are recognised:
+
+* The ordinary ``com.analog.zephyr.workspace.tflm`` template prints arena use,
+  one ``Test N`` line per invocation, an optional template-provided cycle
+  summary, and a final ``Done`` line.
+* Text-output profiling templates, such as the Alif profiling template, print
+  arena use, one ``Inference N: <cycles> cycles, <ns> ns`` line per dataset
+  sample, and an ``Inferences: N`` summary once the dataset is exhausted.
+
+This parser deliberately leaves predictions and pass/fail results
+uninterpreted. Neither format establishes accuracy for the model.
 """
 
 import argparse
@@ -22,7 +28,64 @@ NOTICE = (
 )
 
 
-def analyze(paths, run_id=None):
+INFERENCE_LINE = re.compile(r"\bInference\s+(\d+):\s*(\d+)\s+cycles,\s*(\d+)\s+ns\b")
+INFERENCE_SUMMARY = re.compile(r"\bInferences:\s*(\d+)\b")
+
+
+def _stats(values):
+    """Mean, min, max and sample standard deviation (with two or more samples)."""
+    if not values:
+        return None
+    mean = sum(values) / len(values)
+    stats = {"mean": mean, "min": min(values), "max": max(values)}
+    if len(values) >= 2:
+        stats["stdev"] = (sum((v - mean) ** 2 for v in values) / (len(values) - 1)) ** 0.5
+    return stats
+
+
+def _analyze_inference_log(text, base, expected, warmup=0):
+    """Complete the result for the per-inference format used by profiling templates.
+
+    The run is complete when the summary line follows the last inference line,
+    the inference numbers run 1..N without gaps, and the summary agrees with N
+    (and with ``expected`` when the caller knows the dataset length).
+    Completeness uses the full sequence; the statistics exclude the first
+    ``warmup`` inferences, as ``analyze_tef.py`` does.
+    """
+    lines = list(INFERENCE_LINE.finditer(text))
+    indices = [int(m.group(1)) for m in lines]
+    cycles = [int(m.group(2)) for m in lines]
+    latency_ns = [int(m.group(3)) for m in lines]
+    summary = None
+    for m in INFERENCE_SUMMARY.finditer(text):
+        if not lines or m.start() > lines[-1].end():
+            summary = m
+    reported = int(summary.group(1)) if summary else None
+    skip = min(max(warmup or 0, 0), len(indices))
+    complete = (base.pop("_identity_matches")
+                and bool(indices) and indices == list(range(1, len(indices) + 1))
+                and reported == len(indices)
+                and (expected is None or reported == expected))
+    base.update({
+        "output_format": "inference_log",
+        "observed_inferences": len(indices),
+        "inference_indices": indices,
+        "reported_inferences": reported,
+        "expected_inferences": expected,
+        "harness_completed": summary is not None,
+        "warmups_excluded": skip,
+        "valid_inferences": len(indices) - skip,
+        "cycles": _stats(cycles[skip:]),
+        "latency_ns": _stats(latency_ns[skip:]),
+        "per_inference": [{"index": i, "cycles": c, "ns": n}
+                          for i, c, n in zip(indices, cycles, latency_ns)],
+    })
+    base.pop("notice", None)
+    base["status"] = "completed_smoke" if complete else "incomplete"
+    return base
+
+
+def analyze(paths, run_id=None, expected=None, warmup=0):
     """Read the latest harness invocation; never merge tests across boots/files.
 
     New captures require the nonce embedded in the flashed firmware. Unmarked
@@ -63,6 +126,22 @@ def analyze(paths, run_id=None):
         text,
         re.S,
     )
+    if INFERENCE_LINE.search(text) or INFERENCE_SUMMARY.search(text):
+        return _analyze_inference_log(text, {
+            "schema": "cfs-ai-evaluation/text-runtime/1",
+            "runtime_mode": "text",
+            "source_files": existing,
+            "bytes_captured": sum(os.path.getsize(path) for path in existing),
+            "run_id": captured_run_id,
+            "run_identity_verified": run_id is not None and identity_matches,
+            "_identity_matches": identity_matches,
+            "arena_used_bytes": int(arena.group(1)) if arena else None,
+            "arena_total_bytes": int(arena.group(2)) if arena else None,
+            "arena_free_bytes": int(arena.group(3)) if arena else None,
+            "accuracy_measured": False,
+            "per_layer_timing_available": False,
+        }, expected, warmup)
+
     tests = list(re.finditer(r"\bTest\s+(\d+)\s+(passed|failed)\b", text, re.I))
     done = re.search(r"\bDone\s*-\s*(Success|Failures)\b", text, re.I)
     cycles = re.search(
@@ -110,12 +189,19 @@ def main():
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--run-id", help="require this firmware run marker")
+    ap.add_argument("--expected", type=int,
+                    help="number of inferences the linked dataset drives "
+                         "(per-inference output format only)")
+    ap.add_argument("--warmup", type=int, default=0,
+                    help="leading inferences to exclude from the statistics "
+                         "(per-inference output format only)")
     args = ap.parse_args()
-    result = analyze(args.paths, args.run_id)
+    result = analyze(args.paths, args.run_id, args.expected, args.warmup)
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        print(result["notice"])
+        if result.get("notice"):
+            print(result["notice"])
         print(f"status: {result['status']}")
         print(f"observed inferences: {result['observed_inferences']}")
         print(f"arena used: {result['arena_used_bytes']}")

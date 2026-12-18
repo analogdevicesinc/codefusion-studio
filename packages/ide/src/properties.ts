@@ -109,8 +109,15 @@ export const getOpenocdProperties = (): Array<PropertyNode> => {
 export const getSdkProperties = (): Array<PropertyNode> => {
   const sdkProperties: Array<PropertyNode> = [];
 
+  // SDK path is only consumed by node or VS code APIs that properly handle windows paths.
+  // As a result consider it a non-path here so updatePropertyPath does not apply any path
+  // normalization. If path normalization was needed, that could go into Utils.getSdkPath()
+  // as a single point of consumption of this setting.
+  // In the future, this should probably be applied to all other path properties
+  // but for the moment it has been applied only to SDK path after ensuring it is never
+  // consumed directly by scripts requiring path normalization.
   sdkProperties.push(
-    new PropertyNode(SDK_PATH, true, ConfigurationTarget.Global),
+    new PropertyNode(SDK_PATH, false, ConfigurationTarget.Global),
   );
 
   sdkProperties.push(new PropertyNode(`${PROGRAM_FILE}`));

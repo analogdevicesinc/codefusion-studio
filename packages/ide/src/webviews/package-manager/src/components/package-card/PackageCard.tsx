@@ -61,23 +61,12 @@ import UninstallPackageModal from '../uninstall-package-modal/UninstallPackageMo
 import {useIndexingLock} from '../../hooks/useIndexingLock';
 import {
 	openLicensePreviewRequest,
-	getPackageDependentsRequest,
-	getPreferenceRequest,
-	setPreferenceRequest,
-	HIDE_UNINSTALL_CONFIRMATION_KEY
+	getPackageDependentsRequest
 } from '@constants/messages/package-manager-messages';
 import ToolIcon from '../../../../common/icons/Tool';
 import {LocalizedMessage} from '../../../../common/components/l10n/LocalizedMessage';
 
 // Type-assert to resolve ESLint inference issues with newly-added exports
-const getPreferenceReq = getPreferenceRequest as RequestType<
-	{key: string},
-	boolean
->;
-const setPreferenceReq = setPreferenceRequest as RequestType<
-	{key: string; value: boolean},
-	void
->;
 const getDependentsReq = getPackageDependentsRequest as RequestType<
 	{reference: CfsPackageReference},
 	CfsPackageReference[]
@@ -455,53 +444,29 @@ export default function PackageCard({entry}: PackageCardProps) {
 	};
 
 	const handleDeleteClick = () => {
-		const openOrSkip = async () => {
+		const openModal = async () => {
 			if (!installedReference) {
 				return;
 			}
 
-			const [hideModal, dependents] = await Promise.all([
-				messenger.sendRequest(
-					getPreferenceReq,
-					{type: 'extension'},
-					{key: HIDE_UNINSTALL_CONFIRMATION_KEY}
-				),
-				messenger.sendRequest(
-					getDependentsReq,
-					{type: 'extension'},
-					{reference: installedReference}
-				)
-			]);
-
-			// Uninstall immediately if the user has opted out of the confirmation
-			// and there are no dependents; otherwise show the modal.
-			if (hideModal && dependents.length === 0) {
-				void dispatch(uninstallPackages({names: [entry.name]}));
-
-				return;
-			}
+			const dependents = await messenger.sendRequest(
+				getDependentsReq,
+				{type: 'extension'},
+				{reference: installedReference}
+			);
 
 			setUninstallModalState({isOpen: true, dependents});
 		};
 
-		void openOrSkip().catch(error => {
+		void openModal().catch(error => {
 			console.error(
-				'Failed to determine whether to show uninstall confirmation',
+				'Failed to load dependents for uninstall confirmation',
 				error
 			);
 		});
 	};
 
-	const handleUninstall = (hideConfirmation: boolean) => {
-		if (hideConfirmation) {
-			// Persist the "don't show again" preference.
-			void messenger.sendRequest(
-				setPreferenceReq,
-				{type: 'extension'},
-				{key: HIDE_UNINSTALL_CONFIRMATION_KEY, value: true}
-			);
-		}
-
+	const handleUninstall = () => {
 		void dispatch(uninstallPackages({names: [entry.name]}));
 
 		setUninstallModalState({isOpen: false, dependents: undefined});
@@ -676,7 +641,7 @@ export default function PackageCard({entry}: PackageCardProps) {
 			</div>
 			<UninstallPackageModal
 				isOpen={uninstallModalState.isOpen}
-				packages={installedReference ? [installedReference] : []}
+				reference={installedReference}
 				dependents={uninstallModalState.dependents}
 				isLocked={indexingLock !== undefined}
 				onClose={() => {

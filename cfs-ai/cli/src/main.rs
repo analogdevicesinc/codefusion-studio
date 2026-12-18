@@ -162,7 +162,7 @@ fn expand_target_value(value: &str) -> Option<Vec<String>> {
 /// Doesn't check arguments are valid for a command
 fn transform_args(in_args: &Vec<String>) -> Vec<String>
 {
-    const REMOVED_FLAGS: &[&str] = &["--firmware-platform", "--no-path-checks", "--verbose"];
+    const REMOVED_FLAGS: &[&str] = &["--firmware-platform", "--no-path-checks"];
     let mut out: Vec<String> = Vec::new();
     let mut later: Vec<String> = Vec::new();
     let mut it = in_args.into_iter();
@@ -175,8 +175,8 @@ fn transform_args(in_args: &Vec<String>) -> Vec<String>
             continue;
         }
 
-        if arg == "--json" {
-            later.push("--json".to_string());
+        if arg == "--json" || arg == "--verbose" || arg == "-v" {
+            later.push(arg.to_string());
             continue;
         }
 

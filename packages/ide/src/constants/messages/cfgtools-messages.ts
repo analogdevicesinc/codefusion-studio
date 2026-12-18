@@ -217,8 +217,9 @@ export const readPemAlgorithmRequest: RequestType<
 };
 
 /**
- * Generates a new PEM signing key at the given path using the Zephyr-bundled
- * `imgtool.py keygen` for the requested algorithm.
+ * Generates a new PEM signing key at the given path using `imgtool keygen`
+ * for the requested algorithm. Uses the Zephyr-bundled `imgtool.py` when the
+ * config has a Zephyr project, otherwise the CFS-bundled `imgtool` binary.
  */
 export const generatePemKeyRequest: RequestType<GeneratePemKeyPayload, void> = {
   method: "cfgtools/generatePemKey",

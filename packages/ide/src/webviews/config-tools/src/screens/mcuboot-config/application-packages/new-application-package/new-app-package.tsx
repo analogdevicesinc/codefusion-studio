@@ -21,10 +21,11 @@ import {
 } from '../../../../../../common/contexts/LocaleContext';
 
 type NewAppPackageProps = Readonly<{
+	error?: string;
 	onAddImage: () => void;
 }>;
 
-function NewAppPackage({onAddImage}: NewAppPackageProps) {
+function NewAppPackage({error, onAddImage}: NewAppPackageProps) {
 	const l10n: TLocaleContext | undefined =
 		useLocaleContext()?.mcubootConfig?.applicationPackage?.[
 			'new-package'
@@ -33,8 +34,9 @@ function NewAppPackage({onAddImage}: NewAppPackageProps) {
 	return (
 		<div className={styles.container}>
 			<EmptyState
+				type={error ? 'error' : 'info'}
 				title={l10n?.title}
-				description={l10n?.description}
+				description={error ?? l10n?.description}
 				dataTest='application-package-summary:new-app-package'
 			>
 				<div slot='footer' className={styles.footer}>

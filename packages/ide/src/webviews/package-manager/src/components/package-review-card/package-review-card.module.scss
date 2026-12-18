@@ -112,7 +112,8 @@
 	gap: layout.$spacing-3;
 	align-self: stretch;
 	border-radius: 4px;
-	border: layout.$border-width-1 solid colors.$default-border;
+	border: layout.$border-width-1 solid
+		var(--vscode-contrastBorder, #{colors.$default-border});
 }
 
 .packageDetailsRow {

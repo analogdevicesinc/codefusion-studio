@@ -2,7 +2,7 @@
 	"name": "cfs-react-library",
 	"description": "Custom React components for CFS",
 	"private": true,
-	"version": "2.4.0",
+	"version": "2.5.0",
 	"type": "module",
 	"scripts": {
 		"build": "tsc && vite build",
@@ -32,28 +32,28 @@
 		"react-dom": "^18.2.0"
 	},
 	"devDependencies": {
-		"@chromatic-com/storybook": "^5.3.1",
-		"@storybook/addon-docs": "^10.6.0",
-		"@storybook/addon-links": "^10.6.0",
-		"@storybook/addon-onboarding": "^10.6.0",
-		"@storybook/react": "^10.6.0",
-		"@storybook/react-vite": "^10.6.0",
+		"@chromatic-com/storybook": "^5.6.0",
+		"@storybook/addon-docs": "^10.6.8",
+		"@storybook/addon-links": "^10.6.8",
+		"@storybook/addon-onboarding": "^10.6.8",
+		"@storybook/react": "^10.6.8",
+		"@storybook/react-vite": "^10.6.8",
 		"@types/react": "^18.2.37",
 		"@types/react-dom": "^18.2.15",
 		"@typescript/typescript6": "^6.0.0",
-		"@vitejs/plugin-react": "^6.1.1",
+		"@vitejs/plugin-react": "^6.3.0",
 		"@vscode/webview-ui-toolkit": "^1.4.0",
 		"cfs-types": "workspace:^",
 		"oxfmt": "catalog:",
 		"oxlint": "catalog:",
-		"storybook": "^10.6.0",
+		"storybook": "^10.6.8",
 		"stylelint": "^16.2.1",
 		"stylelint-config-recess-order": "^4.4.0",
 		"stylelint-config-standard": "^36.0.0",
 		"stylelint-config-standard-scss": "^13.0.0",
 		"typescript": "catalog:",
-		"vite": "^8.2.2",
-		"vite-plugin-dts": "^5.1.0",
-		"vite-plugin-lib-inject-css": "^2.1.1"
+		"vite": "^8.3.8",
+		"vite-plugin-dts": "^5.1.2",
+		"vite-plugin-lib-inject-css": "^2.2.2"
 	}
 }

@@ -22,23 +22,23 @@ description: Provides guidance on using the CFSUtil command-line tool for CodeFu
 
 ## AI commands (`cfsutil ai`)
 
-Compile and manage AI models for Analog Devices embedded targets.
+Compile and manage AI models for Analog Devices embedded targets and for Alif Ensemble and Balletto processors.
 
 > **Windows note:** Requires the [Visual C++ Redistributable for Visual Studio 2015](https://aka.ms/vs/16/release/vc_redist.x64.exe) to be installed.
 
 | Command | Description |
 |---------|-------------|
 | `cfsutil ai backends list` | List available AI backends and supported hardware. Use `-n`/`--name <backend>` to show details for a single backend. |
-| `cfsutil ai build` | Compile a model into C/C++ source using a `.cfsconfig` file or CLI flags. With `-v`, backends that run in a container also print the container command and, if the container fails, the generated `input.json`. With `-q`, container image pull progress and progress messages are hidden. |
+| `cfsutil ai build` | Compile a model into C/C++ source using a `.cfsconfig` file or CLI flags. When `--backend` is omitted, the backend is inferred from `--soc`, `--core`, `--acc`, and the `--model` file extension, considering only backends that support that model format. With `-v`, backends that run in a container also print the container command and, if the container fails, the generated `input.json`. With `-q`, container image pull progress and progress messages are hidden. For an Alif Ethos NPU, pass `--acc <NPU>` (for example, `NPU_HP`): a `.tflite` model uses Vela. Use an int8 quantized `.tflite` model: a float model builds, but the generated code doesn't use the NPU. With neither `--acc` nor `--backend`, a `.tflite` model uses `tflm` on the CPU. With `--backend vela` and no `--acc`, the CLI selects the NPU when the core has only one; otherwise, the build fails and lists the valid NPUs. With `--config`, `--backend` and `--acc` are ignored, so add the model with `cfsutil ai model add --acc <NPU>`. |
 | `cfsutil ai clean-cache` | Clear the cache of remotely downloaded files. |
-| `cfsutil ai compat` | Check model compatibility with a target SoC and core. |
-| `cfsutil ai e2e` | Run the full workflow: compatibility check, workspace creation, build, flash, and serial capture on hardware. Converts captured TEF traces into reports by default; use `--no-create-reports` to skip. Does not support JSON output: `--format json` fails with an error, so run it in text mode. |
-| `cfsutil ai model add` | Add a model to a workspace. Requires `--config` or `-w`/`--workspace`, `--core`, and `-m`/`--model`. |
+| `cfsutil ai compat` | Check model compatibility with a target SoC and core. Supports TFLM models only. Supports `-v`/`--verbose` for detailed output. |
+| `cfsutil ai e2e` | Run the full workflow: compatibility check, workspace creation, build, flash, and capture of the trace output on hardware. `--port` is required only when the workspace outputs traces over a serial interface; for RTT output (for example, Alif E8 and B1 workspaces with a J-Link debugger), omit it and the command captures from the J-Link RTT telnet server. Converts captured TEF traces into reports by default; use `--no-create-reports` to skip. Capture stops after `--timeout` seconds (default: 20; `0` captures indefinitely). Use `--skip-compat` to skip the compatibility check and `--run-profiler` to also write a static profiling `.cfsreport`. Does not support JSON output: `--format json` fails with an error, so run it in text mode. |
+| `cfsutil ai model add` | Add a model to a workspace. Requires `--config` or `-w`/`--workspace`, `--core`, and `-m`/`--model`. For an Alif Ethos NPU, add `--acc <NPU>` (for example, `NPU_HE`) to select the Vela backend for a `.tflite` model. Without `--acc`, a `.tflite` model uses `tflm` and doesn't use the NPU. |
 | `cfsutil ai model list` | List the models in a workspace. Requires `--config` or `-w`/`--workspace`; filter to one core with `-c`/`--core`. |
 | `cfsutil ai model update` | Edit model settings. Requires `--config` or `-w`/`--workspace`, `--name`, and `--set <key=value>` (repeatable). |
 | `cfsutil ai model remove` | Remove a model from a workspace. Requires `--config` or `-w`/`--workspace` and `--name`. |
-| `cfsutil ai profile` | Profile model resource usage before deployment. |
-| `cfsutil ai workspace create` | Generate a workspace from an AI model file. Requires `--soc`, `--board`, `--core`, `--name`, `-m`/`--model`, and `-o`/`--output`. Optional `--set <key=value>` (repeatable) sets model fields; `name`, `symbol`, `model`, and `dataset` are not allowed. |
+| `cfsutil ai profile` | Profile model resource usage before deployment. Supports TFLM models only. |
+| `cfsutil ai workspace create` | Generate a workspace from an AI model file. Requires `--soc`, `--board`, `--core`, `--name`, `-m`/`--model`, and `-o`/`--output`. Optional `--set <key=value>` (repeatable) sets model fields; `name`, `symbol`, `model`, and `dataset` are not allowed. Use `-d`/`--dataset` to add a sample dataset and `--skip-compat` to skip the compatibility check. |
 
 Common flags: `--search-path` / `-x` (additional data model directory, repeatable) — accepted by `build`, `compat`, `e2e`, `profile` and `workspace create`. Not all flags apply to every subcommand.
 
@@ -47,13 +47,28 @@ cfsutil ai backends list              # List all backends and supported hardware
 cfsutil ai backends list --name tflm  # Details for a single backend
 cfsutil ai build --soc MAX32690 --core CM4 --model model.tflite
 cfsutil ai build --config .cfs/max32690-wlp.cfsconfig
+cfsutil ai build --soc ae822fa0e5597ls0 --core M55_HP --acc NPU_HP --model model.tflite --backend vela  # Alif Ethos NPU
 cfsutil ai compat --soc MAX32690 --core CM4 --model model.tflite --report-file compat.json
+# With --debugger JLink, set cfs.jlink.path in the cfsutil config.json first:
+# cfsutil doesn't read VS Code user settings.
 cfsutil ai e2e --soc MAX32690 --board EvKit_V1 --model model.tflite --debugger JLink --port /dev/ttyUSB0
+# Workspaces that output traces over RTT don't need --port. Without cfs.jlink.path, the capture is empty.
+cfsutil ai e2e --soc AE822FA0E5597LS0 --board DevKit-E8 --core M55_HP --model model.tflite --debugger JLink
 cfsutil ai profile --soc MAX32690 --core CM4 --model model.tflite --report-file profile.txt --report-format text
 cfsutil ai model add --config <file.cfsconfig> --core CM4 --model model.tflite
 cfsutil ai model list --config <file.cfsconfig> --core CM4
 cfsutil ai model update --config <file.cfsconfig> --name mymodel --set key=value
 cfsutil ai model remove --config <file.cfsconfig> --name mymodel
+```
+
+## Autocomplete command (`cfsutil autocomplete`)
+
+Set up shell tab completion for `cfsutil` and `cfs` in bash, zsh, and PowerShell 7+ (Windows PowerShell 5.1 isn't supported). Setup is manual: run the command, follow the printed instructions once, then press Tab to complete commands and flags.
+
+```sh
+cfsutil autocomplete bash             # Show the setup instructions for a shell (bash, zsh, or powershell)
+cfsutil autocomplete                  # Same, for the current shell; fails with a message for unsupported shells
+cfsutil autocomplete --refresh-cache  # Rebuild the completion cache after an update adds or removes commands
 ```
 
 ## Catalog commands (`cfsutil catalog`)
@@ -205,6 +220,7 @@ Install and manage SDKs, plugins, and toolchains.
 | `cfsutil pkg dependencies <ref>` | List a package's dependencies, including transitive ones. Flags: `-u` (unresolved requirements), `--local` (local cache only). |
 | `cfsutil pkg disable-remote <name>` | Disable a registered remote without removing it. |
 | `cfsutil pkg enable-remote <name>` | Re-enable a previously disabled remote. |
+| `cfsutil pkg git-remote setup` | Print the path of the `cfspkg://` Git remote helper, or a shell script that adds it to `PATH`. Flags: `--bash`, `--zsh`, `--powershell` (mutually exclusive). |
 | `cfsutil pkg info <ref>` | Show package metadata without installing. |
 | `cfsutil pkg install [<package>]` | Install a package and its dependencies. Flags: `-l` (local cache only), `-t`/`--tar <path>` (install from a local tarball; replaces the package argument; add `-l` on a machine without network access), `--acceptLicense` (accept package licenses non-interactively; otherwise, interactive sessions prompt and non-interactive sessions exit with an error; has no effect with `--tar`). With `--format json`, `--acceptLicense` is required for packages that require license acceptance. |
 | `cfsutil pkg list [pattern]` | List installed packages. Filter with `--filter KEY=VALUE` (repeatable). |
@@ -259,7 +275,7 @@ List and query SoC data models.
 
 | Command | Description |
 |---------|-------------|
-| `cfsutil socs list` | List all available SoCs. Supports `-v`, `-s <search-path>`. |
+| `cfsutil socs list` | List all available SoCs. Supports `-v`, `-s <search-path>`, `-l`/`--legacy` (legacy output format). |
 | `cfsutil socs info <SOC>` | Details for a specific SoC. Flags: `--boards`, `--cores`, `--packages`, `--docs`. |
 | `cfsutil socs export <SOCNAME>` | Export the SoC data model as JSON. Flags: `-p <package>`, `-o <file>`, `-i <indent>`, `-m` (minify), `--version <version>` (`-v` is deprecated). `--gzip` has been removed. |
 
@@ -350,6 +366,8 @@ cfsutil workspace configure \
   --name <workspace-name> -o <output-path>
 ```
 
+Use `-w`/`--workspace-file <name>` to name the generated file (default: `cfsworkspace.json`). To pin a template version, add `--template-version <VERSION>` after its `--template-id`.
+
 For multi-core projects, repeat `--core`/`--template-id` pairs:
 
 ```sh
@@ -374,10 +392,10 @@ cfsutil workspace create -i <workspace-config.json>
 cfsutil workspace create \
   --soc <SOC> --board <BOARD> \
   --template-id <TEMPLATE_ID> --template-version <VERSION> \
-  --name <workspace-name> -o <output-path>
+  --name <workspace-name> -o <output-path> [--core <CORE>]
 ```
 
-`--soc`, `--board`, `--template-id`, `--name`, and `-o`/`--output` are all required for the one-step form. `--package` is optional — it is inferred from the SoC and board when omitted. This form is mutually exclusive with `-i`/`--input`: pass the parameters directly for a new workspace, or pass `-i` for the two-step flow, but not both. Unlike `workspace configure`, `create` takes a single workspace-level template and has no `--core` flag; use the two-step flow for multi-core projects.
+`--soc`, `--board`, `--template-id`, `--name`, and `-o`/`--output` are all required for the one-step form. `--package` is optional — it is inferred from the SoC and board when omitted. This form is mutually exclusive with `-i`/`--input`: pass the parameters directly for a new workspace, or pass `-i` for the two-step flow, but not both. `--core` is required only when the template supports more than one core for the SoC (the command fails and lists the supported cores otherwise); a single supported core is used automatically. Unlike `workspace configure`, `create` takes a single workspace-level template and its `--core` selects one target core; use the two-step flow for multi-core projects.
 
 | Flag | Description |
 | --- | --- |
@@ -389,6 +407,7 @@ cfsutil workspace create \
 | `--package=<value>` | Package name. |
 | `--template-id=<value>` | Template ID. |
 | `--template-version=<value>` | Template version. |
+| `-c`/`--core=<value>` | Target core. Required when the template supports more than one core for the SoC. |
 | `-s`/`--search-path=<path>` | Additional search path for templates and data models (repeatable). |
 
 Example:

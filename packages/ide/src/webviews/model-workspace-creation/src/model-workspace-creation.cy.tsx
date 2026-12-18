@@ -121,6 +121,7 @@ const {validationErrors, compatibilityWarning, socSection} =
 let workspaceConfig: Partial<AIModelCfsWorkspace>;
 let compatibilityResult: Record<string, boolean | 'error'> =
 	defaultMockCompatibilityResult;
+let compatibilityErrors: Record<string, string> = {};
 let generateWorkspaceCalls: Array<
 	Partial<AIModelCfsWorkspace> | undefined
 > = [];
@@ -135,7 +136,10 @@ describe('ModelWorkspaceCreation', () => {
 			// SoC catalog loaded by SocSection on mount
 			getCatalog: mockCatalog,
 			// Called after config hydration and whenever files/SoC change
-			runCompatibilityCheck: () => compatibilityResult,
+			runCompatibilityCheck: () => ({
+				status: compatibilityResult,
+				errors: compatibilityErrors
+			}),
 			// Workspace and AI code generation, kept pending until settled
 			generateWorkspace(message: {
 				params?: Partial<AIModelCfsWorkspace>;
@@ -156,6 +160,7 @@ describe('ModelWorkspaceCreation', () => {
 	beforeEach(() => {
 		workspaceConfig = {};
 		compatibilityResult = defaultMockCompatibilityResult;
+		compatibilityErrors = {};
 		generateWorkspaceCalls = [];
 		pendingGenerateWorkspaceRequest = undefined;
 	});
@@ -287,6 +292,80 @@ describe('ModelWorkspaceCreation', () => {
 		cy.dataTest(
 			'searchable-grouped-selection:option:MAX78000'
 		).should('contain.text', socSection.compatibilityTestError);
+	});
+
+	it('should show the error message of a failed core check on the error badge', () => {
+		compatibilityResult = {
+			cm4: 'error',
+			cm5: true
+		};
+		compatibilityErrors = {cm4: 'Model exceeds available memory'};
+
+		cy.mount(<App />);
+
+		cy.dataTest('model-file-control-input')
+			.shadow()
+			.find('input')
+			.type('/new/model.tflite');
+
+		cy.dataTest(
+			'searchable-grouped-selection:segmented-controls:expand'
+		).click();
+
+		cy.dataTest(
+			'searchable-grouped-selection:option:MAX78000'
+		).click();
+
+		cy.dataTest('select-soc-board-select').click();
+		cy.dataTest('select-soc-board-select')
+			.find('> vscode-option')
+			.contains('MAX78000EVKIT')
+			.click();
+
+		cy.dataTest('compatibility-error-tooltip')
+			.should('have.length', 1)
+			.and('contain.text', socSection.error)
+			.trigger('mouseover')
+			.trigger('mouseenter');
+
+		cy.contains('Model exceeds available memory').should(
+			'be.visible'
+		);
+	});
+
+	it('should truncate long error messages in the error badge tooltip', () => {
+		compatibilityResult = {
+			cm4: 'error',
+			cm5: true
+		};
+		compatibilityErrors = {cm4: 'x'.repeat(500)};
+
+		cy.mount(<App />);
+
+		cy.dataTest('model-file-control-input')
+			.shadow()
+			.find('input')
+			.type('/new/model.tflite');
+
+		cy.dataTest(
+			'searchable-grouped-selection:segmented-controls:expand'
+		).click();
+
+		cy.dataTest(
+			'searchable-grouped-selection:option:MAX78000'
+		).click();
+
+		cy.dataTest('select-soc-board-select').click();
+		cy.dataTest('select-soc-board-select')
+			.find('> vscode-option')
+			.contains('MAX78000EVKIT')
+			.click();
+
+		cy.dataTest('compatibility-error-tooltip')
+			.trigger('mouseover')
+			.trigger('mouseenter');
+
+		cy.contains(`${'x'.repeat(200)}…`).should('be.visible');
 	});
 
 	it('should apply an existing workspace config', () => {

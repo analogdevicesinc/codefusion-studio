@@ -24,8 +24,10 @@ import {
 	formatSettingsPersistencePayload,
 	formatApplicationPackagesPersistencePayload,
 	applyPersistedSettings,
-	applyPersistedApplicationPackages
+	applyPersistedApplicationPackages,
+	loadImageFileSizes
 } from './mcuboot-persistence';
+import {setupMessengerMock} from '../../../common/test-utils/messenger-mock';
 import {initializeConfigDict, resetConfigDict} from './config';
 import {initializeSocCores, resetCoreDict} from './soc-cores';
 
@@ -375,7 +377,7 @@ describe('MCUBoot Persistence Utilities', () => {
 			expect(result[0].SecurityCounter).to.equal(15);
 		});
 
-		it('should not persist package-level version and securityCounter with single image', () => {
+		it('should persist package-level version and securityCounter with single image', () => {
 			const packages: ApplicationPackage[] = [
 				{
 					id: 'pkg-1',
@@ -405,8 +407,40 @@ describe('MCUBoot Persistence Utilities', () => {
 			const result =
 				formatApplicationPackagesPersistencePayload(packages);
 
-			expect(result[0]).to.not.have.property('Version');
-			expect(result[0]).to.not.have.property('SecurityCounter');
+			expect(result[0].Version).to.equal('3.1.0');
+			expect(result[0].SecurityCounter).to.equal(15);
+		});
+
+		it('should persist empty Version and auto SecurityCounter when undefined with single image', () => {
+			const packages: ApplicationPackage[] = [
+				{
+					id: 'pkg-1',
+					name: 'Single Image No Version',
+					enabled: true,
+					coreId: '',
+					images: [
+						{
+							id: 'img-1',
+							name: 'Image 1',
+							locationType: 'hexAddress',
+							locationAddress: '1000',
+							slotSize: 4096,
+							padHeader: false,
+							path: '/path/app1.bin',
+							headerSize: 32,
+							bootable: true,
+							swapAlignment: '4',
+							imageVersion: '1.0.0'
+						}
+					]
+				}
+			];
+
+			const result =
+				formatApplicationPackagesPersistencePayload(packages);
+
+			expect(result[0].Version).to.equal('');
+			expect(result[0].SecurityCounter).to.equal('auto');
 		});
 
 		it('should persist package SecurityCounter as auto when undefined with multiple images', () => {
@@ -975,6 +1009,64 @@ describe('MCUBoot Persistence Utilities', () => {
 			expect(tlv.name).to.equal('Version TLV');
 			expect(tlv.tag).to.equal(0x0010);
 			expect(tlv.value).to.equal('0xABCD');
+		});
+	});
+
+	describe('loadImageFileSizes', () => {
+		const createImage = (id: string, overrides = {}) => ({
+			id,
+			name: id,
+			locationType: 'hexAddress' as const,
+			locationAddress: '10000',
+			slotSize: 8192,
+			padHeader: false,
+			path: `/path/${id}.bin`,
+			headerSize: 32,
+			swapAlignment: '4',
+			imageVersion: '1.0.0',
+			bootable: true,
+			...overrides
+		});
+
+		const packages: ApplicationPackage[] = [
+			{
+				id: 'pkg-1',
+				name: 'Package',
+				enabled: true,
+				coreId: 'CM4',
+				images: [
+					createImage('img-ok'),
+					createImage('img-missing'),
+					createImage('img-no-path', {path: ''}),
+					createImage('img-known', {binFileSize: 10})
+				]
+			}
+		];
+
+		it('loads sizes for images with a path and no known size, skipping unreadable files', () => {
+			const requestedPaths: string[] = [];
+
+			setupMessengerMock({
+				'vscode/getFileSize'(message: {params: {filePath: string}}) {
+					requestedPaths.push(message.params.filePath);
+
+					if (message.params.filePath.includes('missing')) {
+						throw new Error('File not found');
+					}
+
+					return 2000;
+				}
+			});
+
+			cy.wrap(loadImageFileSizes(packages)).then(sizes => {
+				expect(sizes).to.deep.equal([
+					{packageId: 'pkg-1', imageId: 'img-ok', binFileSize: 2000}
+				]);
+				expect(requestedPaths).to.have.members([
+					'/path/img-ok.bin',
+					'/path/img-missing.bin'
+				]);
+			});
 		});
 	});
 });

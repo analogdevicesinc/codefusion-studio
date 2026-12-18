@@ -16,6 +16,7 @@
 import * as vscode from "vscode";
 import type { Messenger } from "vscode-messenger";
 import type { ResponseError } from "vscode-messenger-common";
+import type { CfsPackageManagerProvider } from "cfs-package-manager";
 import { ViewProviderPanel } from "../../view-provider/view-provider-panel";
 import * as path from "node:path";
 import { DEFAULT_TEXT_EDITOR_ID, WEST_EDITOR_ID } from "./constants";
@@ -23,17 +24,31 @@ import {
   registerOpenWestAsTextCommand,
   registerOpenWestInEditorCommand,
 } from "./commands";
+import { affectsProtectedPaths, WestAccessReader } from "./protected-paths";
+import { ManifestWriteQueue } from "./write-queue";
 import {
+  westEditorAccessChangedNotification,
+  westEditorAccessRequest,
   westEditorChangedNotification,
   westEditorImportsRequest,
   westEditorOpenManifestRequest,
   westEditorProjectStatusRequest,
   westEditorRequestMessage,
+  westEditorResolveProjectRequest,
+  westEditorResolveProjectsRequest,
+  westEditorRevealProjectRequest,
   westEditorRevealRequest,
   westEditorStatusChangedNotification,
+  westEditorUnlockRequest,
   westEditorUpdateRequest,
 } from "./messages";
-import type { WestManifest } from "./types";
+import type {
+  WestEditorAccess,
+  WestManifest,
+  WestProjectResolution,
+  WestProjectResolutionFailures,
+  WestProjectStatuses,
+} from "./types";
 import {
   applyManifestEdits,
   parseWestManifest,
@@ -41,7 +56,14 @@ import {
 } from "./document";
 import { resolveManifestImports } from "./imports";
 import { WestEngine } from "./west/engine";
+import { WestEngineError } from "./west/errors";
 import { findWestTopdir } from "./west/workspace";
+import { WestProjectWatcher } from "./project-watcher";
+import {
+  type StatusLease,
+  WestStatusService,
+  WestStatusServices,
+} from "./status-service";
 import type { IDEShellEnvProvider } from "../../toolchains/shell-env-provider";
 import { getTelemetryManager } from "../../telemetry/telemetry";
 import { TELEMETRY_ACTIONS } from "../../telemetry/action-names";
@@ -66,12 +88,15 @@ export class WestEditor implements vscode.CustomTextEditorProvider {
    * @param context Extension context used to resolve webview assets.
    * @param messenger Shared messenger used for typed webview communication.
    * @param shellEnvProvider Supplies the SDK environment west and git run in.
+   * @param pkgManager Locates installed packages, whose manifests stay read-only;
+   *   undefined when the package manager failed to start.
    * @returns A disposable that unregisters the provider and its commands.
    */
   public static register(
     context: vscode.ExtensionContext,
     messenger: Messenger,
     shellEnvProvider: IDEShellEnvProvider,
+    pkgManager?: CfsPackageManagerProvider,
   ): vscode.Disposable {
     const engine = new WestEngine({
       getEnvironment: () => shellEnvProvider.getShellEnvironment(),
@@ -81,18 +106,66 @@ export class WestEditor implements vscode.CustomTextEditorProvider {
       // Badges relative to the open file; "workspace" limits them to the resolved workspace.
       scope: "file",
     });
+    const services = new WestStatusServices(
+      (topdir) =>
+        new WestStatusService(topdir, engine, {
+          onError: (error) => {
+            logger.warn("Could not refresh west project statuses", error);
+          },
+          onUnavailable: ({ message }) => {
+            logger.warn(`West project statuses: ${message}`);
+          },
+        }),
+      (service) => new WestProjectWatcher(service),
+    );
+
+    // Installing or removing a package can change which manifests are read-only.
+    const packagesChanged = new vscode.EventEmitter<void>();
+    const watchers: vscode.Disposable[] = [packagesChanged];
+    const accessReader = new WestAccessReader(pkgManager);
+
+    if (pkgManager) {
+      const indexFile = pkgManager.getIndexFilePath();
+      // A Uri base keeps the watcher working outside the workspace folders.
+      const watcher = vscode.workspace.createFileSystemWatcher(
+        new vscode.RelativePattern(
+          vscode.Uri.file(path.dirname(indexFile)),
+          path.basename(indexFile),
+        ),
+      );
+      const fire = () => {
+        accessReader.invalidatePackages();
+        packagesChanged.fire();
+      };
+
+      watchers.push(
+        watcher,
+        watcher.onDidChange(fire),
+        watcher.onDidCreate(fire),
+        watcher.onDidDelete(fire),
+      );
+    }
 
     return vscode.Disposable.from(
+      ...watchers,
+      { dispose: () => services.dispose() },
       vscode.window.registerCustomEditorProvider(
         WestEditor.viewType,
-        new WestEditor(context, messenger, engine),
+        new WestEditor(
+          context,
+          messenger,
+          engine,
+          packagesChanged.event,
+          accessReader,
+          services,
+        ),
         {
           webviewOptions: {
             retainContextWhenHidden: true,
           },
         },
       ),
-      registerOpenWestAsTextCommand(),
+      registerOpenWestAsTextCommand(accessReader),
       registerOpenWestInEditorCommand(),
     );
   }
@@ -101,6 +174,9 @@ export class WestEditor implements vscode.CustomTextEditorProvider {
     private readonly context: vscode.ExtensionContext,
     private readonly messenger: Messenger,
     private readonly engine: WestEngine,
+    private readonly onDidChangePackages: vscode.Event<void>,
+    private readonly accessReader: WestAccessReader,
+    private readonly services: WestStatusServices,
   ) {}
 
   /**
@@ -167,13 +243,120 @@ export class WestEditor implements vscode.CustomTextEditorProvider {
       );
     };
 
-    const notifyStatusChanged = () => {
+    // Project statuses come from the service shared by every panel on the
+    // same workspace. The workspace is looked up again on demand: it can be
+    // created while the editor is open.
+    let lease: StatusLease | undefined;
+    let leaseTopdir: string | undefined;
+    let leaseUpdate = Promise.resolve();
+    let unsubscribe: (() => void) | undefined;
+    let disposed = false;
+    let latestPush = 0;
+
+    const releaseLease = () => {
+      unsubscribe?.();
+      lease?.service.setPanelVisible(webviewPanel, false);
+      lease?.release();
+      lease = undefined;
+    };
+
+    const notifyAccessChanged = () => {
       void this.messenger.sendNotification(
-        westEditorStatusChangedNotification,
+        westEditorAccessChangedNotification,
         participant,
         undefined,
       );
     };
+
+    // Set by the Edit button; lasts as long as this panel.
+    let unlocked = false;
+
+    const readAccess = async (): Promise<WestEditorAccess> => {
+      const access = await this.accessReader.read(document.uri);
+
+      return access === "outside-workspace" && unlocked ? "editable" : access;
+    };
+
+    const updateLease = () =>
+      (leaseUpdate = leaseUpdate.then(async () => {
+        const topdir = await findWestTopdir(path.dirname(document.uri.fsPath));
+
+        if (disposed || (lease && topdir === leaseTopdir)) return;
+
+        releaseLease();
+        leaseTopdir = topdir;
+
+        if (!topdir) return;
+
+        const acquired = await this.services.acquire(topdir);
+
+        if (disposed) {
+          acquired.release();
+
+          return;
+        }
+
+        lease = acquired;
+        unsubscribe = lease.service.onDidChange(() => void pushStatuses());
+        lease.service.setPanelVisible(webviewPanel, webviewPanel.visible);
+      }));
+
+    /** The workspace's statuses, plus this file's projects west does not list. */
+    const panelStatuses = async (): Promise<WestProjectStatuses> => {
+      const service = lease?.service;
+
+      if (!service) {
+        const message = `${document.uri.fsPath} is not in a west workspace`;
+
+        logger.info(`West project statuses: ${message}`);
+
+        return {
+          statuses: {},
+          unavailable: { reason: "not-a-workspace", message },
+        };
+      }
+
+      await service.ready;
+
+      const { projects, statuses, unavailable } = service.current;
+      const fileStatuses = await this.engine.fileStatuses(
+        service.topdir,
+        parseManifestOrEmpty(document.getText()),
+        projects,
+      );
+
+      return {
+        statuses: { ...statuses, ...fileStatuses },
+        ...(unavailable && { unavailable }),
+      };
+    };
+
+    // Extension -> webview: the statuses changed. Only the latest push is
+    // sent, should an older one finish later.
+    const pushStatuses = async () => {
+      const push = ++latestPush;
+
+      try {
+        const result = await panelStatuses();
+
+        if (push !== latestPush || disposed) return;
+
+        void this.messenger.sendNotification(
+          westEditorStatusChangedNotification,
+          participant,
+          result,
+        );
+      } catch (error) {
+        logger.warn("Could not read west project statuses", error);
+      }
+    };
+
+    disposables.push({
+      dispose: () => {
+        disposed = true;
+        releaseLease();
+      },
+    });
 
     // vscode-messenger drops notifications sent to a hidden webview (its
     // `ignoreHiddenViews` option defaults to true), so defer until the tab is
@@ -187,8 +370,19 @@ export class WestEditor implements vscode.CustomTextEditorProvider {
           notifyManifestChanged();
         }
 
-        // Git state can change while the tab is hidden.
-        if (visible && !wasVisible) notifyStatusChanged();
+        lease?.service.setPanelVisible(webviewPanel, visible);
+
+        // Pushes sent while hidden were dropped. The workspace may have been
+        // created or removed, and git state can change in ways no watcher
+        // reports, so look it up again and check every project; access can
+        // change too.
+        if (visible && !wasVisible) {
+          void updateLease().then(() => {
+            void pushStatuses();
+            lease?.service.markAll();
+          });
+          notifyAccessChanged();
+        }
 
         wasVisible = visible;
       }),
@@ -257,6 +451,36 @@ export class WestEditor implements vscode.CustomTextEditorProvider {
       ),
     );
 
+    // Webview -> extension: whether this editor may change the manifest.
+    disposables.push(
+      this.messenger.onRequest(westEditorAccessRequest, readAccess, {
+        sender: participant,
+      }),
+    );
+
+    // Webview -> extension: the Edit button of a read-only manifest.
+    disposables.push(
+      this.messenger.onRequest(
+        westEditorUnlockRequest,
+        async () => {
+          if ((await readAccess()) === "package") {
+            throw new Error("This manifest cannot be unlocked.");
+          }
+
+          unlocked = true;
+        },
+        { sender: participant },
+      ),
+    );
+
+    disposables.push(
+      vscode.workspace.onDidChangeWorkspaceFolders(notifyAccessChanged),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (affectsProtectedPaths(event)) notifyAccessChanged();
+      }),
+      this.onDidChangePackages(notifyAccessChanged),
+    );
+
     // Webview -> extension: list the manifests the given manifest imports.
     // The topdir is searched on every request rather than cached: the
     // workspace can be initialised while the editor is open.
@@ -273,45 +497,26 @@ export class WestEditor implements vscode.CustomTextEditorProvider {
       ),
     );
 
-    // Webview -> extension: compare each project on disk with the workspace.
-    // A newer request cancels the one still running.
-    let statusRequest: AbortController | undefined;
+    // Webview -> extension: the statuses as they are now. Later changes are
+    // pushed with `westEditorStatusChangedNotification`.
     disposables.push(
-      { dispose: () => statusRequest?.abort() },
       this.messenger.onRequest(
         westEditorProjectStatusRequest,
         async () => {
-          statusRequest?.abort();
-          statusRequest = new AbortController();
+          await updateLease();
 
-          const result = await this.engine.getProjectStatuses(
-            document.uri.fsPath,
-            parseWestManifest(document.getText()),
-            statusRequest.signal,
-          );
-
-          const unavailable = result.unavailable;
-          const message = `West project statuses: ${unavailable?.message}`;
-
-          // Outside a workspace is expected; anything else is worth a warning.
-          if (unavailable?.reason === "not-a-workspace") {
-            logger.info(message);
-          } else if (unavailable) {
-            logger.warn(message);
-          }
-
-          return result;
+          return panelStatuses();
         },
         { sender: participant },
       ),
     );
 
-    // West reads the saved file, so saving can change the statuses.
+    // West reads the saved file, so saving can change the project list.
     disposables.push(
       vscode.workspace.onDidSaveTextDocument((saved) => {
-        if (saved.uri.toString() === document.uri.toString()) {
-          notifyStatusChanged();
-        }
+        if (saved.uri.toString() !== document.uri.toString()) return;
+
+        void updateLease().then(() => lease?.service.reloadProjects());
       }),
     );
 
@@ -347,28 +552,237 @@ export class WestEditor implements vscode.CustomTextEditorProvider {
       ),
     );
 
+    disposables.push(
+      this.messenger.onRequest(
+        westEditorRevealProjectRequest,
+        async (project: { name: string; path: string }) => {
+          const topdir = await findWestTopdir(
+            path.dirname(document.uri.fsPath),
+          );
+
+          if (!topdir) return;
+
+          const abspath =
+            (await this.engine.findProjectAbspath(topdir, project.name)) ??
+            path.join(topdir, project.path);
+
+          await vscode.commands.executeCommand(
+            "revealInExplorer",
+            vscode.Uri.file(abspath),
+          );
+        },
+        { sender: participant },
+      ),
+    );
+
+    const writes = new ManifestWriteQueue();
+
     // Webview -> extension: write an edited manifest back to the document.
     disposables.push(
       this.messenger.onRequest(
         westEditorUpdateRequest,
-        async (manifest: WestManifest) => {
-          const currentText = document.getText();
-          const updatedText = applyManifestEdits(currentText, manifest);
+        (manifest: WestManifest) =>
+          // Queued so overlapping writes apply in the order they arrived.
+          writes.enqueue(async (assertCurrent) => {
+            // The webview disables editing too; this keeps a stale one from writing.
+            if ((await readAccess()) !== "editable") {
+              throw new Error("west.yml is read-only.");
+            }
 
-          if (updatedText === currentText) return;
+            // Edited elsewhere since this request came: the webview reloads it instead.
+            assertCurrent();
 
-          const edit = new vscode.WorkspaceEdit();
-          edit.replace(
-            document.uri,
-            new vscode.Range(0, 0, document.lineCount, 0),
-            updatedText,
-          );
+            const currentText = document.getText();
+            const updatedText = applyManifestEdits(currentText, manifest);
 
-          lastWrittenText = updatedText;
+            if (updatedText === currentText) return;
 
-          if (!(await vscode.workspace.applyEdit(edit))) {
-            lastWrittenText = undefined;
-            throw new Error("Failed to apply changes to west.yml.");
+            const edit = new vscode.WorkspaceEdit();
+            edit.replace(
+              document.uri,
+              new vscode.Range(0, 0, document.lineCount, 0),
+              updatedText,
+            );
+
+            lastWrittenText = updatedText;
+
+            if (!(await vscode.workspace.applyEdit(edit))) {
+              lastWrittenText = undefined;
+              throw new Error("Failed to apply changes to west.yml.");
+            }
+          }),
+        { sender: participant },
+      ),
+    );
+
+    /**
+     * Writes each commit as its project's revision into the document, unsaved,
+     * in a single edit.
+     */
+    const writeRevisions = (commits: ReadonlyMap<string, string>) =>
+      writes.enqueue(async () => {
+        if ((await readAccess()) !== "editable") {
+          throw new Error("west.yml is read-only.");
+        }
+
+        const currentText = document.getText();
+        const manifest = parseWestManifest(currentText);
+        const projects = manifest.projects ?? [];
+
+        for (const name of commits.keys()) {
+          if (!projects.some((project) => project.name === name)) {
+            throw new Error(`${name} is not a project of this manifest.`);
+          }
+        }
+
+        const updatedText = applyManifestEdits(currentText, {
+          ...manifest,
+          projects: projects.map((project) => {
+            const commit = commits.get(project.name);
+
+            return commit ? { ...project, revision: commit } : project;
+          }),
+        });
+
+        if (updatedText === currentText) return;
+
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(
+          document.uri,
+          new vscode.Range(0, 0, document.lineCount, 0),
+          updatedText,
+        );
+
+        // `lastWrittenText` is left alone: the change listener then tells the
+        // webview to reload, and makes a write it still has pending stale.
+        if (!(await vscode.workspace.applyEdit(edit))) {
+          throw new Error("Failed to apply changes to west.yml.");
+        }
+      });
+
+    /**
+     * Settles projects `names` one by one, then refreshes the statuses once.
+     * Throws only when none could be tried.
+     * @returns Why each project that failed did, by name.
+     */
+    const resolveProjects = async (
+      names: readonly string[],
+      action: WestProjectResolution,
+    ): Promise<WestProjectResolutionFailures> => {
+      const topdir = await findWestTopdir(path.dirname(document.uri.fsPath));
+
+      if (!topdir) {
+        throw new Error(`${document.uri.fsPath} is not in a west workspace.`);
+      }
+
+      const failures: WestProjectResolutionFailures = {};
+      const fail = (name: string, error: unknown) => {
+        logger.error(`Could not ${action} ${name}`, error);
+        failures[name] = describeFailure(error);
+      };
+
+      if (action === "update-manifest") {
+        const projects = parseWestManifest(document.getText()).projects ?? [];
+        // Listed once for all of them: each west list reads the whole workspace.
+        const listed = await this.engine
+          .listProjects(topdir)
+          .catch((error: unknown) => {
+            logger.warn("Could not list west projects", error);
+
+            return [];
+          });
+        const checkouts = new Map<
+          string,
+          { abspath: string; commit: string }
+        >();
+
+        for (const name of names) {
+          const project = projects.find((candidate) => candidate.name === name);
+
+          try {
+            if (!project) {
+              throw new Error(`${name} is not a project of this manifest.`);
+            }
+
+            checkouts.set(
+              name,
+              await this.engine.checkedOutCommit(topdir, project, listed),
+            );
+          } catch (error) {
+            fail(name, error);
+          }
+        }
+
+        await writeRevisions(
+          new Map([...checkouts].map(([name, { commit }]) => [name, commit])),
+        );
+
+        // The file now names the checkouts; record them as west update would.
+        for (const [name, { abspath, commit }] of checkouts) {
+          try {
+            await this.engine.setManifestRev(abspath, commit);
+          } catch (error) {
+            fail(name, error);
+          }
+        }
+      } else {
+        // West reads the saved file.
+        if (document.isDirty && !(await document.save())) {
+          throw new Error("Could not save west.yml.");
+        }
+
+        // One at a time, so each failure keeps its own output.
+        for (const name of names) {
+          try {
+            await this.engine.updateProject(topdir, name);
+          } catch (error) {
+            fail(name, error);
+          }
+        }
+      }
+
+      await updateLease();
+
+      // The webview drops its spinners on the reply: hand it the statuses read
+      // after the action first, so it never shows the ones from before.
+      await lease?.service.reloadProjects({ immediate: true });
+      await pushStatuses();
+
+      return failures;
+    };
+
+    // Webview -> extension: settle a project whose checkout and manifest differ.
+    disposables.push(
+      this.messenger.onRequest(
+        westEditorResolveProjectRequest,
+        async ({ name, action }) => {
+          let failure: string | undefined;
+
+          try {
+            failure = (await resolveProjects([name], action))[name];
+          } catch (error) {
+            logger.error(`Could not ${action} ${name}`, error);
+            failure = describeFailure(error);
+          }
+
+          if (failure !== undefined) {
+            throw { message: failure } satisfies ResponseError;
+          }
+        },
+        { sender: participant },
+      ),
+    );
+
+    // Webview -> extension: settle several projects at once.
+    disposables.push(
+      this.messenger.onRequest(
+        westEditorResolveProjectsRequest,
+        async ({ names, action }) => {
+          try {
+            return await resolveProjects(names, action);
+          } catch (error) {
+            logger.error(`Could not ${action} ${names.join(", ")}`, error);
+            throw { message: describeFailure(error) } satisfies ResponseError;
           }
         },
         { sender: participant },
@@ -388,6 +802,9 @@ export class WestEditor implements vscode.CustomTextEditorProvider {
 
         lastWrittenText = undefined;
 
+        // A save or dirty-state change carries no edit.
+        if (e.contentChanges.length > 0) writes.noteExternalEdit();
+
         if (webviewPanel.visible) {
           notifyManifestChanged();
         } else {
@@ -395,5 +812,23 @@ export class WestEditor implements vscode.CustomTextEditorProvider {
         }
       }),
     );
+  }
+}
+
+/** A failure as the user reads it: the command's own error output when it has one. */
+function describeFailure(error: unknown): string {
+  if (error instanceof WestEngineError && error.stderr.trim()) {
+    return `${error.message}: ${error.stderr.trim()}`;
+  }
+
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The manifest in `text`, or an empty one while the YAML does not parse. */
+function parseManifestOrEmpty(text: string): WestManifest {
+  try {
+    return parseWestManifest(text);
+  } catch {
+    return {};
   }
 }

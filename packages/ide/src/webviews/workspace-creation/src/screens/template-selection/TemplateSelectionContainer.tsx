@@ -15,6 +15,7 @@
 
 import {
 	useCallback,
+	useEffect,
 	useState,
 	useMemo,
 	useLayoutEffect,
@@ -23,10 +24,13 @@ import {
 import semver from 'semver';
 import {
 	useConfigurationErrors,
+	useSelectedBoardPackage,
+	useSelectedSoc,
 	useWorkspaceTemplate,
+	useWorkspaceTemplateCoreId,
 	useWorkspaceTemplateType
 } from '../../state/slices/workspace-config/workspace-config.selector';
-import {Radio, SearchInput, use} from 'cfs-react-library';
+import {DropDown, Radio, SearchInput, use} from 'cfs-react-library';
 import {
 	createHighlightForElements,
 	isHighlightsAPISupported
@@ -38,10 +42,12 @@ import NoSearchResults from '@common/components/no-search-results/NoSearchResult
 import {useAppDispatch} from '../../state/store';
 import {
 	setWorkspaceTemplate,
+	setWorkspaceTemplateCoreId,
 	setConfigErrors,
 	setWorkspaceTemplateType
 } from '../../state/slices/workspace-config/workspace-config.reducer';
 import {configErrors} from '../../common/constants/validation-errors';
+import {findSupportedSoc} from 'cfs-lib/dist/utils/supported-soc-utils.js';
 import type {CfsPluginInfo as BaseCfsPluginInfo} from 'cfs-types';
 
 type CfsPluginInfo = BaseCfsPluginInfo & {
@@ -64,8 +70,12 @@ export default function TemplateSelectionContainer({
 	const l10n: TLocaleContext | undefined = useLocaleContext();
 
 	const dispatch = useAppDispatch();
-	const {pluginId: templateId} = useWorkspaceTemplate() ?? {};
+	const {pluginId: templateId, pluginVersion: templateVersion} =
+		useWorkspaceTemplate() ?? {};
 	const os = use(hostPlatformPromise);
+	const socId = useSelectedSoc();
+	const {boardId, packageId} = useSelectedBoardPackage();
+	const templateCoreId = useWorkspaceTemplateCoreId();
 
 	const [searchValue, setSearchValue] = useState('');
 	const containerRef = useRef<HTMLElement>(null);
@@ -149,11 +159,26 @@ export default function TemplateSelectionContainer({
 
 	const workspaceTemplateType = useWorkspaceTemplateType();
 
+	// Cores the template can target for the selected SoC, if it lists any
+	const getTemplateCores = useCallback(
+		(supportedSocs: CfsPluginInfo['supportedSocs'] | undefined) =>
+			findSupportedSoc(
+				{supportedSocs: supportedSocs ?? []},
+				{
+					name: socId ?? '',
+					package: packageId,
+					board: boardId || undefined
+				}
+			)?.cores ?? [],
+		[socId, packageId, boardId]
+	);
+
 	const handleTemplateChange = useCallback(
 		({
 			pluginId,
 			pluginVersion,
-			pluginName
+			pluginName,
+			supportedSocs
 		}: Partial<CfsPluginInfo>) => {
 			dispatch(
 				setWorkspaceTemplate({
@@ -161,6 +186,10 @@ export default function TemplateSelectionContainer({
 					pluginVersion,
 					pluginName
 				})
+			);
+			// Default to the first core; the user can change it in the card
+			dispatch(
+				setWorkspaceTemplateCoreId(getTemplateCores(supportedSocs)[0])
 			);
 
 			if (errors.notifications.length) {
@@ -172,8 +201,37 @@ export default function TemplateSelectionContainer({
 				);
 			}
 		},
-		[dispatch, errors.notifications]
+		[dispatch, errors.notifications, getTemplateCores]
 	);
+
+	const selectedTemplateCores = getTemplateCores(
+		(
+			allTemplates.find(
+				template =>
+					template.pluginId === templateId &&
+					template.pluginVersion === templateVersion
+			) ??
+			templateList.find(template => template.pluginId === templateId)
+		)?.supportedSocs
+	);
+
+	useEffect(() => {
+		if (!templateId || workspaceTemplateType !== 'predefined') return;
+
+		const isSupported = templateCoreId
+			? selectedTemplateCores.includes(templateCoreId)
+			: selectedTemplateCores.length === 0;
+
+		if (!isSupported) {
+			dispatch(setWorkspaceTemplateCoreId(selectedTemplateCores[0]));
+		}
+	}, [
+		dispatch,
+		selectedTemplateCores,
+		templateCoreId,
+		templateId,
+		workspaceTemplateType
+	]);
 
 	if (templateList.length === 0) {
 		return (
@@ -237,22 +295,33 @@ export default function TemplateSelectionContainer({
 							pluginId,
 							pluginName,
 							pluginDescription,
-							pluginVersion
+							pluginVersion,
+							supportedSocs
 						}) => (
 							<CfsSelectionCard
 								key={pluginId}
 								testId={`templateSelection:card:${pluginId}`}
 								id={pluginId}
+								alwaysShowContent
 								isChecked={
 									templateId === pluginId &&
 									workspaceTemplateType === 'predefined'
 								}
 								onChange={() => {
+									if (
+										templateId === pluginId &&
+										templateVersion === pluginVersion &&
+										workspaceTemplateType === 'predefined'
+									) {
+										return;
+									}
+
 									dispatch(setWorkspaceTemplateType('predefined'));
 									handleTemplateChange({
 										pluginId,
 										pluginVersion,
-										pluginName
+										pluginName,
+										supportedSocs
 									});
 								}}
 							>
@@ -272,6 +341,38 @@ export default function TemplateSelectionContainer({
 										{pluginDescription}
 									</p>
 								</div>
+								{templateId === pluginId &&
+									workspaceTemplateType === 'predefined' &&
+									selectedTemplateCores.length > 1 && (
+										// Stop clicks reaching the card, which would reselect the template and reset the core
+										<div
+											slot='content'
+											className={styles.corePicker}
+											onClick={e => {
+												e.stopPropagation();
+											}}
+										>
+											<label
+												htmlFor={`template-core-${pluginId}-controlDropdown`}
+											>
+												{l10n?.['workspace-options']?.[
+													'workspace-template'
+												]?.['core-label'] ?? 'Target core'}
+											</label>
+											<DropDown
+												controlId={`template-core-${pluginId}`}
+												dataTest={`templateSelection:card:${pluginId}:core-select`}
+												currentControlValue={templateCoreId}
+												options={selectedTemplateCores.map(core => ({
+													label: core,
+													value: core
+												}))}
+												onHandleDropdown={core => {
+													dispatch(setWorkspaceTemplateCoreId(core));
+												}}
+											/>
+										</div>
+									)}
 							</CfsSelectionCard>
 						)
 					)

@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { ConanError, ConanRunner } from "./conan-runner.js";
 import { promises as fs } from "node:fs";
 import type {
+	CfsCustomPackageRemoteAuth,
 	CfsPackageRemote,
 	CfsPackageRemoteState,
 	CfsPackageRemoteConfigError,
@@ -62,10 +63,13 @@ interface RemoteConfig {
 interface UserRemoteConfig {
 	name: string;
 	disabled: boolean;
+	// Auth of a custom remote when it was disabled, as conan only reports the auth of enabled remotes
+	lastKnownAuth?: CfsCustomPackageRemoteAuth;
 }
 
 // The final config for a remote once config and provider info is merged
-interface MergedRemoteConfig extends RemoteConfig, UserRemoteConfig {
+interface MergedRemoteConfig
+	extends RemoteConfig, Omit<UserRemoteConfig, "lastKnownAuth"> {
 	managed: boolean;
 }
 
@@ -78,9 +82,43 @@ type ResolvedRemoteConfig =
 			provider: string;
 	  } & CfsPackageRemoteCredentialClient);
 
+// Auth of an enabled custom remote, based on the user conan reports for it
+function customRemoteAuth(
+	remote: ConanRemoteAuth
+): CfsCustomPackageRemoteAuth {
+	return remote.user_name
+		? { public: false, username: remote.user_name }
+		: { public: true };
+}
+
+// Guards against a malformed lastKnownAuth in the user remotes config file
+function isCustomRemoteAuth(
+	value: unknown
+): value is CfsCustomPackageRemoteAuth {
+	if (typeof value !== "object" || value === null) {
+		return false;
+	}
+
+	const auth = value as { public?: unknown; username?: unknown };
+	return (
+		auth.public === true ||
+		(auth.public === false && typeof auth.username === "string")
+	);
+}
+
 const defaultCustomRemotesConfig = "customRemotes.json"; // User defined remotes
 const defaultUserRemotesConfig = "userRemotesCfg.json"; // User settings for remotes (custom or managed) such as enabled/disabled state
 const defaultConanRemotesConfig = "remotes.json"; // Conan's remotes config file
+
+// Normalize a remote URL so equivalent URLs compare equal:
+// collapse repeated slashes in the path and remove the trailing slash
+function normalizeRemoteUrl(url: string): string {
+	const parsed = new URL(url);
+	parsed.pathname = parsed.pathname
+		.replace(/\/+/g, "/")
+		.replace(/\/$/, "");
+	return parsed.href;
+}
 
 export class ConanRemoteManager {
 	private _appliedProviderHash: string | undefined;
@@ -167,6 +205,14 @@ export class ConanRemoteManager {
 			CfsPackageRemoteConfigError
 		>();
 
+		// Auth of the custom remotes disabled below, which conan stops reporting once they are disabled
+		const disabledRemotesAuth = new Map<
+			string,
+			CfsCustomPackageRemoteAuth
+		>();
+		// Remotes removed below, whose saved auth no longer applies
+		const removedRemoteNames = new Set<string>();
+
 		// Remove any current remotes that are not in the resolved remotes,
 		// or whose URL has changed
 		const processedRemoteNames = new Set<string>();
@@ -180,6 +226,10 @@ export class ConanRemoteManager {
 
 			// Check it should exist and has the right URL
 			if (!resolved || resolved.url !== current.url) {
+				// Removing a remote clears its credentials in conan, so a remote
+				// re-added under the same name (e.g. with a new URL) starts with unknown auth
+				removedRemoteNames.add(current.name);
+
 				try {
 					if (current.enabled) {
 						await this._conanLogoutRemote(current.name);
@@ -212,6 +262,17 @@ export class ConanRemoteManager {
 					resolved,
 					refreshCredentials
 				);
+
+				if (
+					current.enabled &&
+					resolved.disabled &&
+					!resolved.managed
+				) {
+					disabledRemotesAuth.set(
+						current.name,
+						customRemoteAuth(current)
+					);
+				}
 			} catch (error) {
 				remoteConfigErrors.set(
 					current.name,
@@ -226,6 +287,27 @@ export class ConanRemoteManager {
 			}
 
 			processedRemoteNames.add(current.name);
+		}
+
+		// Save the auth of the custom remotes disabled above for listRemotes to report,
+		// and drop the auth saved for the remotes removed above
+		if (disabledRemotesAuth.size > 0 || removedRemoteNames.size > 0) {
+			const userConfig = await this._readUserRemotesConfig();
+			let userConfigChanged = disabledRemotesAuth.size > 0;
+			for (const [name, lastKnownAuth] of disabledRemotesAuth) {
+				userConfig.set(name, { name, disabled: true, lastKnownAuth });
+			}
+			for (const name of removedRemoteNames) {
+				const config = userConfig.get(name);
+				if (config?.lastKnownAuth) {
+					userConfig.set(name, { name, disabled: config.disabled });
+					userConfigChanged = true;
+				}
+			}
+
+			if (userConfigChanged) {
+				await this._writeUserRemotesConfig(userConfig);
+			}
 		}
 
 		// Add any missing resolved remotes
@@ -501,7 +583,8 @@ export class ConanRemoteManager {
 
 						userConfig.set(otherName, {
 							name: otherName,
-							disabled: true
+							disabled: true,
+							lastKnownAuth: userConfig.get(otherName)?.lastKnownAuth
 						});
 
 						userConfigChanged = true;
@@ -842,7 +925,7 @@ export class ConanRemoteManager {
 				{ code: "INVALID_REMOTE_URL" }
 			);
 		}
-		url = validation.url;
+		url = normalizeRemoteUrl(validation.url);
 
 		const mergedConfig = await this._resolveRemotesConfig();
 		for (const remote of mergedConfig.values()) {
@@ -851,7 +934,10 @@ export class ConanRemoteManager {
 					`Remote with name '${name}' already exists with URL '${remote.url}'.`
 				);
 			}
-			if (!remote.disabled && remote.url === url) {
+			if (
+				!remote.disabled &&
+				normalizeRemoteUrl(remote.url) === url
+			) {
 				throw new Error(
 					`Active remote '${remote.name}' with URL '${url}' already exists. Please disable ${remote.managed ? "" : "or delete "}it before adding a new remote with the same URL.`
 				);
@@ -945,7 +1031,9 @@ export class ConanRemoteManager {
 		if (target) {
 			userConfig.set(target.name, {
 				name: target.name,
-				disabled: false
+				disabled: false,
+				// Keep the cached auth in case enabling fails and the remote stays disabled
+				lastKnownAuth: userConfig.get(target.name)?.lastKnownAuth
 			});
 
 			await this._writeUserRemotesConfig(userConfig);
@@ -976,13 +1064,16 @@ export class ConanRemoteManager {
 			const userConfig = await this._readUserRemotesConfig();
 			userConfig.set(target.name, {
 				name: target.name,
-				disabled: true
+				disabled: true,
+				// Keep the saved auth in case conan already has the remote disabled
+				lastKnownAuth: userConfig.get(target.name)?.lastKnownAuth
 			});
 
 			await this._writeUserRemotesConfig(userConfig);
 		}
 
-		// Then apply the config to conan (will log out of the remote if it has a credential provider)
+		// Then apply the config to conan (will log out of the remote if it has a credential provider,
+		// or save its auth if it is a custom remote conan still has enabled)
 		const [, configErrors] = await this.applyRemotesConfig({
 			remoteNames: [target?.name ?? name]
 		});
@@ -1276,7 +1367,16 @@ export class ConanRemoteManager {
 			await this.applyRemotesConfig();
 		const providerHash = this._appliedProviderHash;
 
-		const remotes = await this._conanRemoteStatus();
+		const [remotes, userConfig] = await Promise.all([
+			this._conanRemoteStatus(),
+			this._readUserRemotesConfig()
+		]);
+
+		// Conan doesn't report the auth of disabled remotes, so custom ones use the auth saved when they were disabled
+		const lastKnownAuth = (name: string) => {
+			const auth = userConfig.get(name)?.lastKnownAuth;
+			return isCustomRemoteAuth(auth) ? auth : undefined;
+		};
 
 		// Create a map of remotes, merging remote info and auth info with our config (and any config errors)
 		const remotesMap = new Map<string, CfsPackageRemote>();
@@ -1307,10 +1407,7 @@ export class ConanRemoteManager {
 					custom: true as const,
 					disabled: false,
 					configError,
-					auth:
-						"user_name" in remote && remote.user_name
-							? { public: false as const, username: remote.user_name }
-							: { public: true as const }
+					auth: customRemoteAuth(remote)
 				});
 			} else {
 				remotesMap.set(remote.name, {
@@ -1318,7 +1415,8 @@ export class ConanRemoteManager {
 					url: new URL(remote.url),
 					custom: true as const,
 					disabled: true,
-					configError
+					configError,
+					auth: lastKnownAuth(remote.name)
 				});
 			}
 		}
@@ -1358,7 +1456,8 @@ export class ConanRemoteManager {
 						url: new URL(remoteConfig.url),
 						custom: true,
 						disabled: true,
-						configError
+						configError,
+						auth: lastKnownAuth(name)
 					});
 				}
 			}

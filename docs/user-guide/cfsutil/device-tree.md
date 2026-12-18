@@ -12,12 +12,12 @@ The device tree provides a command to parse device tree files (`*.dts`,`*.dtsi`,
 
 `cfsutil dt parse <FILEPATH> [-v | -q] [-I <value>...] [-o <value>]`
 
-| Switch | Effect                                     |
-| ------ | ------------------------------------------ |
-| `-I, --includeDirs=<value>...`   | Specifies directories to include when parsing the Devicetree file. Can be used multiple times, e.g., -Idir1 -Idir2 -Idir3                 |
-| `-o, --output=<value>`   | Specifies the output file in JSON format.|
-| `-v, --verbose`   | Print a detailed trace of the parsing steps to standard output along with the parsed result. Use `-o` to write the result to a separate file. Mutually exclusive with `--quiet`. |
-| `-q, --quiet`     | Suppress non-error output. Mutually exclusive with `--verbose`. |
+| Switch | Effect |
+| --- | --- |
+| `-I, --includeDirs=<value>...` | Specifies directories to include when parsing the Devicetree file. Can be used multiple times, e.g., -Idir1 -Idir2 -Idir3 |
+| `-o, --output=<value>` | Specifies the output file in JSON format. |
+| `-v, --verbose` | Print a detailed trace of the parsing steps to standard output along with the parsed result. Use `-o` to write the result to a separate file. Mutually exclusive with `--quiet`. |
+| `-q, --quiet` | Suppress non-error output. Mutually exclusive with `--verbose`. |
 
 !!! example
 

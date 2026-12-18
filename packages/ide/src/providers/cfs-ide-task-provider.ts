@@ -22,6 +22,7 @@ import {
   ZephyrTaskStrategy,
 } from "cfs-lib";
 import { TaskDefinitionConverter } from "./task-definition-converter";
+import { findOwningFolder } from "./task-folder-resolver";
 import {
   CustomTaskShellOptions,
   ToolchainShellOptions,
@@ -137,10 +138,10 @@ export class CfsIDETaskProvider implements vscode.TaskProvider {
 
     // Convert Task.Definition[] to vscode.Task[]
     for (const taskDefinition of taskDefinitions) {
-      // Find the workspace folder for this task
       const folder =
-        vscode.workspace.workspaceFolders.find((wf) =>
-          taskDefinition.options?.cwd?.startsWith(wf.uri.fsPath),
+        findOwningFolder(
+          taskDefinition.options?.cwd,
+          vscode.workspace.workspaceFolders,
         ) ?? vscode.workspace.workspaceFolders[0];
 
       try {

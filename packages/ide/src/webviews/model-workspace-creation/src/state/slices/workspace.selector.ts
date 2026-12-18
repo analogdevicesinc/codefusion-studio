@@ -52,6 +52,18 @@ export const useCompatibilityStatus = (socId: string) =>
 			state.workspaceConfigReducer.compatibilityStatus[socId]
 	);
 
+export const useCompatibilityErrors = (socId: string) =>
+	useAppSelector(
+		(state: RootState) =>
+			state.workspaceConfigReducer.compatibilityErrors[socId]
+	);
+
+export const useZooModelFallback = () =>
+	useAppSelector(
+		(state: RootState) =>
+			state.workspaceConfigReducer.zooModelFallback
+	);
+
 export const useIsCreatingWorkspace = () =>
 	useAppSelector(
 		(state: RootState) =>

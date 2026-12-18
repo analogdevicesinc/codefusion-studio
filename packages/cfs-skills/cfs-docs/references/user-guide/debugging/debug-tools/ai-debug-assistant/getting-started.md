@@ -31,7 +31,7 @@ The MCP server runs as a local HTTP service inside CodeFusion Studio. The server
 The following commands are available for managing the server:
 
 | Command | Description |
-|---|---|
+| --- | --- |
 | `(CFS) MCP: Start Debug Server` | Start the MCP server |
 | `(CFS) MCP: Stop Debug Server` | Stop the MCP server |
 | `(CFS) MCP: Server Status` | Check whether the server is running and which port it is listening on |

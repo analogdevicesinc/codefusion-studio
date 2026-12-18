@@ -20,7 +20,8 @@ import path from 'node:path';
 import {
   type RecordingOptions,
   Recording,
-  SerialSourceConfig
+  SerialSourceConfig,
+  TcpSourceConfig
 } from 'cfs-lib';
 import sinon from 'sinon';
 
@@ -269,6 +270,48 @@ describe('port:capture', () => {
     });
     expect(startOptions?.source).to.include({baudRate: 9600});
   });
+
+  describe('RTT capture', () => {
+    it('captures from the default RTT port with --interface rtt', async () => {
+      fakeRecording({files: ['/out/tracefile_1.ctf'], bytes: 5});
+
+      const {stdout, error} = await runCommand(
+        ['port:capture', '--interface', 'rtt', '--timeout', '1'],
+        {root: '..'}
+      );
+
+      expect(error).to.be.undefined;
+      expect(startOptions?.source).to.be.instanceOf(TcpSourceConfig);
+      expect(startOptions?.source).to.include({
+        host: '127.0.0.1',
+        port: 19021
+      });
+      expect(stdout).to.contain(
+        'Capturing ctf data from RTT port 127.0.0.1:19021'
+      );
+    });
+
+    it('captures from the port given by --rtt-port', async () => {
+      fakeRecording({files: [], bytes: 0});
+
+      const {error} = await runCommand(
+        [
+          'port:capture',
+          '--interface',
+          'rtt',
+          '--rtt-port',
+          '19022',
+          '--timeout',
+          '1'
+        ],
+        {root: '..'}
+      );
+
+      expect(error).to.be.undefined;
+      expect(startOptions?.source).to.include({port: 19022});
+    });
+  });
+
   describe('JSON envelope', () => {
     it('returns the captured files and warnings in JSON mode', async () => {
       fakeRecording({files: []});

@@ -22,6 +22,7 @@ from pathlib import Path
 import urllib.request as request
 import json
 import tarfile
+import tomllib
 import zipfile
 import os 
 import shutil
@@ -38,10 +39,13 @@ class Package:
     dir: str
     module: str
     base: bool
+    # Local workspace packages to build into dist/ so --find-links can resolve them
+    local_deps: tuple[str, ...] = ()
 
 packages = { 
     "cfsai" : Package("cfsai", ".", "cfsai", True),
-    "cfsai-izer" : Package("cfsai-izer", "packages/cfsai-backend-izer", "cfsai_backend_izer", False)
+    "cfsai-izer" : Package("cfsai-izer", "packages/cfsai-backend-izer", "cfsai_backend_izer", False,
+                           ("packages/cfsai-types",))
 }
 
 
@@ -234,6 +238,16 @@ def compress_directory_contents(source_dir: Path, output_path: Path):
             tar.add(x, arcname=x.name, filter=tarfile_filter)
 
 
+def write_overrides(repo_root: Path, dest: Path) -> Path:
+    """ Write the uv override-dependencies from pyproject.toml to a
+    requirements-style file, so the packaged environment gets the same
+    overrides as the uv workspace (uv pip install ignores [tool.uv]). """
+    with open(repo_root / 'pyproject.toml', 'rb') as f:
+        overrides = tomllib.load(f).get('tool', {}).get('uv', {}).get('override-dependencies', [])
+    dest.write_text('\n'.join(overrides) + '\n')
+    return dest
+
+
 def pip_install(python_path: Path, dist_path: Path, package: Package):
     system = platform.system().lower()
 
@@ -243,6 +257,9 @@ def pip_install(python_path: Path, dist_path: Path, package: Package):
         python_exe = python_path / 'bin' / 'python'
     
     python_exe.chmod(0o755)
+    overrides_file = write_overrides(
+        Path(__file__).parent.parent, dist_path / 'uv-overrides.txt'
+    )
     pip_cmd = [
         'uv', 'pip',
         'install',
@@ -250,6 +267,7 @@ def pip_install(python_path: Path, dist_path: Path, package: Package):
         '--force-reinstall',
         f'--find-links={dist_path.absolute()}',
         '--torch-backend', 'cpu',
+        '--override', str(overrides_file.absolute()),
         package.module
     ]
     logger.info('Building python environment')
@@ -306,11 +324,18 @@ def bootstrap(repo_root: Path, workspace: Path):
 
 
 def uv_build(package: Package):
+    for dep_dir in package.local_deps:
+        uv_build_dir(dep_dir, Path(dep_dir).name, [])
+    uv_build_dir(package.dir, package.name,
+                 ["--all"] if package.name == "cfsai" else [])
 
-    build_cmd = [ 'uv', 'build', '--directory', package.dir ]
-    if package.name == "cfsai":
-        build_cmd.append("--all")
-    logger.info(f'Building {package.name} sources')
+
+def uv_build_dir(directory: str, name: str, extra_args: list[str]):
+    # Packages outside the uv workspace would otherwise build into their own dist folder
+    out_dir = Path(__file__).parent.parent / 'dist'
+    out_dir.mkdir(exist_ok=True)
+    build_cmd = [ 'uv', 'build', '--directory', directory, '--out-dir', str(out_dir), *extra_args ]
+    logger.info(f'Building {name} sources')
     logger.debug(f'Executing => {" ".join(build_cmd)}')
     result = subprocess.run(
         build_cmd,

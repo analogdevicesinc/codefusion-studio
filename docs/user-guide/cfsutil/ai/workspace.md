@@ -1,7 +1,7 @@
 ---
 description: Generate a workspace from an AI model using cfsutil ai workspace create.
 author: Analog Devices
-date: 2026-10-10
+date: 2026-11-13
 ---
 
 # Workspace
@@ -74,6 +74,19 @@ The resulting workspace is ready to open in the CodeFusion Studio IDE or build f
 
 !!! tip
     Run [`cfsutil socs list`](../socs.md) to see the complete list of supported SoCs, boards, and cores in your environment.
+
+## JSON output
+
+With `--format json`, the command returns the [JSON output envelope](../index.md#json-output-envelope). `data.workspacePath` is the absolute path of the new workspace. The steps that the command runs internally, such as the compatibility check and build, don't write their own output in JSON mode.
+
+```json
+{
+  "ok": true,
+  "command": "ai workspace create",
+  "data": { "workspacePath": "c:/tmp/myNewWorkspace" },
+  "warnings": []
+}
+```
 
 ## Skip compatibility check
 
@@ -162,7 +175,7 @@ cfsutil ai workspace create \
 ```
 
 !!! tip
-    Plugin directories must contain valid CFS plugins; data model directories must include a generated data model index file. For information on developing CFS plugins, see the [:octicons-link-external-24: CFS Plugins repository](https://github.com/analogdevicesinc/cfs-plugins/blob/main/DEVELOPMENT.md){:target="_blank"}. For information on generating a data model index file, see the [:octicons-link-external-24: CodeFusion Studio GitHub repository](https://github.com/analogdevicesinc/codefusion-studio/blob/main/packages/cli/DEVELOPMENT.md){:target="_blank"}.
+    Plugin directories must contain valid CFS plugins; data model directories must include a `.cfsdatamodels` index file. For information on developing CFS plugins, see the [:octicons-link-external-24: CFS Plugins repository](https://github.com/analogdevicesinc/cfs-plugins/blob/main/DEVELOPMENT.md){:target="_blank"}.
 
 ## Remote model files
 

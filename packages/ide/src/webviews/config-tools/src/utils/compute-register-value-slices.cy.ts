@@ -1097,4 +1097,124 @@ describe('Slice support in compute-register-value', () => {
 			expect(result.BOOL_VALUE).to.equal('FALSE');
 		});
 	});
+
+	describe('computeDefaultValues with Hint on boolean and enum controls', () => {
+		it('should use a boolean Hint over the register reset value', () => {
+			// CTRL reset bit[0] = 0 would otherwise resolve to FALSE
+			const controls: ControlCfg[] = [
+				{
+					Id: 'BOOL_HINT',
+					Description: 'Boolean with Hint',
+					Type: 'boolean',
+					Hint: 'TRUE'
+				}
+			] as unknown as ControlCfg[];
+
+			const config: ConfigFields = {
+				BOOL_HINT: {
+					VALUE: [
+						{
+							Register: 'TEST_REG',
+							Field: 'CTRL',
+							Value: '${Value}',
+							Operation: 'Write',
+							SlicePosition: 0,
+							SliceWidth: 1
+						}
+					]
+				}
+			};
+
+			const result = computeDefaultValues(config, controls);
+
+			expect(result.BOOL_HINT).to.equal('TRUE');
+		});
+
+		it('should use a boolean Hint when the VALUE config is empty', () => {
+			const controls: ControlCfg[] = [
+				{
+					Id: 'BOOL_HINT',
+					Description: 'Boolean with Hint',
+					Type: 'boolean',
+					Hint: 'TRUE'
+				}
+			] as unknown as ControlCfg[];
+
+			const config: ConfigFields = {BOOL_HINT: {VALUE: []}};
+
+			const result = computeDefaultValues(config, controls);
+
+			expect(result.BOOL_HINT).to.equal('TRUE');
+		});
+
+		it('should use an enum Hint over the register reset match', () => {
+			// CTRL reset = 18 would otherwise resolve to OPT_18
+			const controls: ControlCfg[] = [
+				{
+					Id: 'ENUM_HINT',
+					Description: 'Enum with Hint',
+					Type: 'enum',
+					Hint: 'OPT_20',
+					EnumValues: [
+						{Id: 'OPT_18', Description: 'Option 18', Value: 18},
+						{Id: 'OPT_20', Description: 'Option 20', Value: 20}
+					]
+				}
+			] as unknown as ControlCfg[];
+
+			const config: ConfigFields = {
+				ENUM_HINT: {
+					VALUE: [
+						{
+							Register: 'TEST_REG',
+							Field: 'CTRL',
+							Value: '${Value}',
+							Operation: 'Write'
+						}
+					]
+				}
+			};
+
+			const result = computeDefaultValues(config, controls);
+
+			expect(result.ENUM_HINT).to.equal('OPT_20');
+		});
+
+		it('should ignore an enum Hint that points at an Inactive option', () => {
+			const controls: ControlCfg[] = [
+				{
+					Id: 'ENUM_HINT',
+					Description: 'Enum with Hint',
+					Type: 'enum',
+					Hint: 'OPT_20',
+					EnumValues: [
+						{Id: 'OPT_18', Description: 'Option 18', Value: 18},
+						{
+							Id: 'OPT_20',
+							Description: 'Option 20',
+							Value: 20,
+							Inactive: true
+						}
+					]
+				}
+			] as unknown as ControlCfg[];
+
+			const config: ConfigFields = {
+				ENUM_HINT: {
+					VALUE: [
+						{
+							Register: 'TEST_REG',
+							Field: 'CTRL',
+							Value: '${Value}',
+							Operation: 'Write'
+						}
+					]
+				}
+			};
+
+			const result = computeDefaultValues(config, controls);
+
+			expect(result.ENUM_HINT).to.equal('OPT_18');
+		});
+	});
 });

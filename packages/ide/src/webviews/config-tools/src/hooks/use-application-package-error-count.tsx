@@ -22,8 +22,10 @@ import {
 	validateCustomTlvTag,
 	validateCustomTlvValue,
 	validateDuplicateTag,
+	countContainerCapacityErrors,
 	countImageValidationErrors,
 	validatePackageCoreId,
+	validatePackageImages,
 	validatePackageVersion,
 	validateSecurityCounter
 } from '../utils/application-package-validation';
@@ -53,18 +55,18 @@ export default function useApplicationPackageErrorCount(
 			? 1
 			: 0;
 
-		const hasMultipleImages =
-			(applicationPackage.images?.length ?? 0) > 1 &&
+		const showPackageVersionFields =
+			(applicationPackage.images?.length ?? 0) > 0 &&
 			isPrimaryCore(applicationPackage.coreId);
 
 		const versionErrors =
-			hasMultipleImages &&
+			showPackageVersionFields &&
 			validatePackageVersion(applicationPackage.version)
 				? 1
 				: 0;
 
-		if (!applicationPackage.images?.length)
-			return coreIdErrors + securityCounterErrors + versionErrors;
+		if (validatePackageImages(applicationPackage.images))
+			return coreIdErrors + securityCounterErrors + versionErrors + 1;
 
 		const errorMessages = {
 			invalidHex: 'error',
@@ -138,7 +140,8 @@ export default function useApplicationPackageErrorCount(
 			securityCounterErrors +
 			versionErrors +
 			imageTlvErrors +
-			imageFieldErrors
+			imageFieldErrors +
+			countContainerCapacityErrors(applicationPackage.images)
 		);
 	}, [applicationPackage]);
 }

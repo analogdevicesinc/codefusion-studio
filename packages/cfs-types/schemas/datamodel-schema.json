@@ -1,7 +1,7 @@
 {
     "$schema" : "https://json-schema.org/draft/2020-12/schema",
-    "title" : "CFS Data Model Schema version 1.6.0",
-    "description" : "Schema for CFS Data Model version 1.6.0.",
+    "title" : "CFS Data Model Schema version 1.7.0",
+    "description" : "Schema for CFS Data Model version 1.7.0.",
     "type" : "object",
     "properties" : {
         "Copyright" : {
@@ -22,7 +22,7 @@
         "Schema" : {
             "description" : "The version number of the data model schema.",
             "type" : "string",
-            "pattern" : "^1\\.[23456]\\.[0-9]+$"
+            "pattern" : "^1\\.[234567]\\.[0-9]+$"
         },
         "Timestamp" : {
             "description" : "The time of generation of the file.",
@@ -269,34 +269,93 @@
             "description": "Information about the firewalls on the part.",
             "type": "object",
             "properties": {
-                "Initiators": {
-                    "description": "The initiators on the part.",
+                "AccessModes": {
+                    "description": "The access modes supported by the firewall.",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "Id": {
+                                "description": "The ID for the access mode.",
+                                "type": "string"
+                            },
+                            "Description": {
+                                "description": "The description for the access mode.",
+                                "type": "string"
+                            }
+                        },
+                        "additionalProperties": false,
+                        "required": [
+                            "Id",
+                            "Description"
+                        ]
+                    }
+                },
+                "InitiatorGroups": {
+                    "description": "The initiator groups on the part.",
                     "type": "array",
                     "items": {
                         "type": "object",
                         "properties": {
                             "Name": {
-                                "description": "The name of the initiator.",
+                                "description": "The group name.",
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 20
+                                "maxLength": 40
                             },
                             "Description": {
-                                "description": "The description of the initiator.",
+                                "description": "The group description.",
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 80
                             },
-                            "BaseAddress": {
-                                "description": "The base address of the initiator.",
-                                "$ref": "#/$defs/multiFormatInteger"
+                            "Initiators": {
+                                "description": "The initiators in the group.",
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "Name": {
+                                            "description": "The name of the initiator.",
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 20
+                                        },
+                                        "Description": {
+                                            "description": "The description of the initiator.",
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 80
+                                        },
+                                        "BaseAddress": {
+                                            "description": "The base address of the initiator.",
+                                            "$ref": "#/$defs/multiFormatInteger"
+                                        },
+                                        "SupportedAccessModes": {
+                                            "description": "The access modes supported by the initiator.",
+                                            "type": "array",
+                                            "items": {
+                                                "type": "string"
+                                            }
+                                        }
+                                    },
+                                    "additionalProperties": false,
+                                    "required": [
+                                        "Name",
+                                        "Description",
+                                        "BaseAddress",
+                                        "SupportedAccessModes"
+                                    ]
+                                },
+                                "minItems": 1,
+                                "uniqueItems" : true
                             }
                         },
                         "additionalProperties": false,
                         "required": [
                             "Name",
                             "Description",
-                            "BaseAddress"
+                            "Initiators"
                         ]
                     },
                     "minItems": 1,
@@ -399,7 +458,8 @@
             },
             "additionalProperties": false,
             "required": [
-                "Initiators",
+                "AccessModes",
+                "InitiatorGroups",
                 "ResponderGroups"
             ]
         },
@@ -430,6 +490,10 @@
                     "Id": {
                         "description": "The id of the gasket instance.",
                         "type": "integer"
+                    },
+                    "CanRouteToSelf": {
+                        "description": "True if the gasket instance permits streams to itself, false otherwise. Default to false if not specified.",
+                        "type": "boolean"
                     },
                     "InputBufferSize": {
                         "description": "The size of the input buffer memory in bytes.",
@@ -730,11 +794,11 @@
                                 },
                                 "MinimumValue" : {
                                     "description" : "The minimum value of the input.",
-                                    "$ref" : "#/$defs/multiFormatInteger"
+                                    "type" : "integer"
                                 },
                                 "MaximumValue" : {
                                     "description" : "The maximum value of the input.",
-                                    "$ref" : "#/$defs/multiFormatInteger"
+                                    "type" : "integer"
                                 }
                             },
                             "required" : [
@@ -768,11 +832,11 @@
                                 },
                                 "MinimumValue" : {
                                     "description" : "The minimum value of the output.",
-                                    "$ref" : "#/$defs/multiFormatInteger"
+                                    "type" : "integer"
                                 },
                                 "MaximumValue" : {
                                     "description" : "The maximum value of the output.",
-                                    "$ref" : "#/$defs/multiFormatInteger"
+                                    "type" : "integer"
                                 },
                                 "Condition" : {
                                     "description" : "If false, the output is not used. Expressed in reverse Polish notation.",
@@ -2060,10 +2124,20 @@
                                       "$ref": "#/$defs/TraceSignal"
                                 }
                             },
-                            "ApAddress": {
+                              "ApAddress": {
                                 "description": "Address of the AP register when component is on a different bus and needs to be accessed through an AP.",
                                 "$ref": "#/$defs/address"
-                            }
+                              },
+                              "MastersID": {
+                              "description": "Named master IDs NoC initiators associated with this STM.",
+                              "type": "object",
+                              "propertyNames": {
+                                  "pattern": "^0[xX][0-9a-fA-F]+$"
+                              },
+                              "additionalProperties": {
+                                  "type": "string"
+                              }
+                          }
                         },
                         "required": [
                             "Type",
@@ -2071,7 +2145,7 @@
                             "AtbOutput",
                             "HwEvents"
                         ],
-                        "additionalProperties" : false
+                        "additionalProperties" : true
                     },
                     {
                         "description": "Coresight SoC-600 CTM (Cross Trigger Matrix). Routes trigger channels between CTIs.",

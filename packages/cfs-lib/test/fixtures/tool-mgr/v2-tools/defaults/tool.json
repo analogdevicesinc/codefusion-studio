@@ -1,0 +1,28 @@
+{
+	"name": "Defaults Tool V2",
+	"description": "A v2.0 tool testing default values for env and variables",
+	"id": "defaults.v2",
+	"vendor": "ADI",
+	"version": "2.4.0",
+	"schemaVersion": "2.0",
+	"env": [
+		{
+			"name": "TOOL_ROOT",
+			"value": "/absolute/path"
+		},
+		{
+			"name": "INCLUDE_DIR",
+			"value": "include"
+		}
+	],
+	"variables": {
+		"defaultString": "simple-value",
+		"defaultObject": {
+			"value": "object-value"
+		},
+		"explicitRelative": {
+			"value": "bin/tool",
+			"relativePath": true
+		}
+	}
+}

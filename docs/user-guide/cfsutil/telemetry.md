@@ -78,7 +78,7 @@ Example output:
 The following environment variables affect telemetry behavior without changing the stored preference:
 
 | Variable | Effect |
-|----------|--------|
+| --- | --- |
 | `CFS_TELEMETRY_DISABLED=1` | Suppresses telemetry for the current invocation or environment. |
 | `DO_NOT_TRACK=1` | Industry-standard signal that disables telemetry and the consent prompt. |
 
@@ -105,7 +105,7 @@ The `telemetry` key contains:
 ```
 
 | Field | Description |
-|-------|-------------|
+| --- | --- |
 | `version` | Schema version. Always `1` for now. |
 | `enabled` | `true` or `false`. Set by the consent prompt or by `cfsutil telemetry enable` / `cfsutil telemetry disable`. When absent, the CLI prompts on the next interactive run. |
 | `userId` | Random identifier (UUID) stored locally to link telemetry sessions. |

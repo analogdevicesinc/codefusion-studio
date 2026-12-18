@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -39,6 +39,8 @@ type IntegerFieldProps = Omit<
 const SAFE_MAX = Number.MAX_SAFE_INTEGER;
 const SAFE_MIN = -Number.MAX_SAFE_INTEGER;
 
+type stepDirection = 'INCREMENT' | 'DECREMENT';
+
 function isBiggerThanLimit(
 	str: string,
 	allowNegative: boolean
@@ -61,6 +63,22 @@ function clampToSafe(value: number): number {
 	if (value < SAFE_MIN) return SAFE_MIN;
 
 	return value;
+}
+
+function getNextStepValue(
+	value: number,
+	step: number,
+	min: number,
+	direction: stepDirection
+): number {
+	const offset = (value - min) / step;
+
+	return (
+		min +
+		(direction === 'INCREMENT'
+			? Math.floor(offset + 1) * step
+			: Math.ceil(offset - 1) * step)
+	);
 }
 
 const sanitize = (
@@ -131,10 +149,16 @@ export default function IntegerField({
 	);
 
 	const adjustValue = useCallback(
-		(currentVal: number) => {
+		(direction: stepDirection) => {
 			if (!step) return;
 
-			const nextVal = value + currentVal;
+			const currentValue = Number(inputRef.current?.value);
+			const nextVal = getNextStepValue(
+				Number.isFinite(currentValue) ? currentValue : value,
+				step,
+				min ?? 0,
+				direction
+			);
 			const safeVal = clampToSafe(nextVal);
 
 			if (safeVal !== nextVal) {
@@ -149,7 +173,7 @@ export default function IntegerField({
 			emitRangeStatus(nextVal);
 			onValueChange?.(nextVal);
 		},
-		[step, value, emitRangeStatus, onValueChange, onInputClamped]
+		[step, value, min, emitRangeStatus, onValueChange, onInputClamped]
 	);
 
 	const handleInputChange = useCallback(
@@ -185,12 +209,20 @@ export default function IntegerField({
 		[allowNegative, emitRangeStatus, onInputClamped, onValueChange]
 	);
 
-	const canIncrement =
-		!!step && Math.abs(value + (step ?? 0)) <= SAFE_MAX;
+	const incrementValue = step
+		? getNextStepValue(value, step, min ?? 0, 'INCREMENT')
+		: value;
+
+	const decrementValue = step
+		? getNextStepValue(value, step, min ?? 0, 'DECREMENT')
+		: value;
+
+	const canIncrement = !!step && Math.abs(incrementValue) <= SAFE_MAX;
+
 	const canDecrement =
 		!!step &&
-		(allowNegative || value - (step ?? 0) >= 0) &&
-		Math.abs(value - (step ?? 0)) <= SAFE_MAX;
+		(allowNegative || decrementValue >= 0) &&
+		Math.abs(decrementValue) <= SAFE_MAX;
 
 	const stepper = (
 		<div className={styles.stepperContainer}>
@@ -198,7 +230,7 @@ export default function IntegerField({
 				appearance='icon'
 				disabled={!canIncrement}
 				className={`${styles.iconButton} ${styles.upArrow}`}
-				onClick={() => adjustValue(step ?? 0)}
+				onClick={() => adjustValue('INCREMENT')}
 			>
 				<DownArrow />
 			</Button>
@@ -206,7 +238,7 @@ export default function IntegerField({
 				appearance='icon'
 				disabled={!canDecrement}
 				className={`${styles.iconButton} ${styles.downArrow}`}
-				onClick={() => adjustValue(-(step ?? 0))}
+				onClick={() => adjustValue('DECREMENT')}
 			>
 				<DownArrow />
 			</Button>

@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024 Analog Devices, Inc.
+ * Copyright (c) 2024, 2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -58,10 +58,9 @@ export default function CfsNavigation<T extends string>({
 		<nav className={styles.container}>
 			{renderNavItems(availableIcons)}
 			{footerIcons && footerIcons.length > 0 && (
-				<>
-					<div className={styles.footer} />
+				<div className={styles.footer}>
 					{renderNavItems(footerIcons)}
-				</>
+				</div>
 			)}
 		</nav>
 	);

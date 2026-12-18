@@ -3,7 +3,7 @@
 	"publisher": "adi",
 	"description": "Reusable utilities for CFS components",
 	"author": "Analog Devices",
-	"version": "2.4.0",
+	"version": "2.5.0",
 	"dependencies": {
 		"@ster5/global-mutex": "^3.3.0",
 		"env-paths": "^3"
@@ -14,13 +14,13 @@
 		"@types/mocha": "^10.0.1",
 		"@types/node": "^22.20.0",
 		"chai": "^5.2.0",
-		"chai-as-promised": "^8.0.1",
+		"chai-as-promised": "^8.0.2",
 		"mocha": "11.1.0",
 		"oxfmt": "catalog:",
 		"oxlint": "catalog:",
 		"shx": "^0.4.0",
 		"sinon": "^19.0.4",
-		"tsx": "^4.20.4",
+		"tsx": "^4.23.15",
 		"typescript": "catalog:"
 	},
 	"main": "./dist/index.js",

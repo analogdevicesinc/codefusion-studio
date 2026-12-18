@@ -13,6 +13,7 @@
  *
  */
 
+import type {SoC} from 'cfs-ccm-lib';
 import type {CfsConfig, CfsPluginInfo, CfsWorkspace} from 'cfs-types';
 
 import {Flags} from '@oclif/core';
@@ -43,7 +44,8 @@ import {
   createWorkspaceConfig,
   generateWorkspaceFromConfig,
   getPackageNameFromTemplate,
-  getValidTemplate
+  getValidTemplate,
+  resolveTemplateCoreId
 } from '../../utils/workspace-utils.js';
 
 export default class WorkspaceCreate extends BaseCommand<
@@ -54,7 +56,8 @@ export default class WorkspaceCreate extends BaseCommand<
 
   static examples = [
     '<%= config.bin %> <%= command.id %> --workspace-file-path ./my_workspace.cfsworkspace',
-    '<%= config.bin %> <%= command.id %> -o c:/tmp --name myNewWorkspace --soc ADSP-SC835 --board ADSPSC835-EV-SOM --template-id com.analog.sharcfx.example --template-version 1.0.1'
+    '<%= config.bin %> <%= command.id %> -o c:/tmp --name myNewWorkspace --soc ADSP-SC835 --board ADSPSC835-EV-SOM --template-id com.analog.sharcfx.example --template-version 1.0.1',
+    '<%= config.bin %> <%= command.id %> -o c:/tmp --name myNewWorkspace --soc AE822FA0E5597LS0 --board DevKit-E8 --template-id com.analog.zephyr.workspace.tflm.prof.alif --core M55_HP'
   ];
 
   static useResponseEnvelope = true;
@@ -103,6 +106,12 @@ export default class WorkspaceCreate extends BaseCommand<
     'template-version': Flags.string({
       required: false,
       summary: 'Template version'
+    }),
+    core: Flags.string({
+      char: 'c',
+      summary:
+        'Target core. Required when template supports more than one core for the selected SoC',
+      required: false
     })
   };
 
@@ -216,8 +225,16 @@ export default class WorkspaceCreate extends BaseCommand<
     checkErrors(errors, this);
 
     let workspaceConfig: CfsWorkspace | undefined;
+    let catalogSoc: SoC | undefined;
+    let coreId: string | undefined;
 
     if (isNew) {
+      const catalog = await getSocCatalog(this.config, false);
+      catalogSoc = findSocByName(
+        await catalog.getAll(),
+        flags.soc as string
+      );
+
       // If the package name is not provided, attempt to find it based on the provided board and SoC names
       if (!flags.package) {
         flags.package = getPackageNameFromTemplate(
@@ -230,6 +247,8 @@ export default class WorkspaceCreate extends BaseCommand<
 
       checkErrors(errors, this);
 
+      coreId = resolveTemplateCoreId(template, flags, catalogSoc);
+
       // We're creating a workspace based on cmd-line args.
       workspaceConfig = createWorkspaceConfig({
         soc: flags.soc as string,
@@ -238,7 +257,8 @@ export default class WorkspaceCreate extends BaseCommand<
         workspaceName: flags.name as string,
         location: flags.output as string,
         workspacePluginId: template?.pluginId as string,
-        workspacePluginVersion: template?.pluginVersion as string
+        workspacePluginVersion: template?.pluginVersion as string,
+        coreId
       });
 
       this.log(
@@ -247,7 +267,8 @@ export default class WorkspaceCreate extends BaseCommand<
       this.log(
         // Print the soc and board, and print the package if specified
         `SoC: '${flags.soc}', Board: '${flags.board}'` +
-          (flags.package ? `, Package: '${flags.package}'` : '')
+          (flags.package ? `, Package: '${flags.package}'` : '') +
+          (coreId ? `, Core: '${coreId}'` : '')
       );
       this.log(
         `Template: ${template?.pluginId} (version ${template?.pluginVersion})`
@@ -269,12 +290,6 @@ export default class WorkspaceCreate extends BaseCommand<
     checkErrors(errors, this);
 
     if (isNew) {
-      const catalog = await getSocCatalog(this.config, false);
-      const catalogSocs = await catalog.getAll();
-      const catalogSoc = findSocByName(
-        catalogSocs,
-        flags.soc as string
-      );
       const isKnownBoard =
         catalogSoc?.boards.some((b) => b.name === flags.board) ??
         false;
@@ -284,6 +299,7 @@ export default class WorkspaceCreate extends BaseCommand<
       this.telemetryMetadata = {
         soc: flags.soc,
         board: isKnownBoard ? flags.board : 'Custom',
+        core: coreId,
         templateId: isAdiPlugin ? template?.pluginId : 'Custom',
         templateVersion: isAdiPlugin
           ? template?.pluginVersion
@@ -306,7 +322,7 @@ export default class WorkspaceCreate extends BaseCommand<
         await toolManager.getInstalledToolById('zephyr');
       if (zephyrTool) {
         pluginManager.zephyrBase = path.join(
-          zephyrTool.rootPath,
+          zephyrTool.path,
           'zephyr'
         );
       }
@@ -314,6 +330,7 @@ export default class WorkspaceCreate extends BaseCommand<
       await generateWorkspaceFromConfig(
         workspaceConfig,
         pluginManager,
+        dmManager,
         this,
         {zephyrBase: pluginManager.zephyrBase}
       );
@@ -366,6 +383,7 @@ export default class WorkspaceCreate extends BaseCommand<
       package?: string;
       'template-id'?: string;
       'template-version'?: string;
+      core?: string;
     },
     isNew: boolean,
     errors: string[]
@@ -388,7 +406,8 @@ export default class WorkspaceCreate extends BaseCommand<
       'board',
       'package',
       'template-id',
-      'template-version'
+      'template-version',
+      'core'
     ];
 
     if (isNew) {

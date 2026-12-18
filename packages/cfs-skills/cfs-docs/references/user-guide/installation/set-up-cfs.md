@@ -46,8 +46,9 @@ If the Command Palette action does not list the installation you need, or you pr
 !!! note
     Replace `<version>` with the SDK version installed on your system. If you selected a custom directory during installation, ensure that the setting points to that location.
 
-!!! note "No need to restart VS Code"
-    Changing the SDK path restarts the VS Code extension host automatically, which ends any active debug session. If CodeFusion Studio still uses the previous SDK, run **Developer: Restart Extension Host** from the Command Palette, or restart VS Code.
+## Apply the SDK change
+
+After selecting a valid SDK with either method, select **restart** in the notification to apply the change. Restarting the extension host ends active debug sessions. If you dismiss the notification, run **Developer: Restart Extension Host** from the Command Palette, or restart VS Code.
 
 ## Next steps
 

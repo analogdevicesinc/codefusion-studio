@@ -111,19 +111,19 @@ The Symbol explorer provides a table of all symbols contained in the ELF file. T
 
 The default query (`SELECT *`) includes the following fields. You can control which fields are displayed and their order by replacing `*` with a comma-separated list of field names. For example, `SELECT size, name` displays the **size** column followed by **name**.
 
-| Column     | Type    | Description                                                                                    |
-| ---------- | ------- | ---------------------------------------------------------------------------------------------- |
-| id         | integer | The unique identifier for the symbol                                                      |
-| name       | string  | The name of the symbol                                                                        |
-| type       | string  | The type of the symbol, indicating what kind of entity it represents                          |
-| address    | integer | The memory address where the symbol is located                                                |
-| section    | string  | The section of the program in which the symbol is defined                                     |
-| size       | integer | The size of the symbol in bytes                                                               |
-| localstack | integer | The worst stack usage size for a function (only local stack, not considering functions called)|
-| stack      | integer | The worst stack usage size for a function (considering functions called)                      |
-| bind       | string  | The linkage type of the symbol (for example, local, global)                                          |
-| visibility | string  | The visibility of the symbol, indicating its accessibility from other modules (for example, default, hidden) |
-| path       | string  | The source file location where the symbol is defined                                           |
+| Column | Type | Description |
+| --- | --- | --- |
+| id | integer | The unique identifier for the symbol |
+| name | string | The name of the symbol |
+| type | string | The type of the symbol, indicating what kind of entity it represents |
+| address | integer | The memory address where the symbol is located |
+| section | string | The section of the program in which the symbol is defined |
+| size | integer | The size of the symbol in bytes |
+| localstack | integer | The worst stack usage size for a function (only local stack, not considering functions called) |
+| stack | integer | The worst stack usage size for a function (considering functions called) |
+| bind | string | The linkage type of the symbol (for example, local, global) |
+| visibility | string | The visibility of the symbol, indicating its accessibility from other modules (for example, default, hidden) |
+| path | string | The source file location where the symbol is defined |
 
 !!! note
     The localstack, stack and path columns are only present when the relevant data is present in the ELF.
@@ -230,14 +230,14 @@ This table summarizes all sections in the selected memory segment.
 
 The Sections in a Segment table includes the following fields:
 
-| Field   | Description                                                                    |
-| ------- | ------------------------------------------------------------------------------ |
-| Id     |  The unique identifier for the section                                     |
-| Name    |  The name of the section                                                       |
-| Address |  The start address of the section                                              |
-| Size    |  The size of the section in bytes                                              |
-| Flags   |  Permissions and attributes for the section described in the flags table       |
-| Type    |  The type of the section, indicating its contents and purpose                  |
+| Field | Description |
+| --- | --- |
+| Id | The unique identifier for the section |
+| Name | The name of the section |
+| Address | The start address of the section |
+| Size | The size of the section in bytes |
+| Flags | Permissions and attributes for the section described in the flags table |
+| Type | The type of the section, indicating its contents and purpose |
 
 | Flag | Description                  |
 | ---- | ---------------------------- |
@@ -270,13 +270,13 @@ This table lists symbols within the selected section.
 
 The Symbols in a section table includes the following fields:
 
-| Field      | Description                                                                   |
-| ---------- | ----------------------------------------------------------------------------- |
-| Id        |  The unique identifier for the symbol                                     |
-| Name       |  The name of the symbol                                                       |
-| Address    |  The memory address where the symbol is located                               |
-| Size       |  The size of the symbol in bytes                                              |
-| Bind       |  The linkage type of the symbol (for example: local, global)                  |
-| Visibility |  The visibility of the symbol, indicating its accessibility from other modules (for example: default, hidden) |
+| Field | Description |
+| --- | --- |
+| Id | The unique identifier for the symbol |
+| Name | The name of the symbol |
+| Address | The memory address where the symbol is located |
+| Size | The size of the symbol in bytes |
+| Bind | The linkage type of the symbol (for example: local, global) |
+| Visibility | The visibility of the symbol, indicating its accessibility from other modules (for example: default, hidden) |
 
 To return to the Sections Segments, click on the appropriate link in the breadcrumb at the top left of the page.

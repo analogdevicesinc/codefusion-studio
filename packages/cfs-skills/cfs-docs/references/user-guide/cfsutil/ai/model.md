@@ -1,7 +1,7 @@
 ---
 description: Add, list, update, and remove AI models within a workspace using cfsutil ai model commands.
 author: Analog Devices
-date: 2026-10-10
+date: 2026-12-09
 ---
 <!-- markdownlint-disable MD024 -->
 
@@ -30,7 +30,7 @@ Adds a model to a workspace. The command adds a new entry to the `AIModels` arra
 }
 ```
 
-The model name is derived from the file name.
+The model name is derived from the file name. The backend is inferred from `--core`, `--acc`, and the file extension of `--model`. Only backends that support the model format are considered.
 
 !!! note
     The name is taken from the model file name (without extension) and must not exceed 64 characters. If the derived name is longer, rename the model file to a shorter name.
@@ -60,8 +60,31 @@ cfsutil ai model add --core <value> -m <value> [--format text|json] [-w <value>]
 
 !!! example "Sample output"
     ```sh
-    Model added successfully.
+    Model 'model' added successfully.
     ```
+
+### JSON output
+
+With `--format json`, the command returns the [JSON output envelope](../index.md#json-output-envelope). `data.added` is `true` and `data.model` is the model entry written to the `.cfsconfig` file. If adding the model disables another model because the maximum number of active models for the backend is exceeded, `warnings` in the envelope lists the disabled models.
+
+```json
+{
+  "ok": true,
+  "command": "ai model add",
+  "data": {
+    "added": true,
+    "model": {
+      "Name": "model",
+      "Target": { "Core": "CM4" },
+      "Enabled": true,
+      "Files": { "Model": "path/to/model.tflite" },
+      "Backend": { "Name": "tflm", "Extensions": {} },
+      "OutDir": "."
+    }
+  },
+  "warnings": []
+}
+```
 
 !!! note "C/C++ build compatibility"
     For TFLM models, `cfsutil ai build` generates C++ source and header files (`.cpp`, `.hpp`). If your project uses a non-AI template with `main.c`, you may see compiler warnings when integrating the generated files. Replace `main.c` with `main.cpp` or use a C++ wrapper.
@@ -70,9 +93,9 @@ cfsutil ai model add --core <value> -m <value> [--format text|json] [-w <value>]
 
 | Flag | Short | Description |
 | ---- | ----- | ----------- |
-| `--acc` | `-a` | Target accelerator (for example, `CNN`). |
-| `--extension` | `-e` | Backend-specific fields as `key=value` pairs. Can be repeated. For example, for `tflm`: `-e Symbol=my_model -e Section=.data`; for `izer`: `-e Softmax=true -e ClockDivider=4`. Use [`cfsutil ai backends list --name <backend>`](./backends.md#list-a-specific-backend) to see available extension fields for a given backend. |
-| `--dataset` | | Path or URL to a sample dataset for quantization calibration (for example, a folder of representative input images). |
+| `--acc` | `-a` | Target accelerator, for example an Ethos NPU name such as `NPU_HE`. See [Target an accelerator](./build.md#target-an-accelerator). |
+| `--extension` | `-e` | Backend-specific fields as `key=value` pairs. Can be repeated. For example, for `tflm`: `-e Symbol=my_model -e Section=.data`. Use [`cfsutil ai backends list --name <backend>`](./backends.md#list-a-specific-backend) to see available extension fields for a given backend. |
+| `--dataset` | | Path or URL to a sample input dataset in binary format. The build embeds the dataset in the generated code so you can test the model. |
 | `--ignore-cache` | | Bypass the cache and fetch the latest remote files. |
 | `--network-config` | | Path or URL to the Izer network configuration YAML. Required for `izer` backends. |
 | `--format` | `-f` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](../index.md#json-output-envelope). |
@@ -91,7 +114,7 @@ cfsutil ai model add --core <value> -m <value> [--format text|json] [-w <value>]
     ```
 
 !!! example "Add an izer model for MAX78002 with network config"
-    `--acc CNN` selects the izer backend, which activates `--network-config`. Both `--model` and `--network-config` accept local paths or URLs.
+    `--acc CNN` selects the izer backend, which activates `--network-config`. Both `--model` and `--network-config` accept local paths or URLs. The izer backend isn't installed with CodeFusion Studio; see [Install the Izer backend](build.md#install-the-izer-backend).
 
     ```sh
     cfsutil ai model add \
@@ -105,6 +128,20 @@ cfsutil ai model add --core <value> -m <value> [--format text|json] [-w <value>]
 
     !!! warning
         If `--acc CNN` is omitted, the model is treated as a `tflm` model and `--network-config` is silently ignored.
+
+!!! example "Add a model for an Alif Ethos NPU"
+    `model add` has no `--backend` flag, so `--acc` with an NPU name selects the backend: Vela for a `.tflite` model. This example adds a model to the Cortex-M55 HE core of the Balletto B1, which uses the Ethos-U55 NPU (`NPU_HE`).
+
+    ```sh
+    cfsutil ai model add \
+        --config .cfs/ab1c1f4m51820ph0-fbga.cfsconfig \
+        --core M55_HE \
+        --acc NPU_HE \
+        --model path/to/model.tflite
+    ```
+
+    !!! warning
+        If `--acc` is omitted, a `.tflite` model uses the `tflm` backend and runs on the CPU instead of the NPU.
 
 ## List command
 
@@ -148,6 +185,29 @@ cfsutil ai model list [--format text|json] [-v | -q] [-w <value>] [--config <val
         Enabled: true
     ```
 
+### JSON output
+
+With `--format json`, the command returns the [JSON output envelope](../index.md#json-output-envelope). `data.models` is the list of model entries from the `.cfsconfig` file, in the same shape as the `AIModels` entries. The list is empty when no models match.
+
+```json
+{
+  "ok": true,
+  "command": "ai model list",
+  "data": {
+    "models": [
+      {
+        "Name": "hello_world_f32",
+        "Target": { "Core": "CM4" },
+        "Enabled": true,
+        "Files": { "Model": "./m4/hello_world_f32.tflite" },
+        "Backend": { "Name": "tflm", "Extensions": {} }
+      }
+    ]
+  },
+  "warnings": []
+}
+```
+
 ## Remove command
 
 Removes a model from a workspace by name. The command deletes the corresponding entry from the `AIModels` array in the `.cfsconfig` file.
@@ -173,6 +233,19 @@ cfsutil ai model remove --name <value> [--format text|json] [-w <value>] [--conf
     ```sh
     cfsutil ai model remove --name hello_world_f32 --config .cfs/max32690-tqfn.cfsconfig
     ```
+
+### JSON output
+
+With `--format json`, the command returns the [JSON output envelope](../index.md#json-output-envelope). `data.removed` is `true` and `data.name` is the name of the removed model.
+
+```json
+{
+  "ok": true,
+  "command": "ai model remove",
+  "data": { "removed": true, "name": "hello_world_f32" },
+  "warnings": []
+}
+```
 
 ## Update command
 
@@ -232,6 +305,19 @@ cfsutil ai model update --name <value> --set <value>... [--format text|json] [-w
     cfsutil ai model update --config .cfs/max32690-tqfn.cfsconfig --name hello_world_f32 --set Symbol=hello_world_model --set Section=.data
     ```
 
+#### vela extension fields
+
+Vela models have the same extension fields as [tflm](#tflm-extension-fields), plus:
+
+| Key | Description |
+| --- | ----------- |
+| `Optimise` | Optimization strategy: `Performance` (default) or `Size`. |
+
+!!! example "Update vela extension fields"
+    ```sh
+    cfsutil ai model update --config .cfs/ae822fa0e5597ls0-fbga.cfsconfig --name hello_world_i8 --set Optimise=Size
+    ```
+
 #### izer extension fields
 
 | Key | Description |
@@ -252,3 +338,16 @@ cfsutil ai model update --name <value> --set <value>... [--format text|json] [-w
 
 !!! tip
     Use [`cfsutil ai backends list --name <backend>`](./backends.md#list-a-specific-backend) to see all available extension fields for a given backend.
+
+### JSON output
+
+With `--format json`, the command returns the [JSON output envelope](../index.md#json-output-envelope). `data.updated` is `true` and `data.name` is the model name after the update, which is the new name if you renamed the model. If the update disables another model because the maximum number of active models for the backend is exceeded, `warnings` in the envelope lists the disabled models.
+
+```json
+{
+  "ok": true,
+  "command": "ai model update",
+  "data": { "updated": true, "name": "hello_world_renamed" },
+  "warnings": []
+}
+```

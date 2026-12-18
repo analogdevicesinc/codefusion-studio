@@ -28,14 +28,23 @@ import {
 } from '../../state/slices/peripherals/peripherals.reducer';
 import {addNewStream} from '../../state/slices/gaskets/gasket.reducer';
 import {toggleProfilingEnabled} from '../../state/slices/profiling/profiling.reducer';
-import {setMcubootEnableState} from '../../state/slices/app-context/appContext.reducer';
-import {addApplicationPackage} from '../../state/slices/application-packages/applicationPackages.reducer';
+import {
+	runCodeGeneration,
+	setMcubootEnableState
+} from '../../state/slices/app-context/appContext.reducer';
+import {
+	addApplicationPackage,
+	setImageFileSizes
+} from '../../state/slices/application-packages/applicationPackages.reducer';
 import {
 	addFirewallZone,
 	setFirewallStatus
 } from '../../state/slices/firewall/firewall.reducer';
 import type {FirewallZone} from '../../types/firewall';
-import {withFirewallTestData} from '../firewall-config/firewall-test-data';
+import {
+	OPEN_TEST_ACCESS_MODES,
+	withFirewallTestData
+} from '../firewall-config/firewall-test-data';
 import {CONTROL_SCOPES} from '../../constants/scopes';
 import {
 	createScopeConflictDictionary,
@@ -1493,6 +1502,46 @@ describe('Generate Screen', () => {
 			);
 		});
 
+		it('Should block code generation when an enabled application package has no images', () => {
+			cy.fixture('clock-config-plugin-controls.json').then(
+				controls => {
+					const reduxStore = configurePreloadedStore(
+						wlp,
+						mockedConfigDict,
+						controls
+					);
+
+					reduxStore.dispatch(setMcubootEnableState('enabled'));
+					reduxStore.dispatch(
+						addApplicationPackage({
+							id: 'test-pkg-no-images',
+							name: 'Empty Package',
+							enabled: true,
+							coreId: 'CM4'
+						})
+					);
+
+					cy.mount(
+						<LocalizationProvider namespace='cfgtools'>
+							<GenerateCode />
+						</LocalizationProvider>,
+						reduxStore
+					).then(() => {
+						cy.dataTest(
+							`generate-code:core:${projectCm4Id}:endSlot:icon`
+						).click();
+						cy.dataTest(
+							`cfsSelectionCard:${projectCm4Id}:content:errors-container`
+						).should('contain.text', '1 errors in MCUboot Config.');
+
+						cy.dataTest('generate-code:generate-btn')
+							.should('exist')
+							.should('have.attr', 'disabled', 'disabled');
+					});
+				}
+			);
+		});
+
 		it('Should NOT show MCUboot errors when MCUboot is disabled', () => {
 			cy.fixture('clock-config-plugin-controls.json').then(
 				controls => {
@@ -1733,7 +1782,7 @@ describe('Generate Screen', () => {
 
 	context('Firewall errors', () => {
 		const sharedEntries = [
-			'initiators::Initiators::dma_dde_0',
+			'initiators::DMA::dma_dde_0',
 			'responders::M55_Itcm::m55_itcm_0'
 		];
 
@@ -1743,12 +1792,7 @@ describe('Generate Screen', () => {
 				name: 'Zone A',
 				description: '',
 				accessMode: 'open',
-				accessModes: {
-					nonSecureNonPrivileged: true,
-					nonSecurePrivileged: true,
-					secureNonPrivileged: true,
-					securePrivileged: true
-				},
+				accessModes: OPEN_TEST_ACCESS_MODES,
 				selectedFirewalls: sharedEntries
 			},
 			{
@@ -2171,6 +2215,118 @@ describe('Generate Screen', () => {
 
 						cy.dataTest('generate-code:container').should('exist');
 						cy.dataTest('generate-code:generate-btn').should('exist');
+					});
+				}
+			);
+		});
+
+		(['success', 'error'] as const).forEach(status => {
+			it(`Should reset code generation state on tab entry after ${status}`, () => {
+				cy.fixture('clock-config-plugin-controls.json').then(
+					controls => {
+						const reduxStore = configurePreloadedStore(
+							wlp,
+							mockedConfigDict,
+							controls
+						);
+
+						reduxStore.dispatch(
+							status === 'success'
+								? runCodeGeneration.fulfilled([], 'test', [])
+								: runCodeGeneration.rejected(
+										new Error('Generation failed'),
+										'test',
+										[]
+									)
+						);
+
+						cy.mount(
+							<LocalizationProvider namespace='cfgtools'>
+								<GenerateCode />
+							</LocalizationProvider>,
+							reduxStore
+						);
+
+						cy.dataTest('generate-code:container').should('exist');
+						cy.dataTest('generate-code:generate-btn').should('exist');
+						cy.dataTest('generate-code:back-btn').should('not.exist');
+					}
+				);
+			});
+		});
+	});
+
+	context('MCUboot image file sizes', () => {
+		beforeEach(() => {
+			cy.viewport(1920, 1080);
+			setupMessengerMock({
+				'cfgtools/getGenerateCodeWarning': false,
+				'log-telemetry': undefined
+			});
+		});
+
+		it('Should block code generation when loaded image sizes overflow the container', () => {
+			cy.fixture('clock-config-plugin-controls.json').then(
+				controls => {
+					const reduxStore = configurePreloadedStore(
+						wlp,
+						mockedConfigDict,
+						controls
+					);
+					const imageIds = ['img-a', 'img-b'];
+
+					reduxStore.dispatch(setMcubootEnableState('enabled'));
+					reduxStore.dispatch(
+						addApplicationPackage({
+							id: 'size-pkg',
+							name: 'Size Package',
+							enabled: true,
+							coreId: 'CM4',
+							version: '1.0.0',
+							images: imageIds.map(id => ({
+								id,
+								name: id,
+								locationType: 'hexAddress' as const,
+								locationAddress: '10000',
+								slotSize: 8192,
+								padHeader: false,
+								path: `/path/to/${id}.bin`,
+								headerSize: 32,
+								bootable: true,
+								swapAlignment: '4',
+								imageVersion: '1.0.0'
+							}))
+						})
+					);
+					// Mirrors the sizes loaded in getPreloadedStateStore on reopen.
+					// 2 × (2000 + 32 + 1024) + 2640 = 8752 > 8192
+					reduxStore.dispatch(
+						setImageFileSizes(
+							imageIds.map(imageId => ({
+								packageId: 'size-pkg',
+								imageId,
+								binFileSize: 2000
+							}))
+						)
+					);
+
+					cy.mount(
+						<LocalizationProvider namespace='cfgtools'>
+							<GenerateCode />
+						</LocalizationProvider>,
+						reduxStore
+					).then(() => {
+						cy.dataTest(
+							`generate-code:core:${projectCm4Id}:endSlot:icon`
+						).click();
+						cy.dataTest(
+							`cfsSelectionCard:${projectCm4Id}:content:errors-container`
+						).should('contain.text', 'MCUboot Config.');
+						cy.dataTest('generate-code:generate-btn').should(
+							'have.attr',
+							'disabled',
+							'disabled'
+						);
 					});
 				}
 			);

@@ -29,9 +29,11 @@ import type {
 	CustomTLV,
 	HeaderSizeUnit,
 	Image,
+	ImageFileSize,
 	PublicKeyFormat,
 	SlotSizeUnit
 } from '../types/application-packages';
+import {getFileSize} from '../../../common/api';
 import {stripHexPrefix} from './mcuboot';
 
 import {MCUBOOT_ENABLE_OPTIONS} from '../constants/workspace-settings';
@@ -87,10 +89,10 @@ export function formatApplicationPackagesPersistencePayload(
 		...(pkg.description ? {Description: pkg.description} : {}),
 		Enabled: pkg.enabled,
 		CoreId: pkg.coreId,
-		...((pkg.images?.length ?? 0) > 1 && isPrimaryCore(pkg.coreId)
+		...((pkg.images?.length ?? 0) > 0 && isPrimaryCore(pkg.coreId)
 			? {Version: pkg.version ?? ''}
 			: {}),
-		...((pkg.images?.length ?? 0) > 1 && isPrimaryCore(pkg.coreId)
+		...((pkg.images?.length ?? 0) > 0 && isPrimaryCore(pkg.coreId)
 			? {SecurityCounter: pkg.securityCounter ?? 'auto'}
 			: {}),
 		...(pkg.signKey ? {SignKey: normalizePath(pkg.signKey)} : {}),
@@ -261,5 +263,32 @@ export function applyPersistedApplicationPackages(
 				customArguments: img.CustomArguments
 			}))
 		})) ?? []
+	);
+}
+
+/**
+ * Loads the binary file sizes of images that have a path but no known size.
+ * Sizes are not persisted in the .cfsconfig file, so they must be read from
+ * disk after loading. Sizes that cannot be read are skipped.
+ * @param packages - The application packages to load image sizes for.
+ * @returns The sizes that were loaded successfully.
+ */
+export async function loadImageFileSizes(
+	packages: ApplicationPackage[]
+): Promise<ImageFileSize[]> {
+	const results = await Promise.allSettled(
+		packages.flatMap(pkg =>
+			(pkg.images ?? [])
+				.filter(img => img.path && img.binFileSize === undefined)
+				.map(async img => ({
+					packageId: pkg.id,
+					imageId: img.id,
+					binFileSize: await getFileSize(img.path)
+				}))
+		)
+	);
+
+	return results.flatMap(result =>
+		result.status === 'fulfilled' ? [result.value] : []
 	);
 }

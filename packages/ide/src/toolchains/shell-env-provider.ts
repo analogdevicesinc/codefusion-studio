@@ -15,7 +15,12 @@
 
 import * as path from "path";
 import { ShellExecutionOptions, workspace, WorkspaceFolder } from "vscode";
-import { CfsShellEnvProvider, getZephyrSdkPath } from "cfs-lib";
+import {
+  CfsShellEnvProvider,
+  getZephyrSdkPath,
+  hasZephyrProject,
+  isZephyrFirmwarePlatform,
+} from "cfs-lib";
 
 import {
   ENVIRONMENT,
@@ -125,6 +130,10 @@ export class IDEShellEnvProvider {
   /**
    * Resolves the Zephyr repository root (ZEPHYR_BASE).
    *
+   * The zephyr tool is only looked up when the effective firmware platform
+   * setting is Zephyr or the CFS workspace contains a Zephyr project, so
+   * non-Zephyr workspaces don't warn about a missing zephyr tool.
+   *
    * @param workspaceFolder - Optional workspace folder for resolving resource-scoped settings
    * @returns the Zephyr base path, or undefined when it cannot be resolved
    */
@@ -136,6 +145,19 @@ export class IDEShellEnvProvider {
 
     if (customZephyrWrksp) {
       return customZephyrWrksp;
+    }
+
+    // Several Zephyr features call this without a folder, so fall back to the
+    // first workspace folder. `hasZephyrProject` checks every project of the
+    // CFS workspace containing that folder, not only the folder itself.
+    const folder = workspaceFolder ?? workspace.workspaceFolders?.[0];
+    const isZephyrWorkspace =
+      !!folder &&
+      (isZephyrFirmwarePlatform(Utils.getProjectFirmwarePlatform(folder)) ||
+        hasZephyrProject(folder.uri.fsPath));
+
+    if (!isZephyrWorkspace) {
+      return undefined;
     }
 
     const zephyrPath = await this.toolManager.getToolPath("zephyr");

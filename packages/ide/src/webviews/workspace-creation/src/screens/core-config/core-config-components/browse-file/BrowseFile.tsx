@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024 Analog Devices, Inc.
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,7 +14,9 @@
  */
 
 import {useCallback} from 'react';
-import {openVSCodeFileExplorer} from '../../../../utils/api';
+import {HOST_EXTENSION} from 'vscode-messenger-common';
+import {messenger} from '@common/contexts/MessengerContext';
+import {selectFileRequest} from '@constants/messages/vscode-api-messages';
 import {TextField, Button} from 'cfs-react-library';
 
 import styles from './BrowseFile.module.scss';
@@ -37,11 +39,16 @@ export default function BrowseFile({
 	onPathChange: (path: string) => void;
 }>) {
 	const openFileExplorer = useCallback(() => {
-		void openVSCodeFileExplorer(mode).then((selectedPath: string) => {
-			if (selectedPath) {
-				onPathChange(selectedPath);
-			}
-		});
+		void messenger
+			.sendRequest(selectFileRequest, HOST_EXTENSION, {
+				selectionTarget: mode,
+				title: 'Select a build path'
+			})
+			.then(selectedPath => {
+				if (selectedPath) {
+					onPathChange(selectedPath);
+				}
+			});
 	}, [mode, onPathChange]);
 
 	return (

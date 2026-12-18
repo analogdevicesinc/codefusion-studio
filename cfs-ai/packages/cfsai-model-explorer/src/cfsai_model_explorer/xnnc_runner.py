@@ -48,7 +48,7 @@ class XnncRunner:
         Full image reference.  Resolved automatically from ``mot.json``
         in the CFS install tree when omitted.
     soc : str, optional
-        SoC identifier passed to the container (e.g. ``ad71270``).
+        SoC identifier passed to the container.
     subsystem : str, optional
         Subsystem identifier passed to the container (e.g. ``NSS``).
     container_cmd : ``"docker"`` | ``"podman"``, optional

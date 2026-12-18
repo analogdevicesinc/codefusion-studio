@@ -36,6 +36,8 @@ type ProjectGroupsProps = Readonly<{
 	availableGroups: string[];
 	/** Position of the project in the manifest, used for the test hooks. */
 	index: number;
+	/** Disables every control that changes the manifest, for a read-only one. */
+	disabled?: boolean;
 	onChange: (groups: string[]) => void;
 }>;
 
@@ -49,6 +51,7 @@ export default function ProjectGroups({
 	groups,
 	availableGroups,
 	index,
+	disabled = false,
 	onChange
 }: ProjectGroupsProps) {
 	const l10n = useLocaleContext();
@@ -60,6 +63,15 @@ export default function ProjectGroups({
 	useEffect(() => {
 		if (mode === 'create') inputRef.current?.focus();
 	}, [mode]);
+
+	// An open dropdown or input would otherwise stay usable once read-only.
+	useEffect(() => {
+		if (!disabled) return;
+
+		setDraft('');
+		setError(undefined);
+		setMode('pills');
+	}, [disabled]);
 
 	const closeCreate = () => {
 		setDraft('');
@@ -190,6 +202,7 @@ export default function ProjectGroups({
 								group
 							}
 						)}
+						disabled={disabled}
 						dataTest={`west-editor:project-group-remove-${index}-${group}`}
 						onClick={() => {
 							onChange(groups.filter(g => g !== group));
@@ -203,6 +216,7 @@ export default function ProjectGroups({
 				<Button
 					appearance='icon'
 					ariaLabel={l10n?.projects.addGroup}
+					disabled={disabled}
 					dataTest={`west-editor:project-group-add-${index}`}
 					onClick={() => {
 						setMode('select');

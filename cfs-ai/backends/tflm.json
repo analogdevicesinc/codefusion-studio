@@ -15,6 +15,13 @@
 						"Accelerator": null
 					},
 					"FirmwarePlatform": null
+				},
+				{
+					"Hardware": {
+						"Family": "Cortex-A",
+						"Accelerator": null
+					},
+					"FirmwarePlatform": null
 				}
 			],
 			"AdvancedTools": true,

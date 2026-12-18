@@ -15,10 +15,10 @@
 import {
   By,
   EditorView,
+  until,
   VSBrowser,
   WebDriver,
   Workbench,
-  until,
 } from "vscode-extension-tester";
 import { expect } from "chai";
 import { getConfigPathForFile } from "../../config-tools-utility/cfsconfig-utils";

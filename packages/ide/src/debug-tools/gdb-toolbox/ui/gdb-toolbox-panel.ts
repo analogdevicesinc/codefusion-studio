@@ -17,8 +17,7 @@ import * as vscode from "vscode";
 import { ScriptManager } from "../scripts/script-manager";
 import { EXECUTE_GDB_SCRIPT_COMMAND_ID } from "../../../commands/constants";
 import { EXECUTE_SCRIPT } from "./constants";
-import { extractSessionId } from "../../../utils/utils";
-import { GDBToolbox } from "../core/gdb-toolbox";
+import { extractSessionId } from "../../../utils/session-id";
 import { CfsDebugManager } from "../../debug-manager";
 import {
   SessionArchitectureStore,
@@ -38,8 +37,6 @@ export class GdbToolboxPanel implements vscode.TreeDataProvider<vscode.TreeItem>
 
   // Map session id -> breakpoint hit state
   private breakpointState: Map<string, boolean> = new Map();
-  private activeSession: vscode.DebugSession | undefined =
-    vscode.debug.activeDebugSession;
 
   // Add filter state
   public filters: Map<string, string> = new Map();
@@ -68,33 +65,28 @@ export class GdbToolboxPanel implements vscode.TreeDataProvider<vscode.TreeItem>
   ) {
     // Refresh the panel when scripts change or debug session events occur
     this.scriptManager.onScriptsChanged(() => this.refresh());
-    vscode.debug.onDidChangeActiveDebugSession((session) => {
-      this.activeSession = session ?? undefined;
-      this.refresh();
-    });
+    // Always render for VS Code's active debug session (the one owning the
+    // thread selected in the Call Stack) so multi-core targets show the scripts
+    // for the selected core's architecture.
+    vscode.debug.onDidChangeActiveDebugSession(() => this.refresh());
+    vscode.debug.onDidChangeActiveStackItem(() => this.refresh());
     vscode.debug.onDidTerminateDebugSession((session) => {
       if (session?.id) {
         this.breakpointState.delete(session.id);
-      }
-      if (this.activeSession?.id === session?.id) {
-        this.activeSession = undefined;
-      }
-
-      if (session?.id) {
         this.sessionArchitecture.delete(session.id);
       }
-
       this.refresh();
     });
     vscode.debug.onDidStartDebugSession((session) => {
+      const previousSession = vscode.debug.activeDebugSession;
       if (
         session &&
-        this.activeSession &&
-        this.filters.has(this.activeSession.id)
+        previousSession &&
+        previousSession.id !== session.id &&
+        this.filters.has(previousSession.id)
       ) {
-        this.filters.set(session.id, this.filters.get(this.activeSession.id)!);
+        this.filters.set(session.id, this.filters.get(previousSession.id)!);
       }
-      this.activeSession = session;
       this.refresh();
     });
 
@@ -106,12 +98,8 @@ export class GdbToolboxPanel implements vscode.TreeDataProvider<vscode.TreeItem>
         this.breakpointState.set(sessionId, true);
         // --- Detect and store architecture on halt event ---
         try {
-          const executor = GDBToolbox.getInstance().getExecutor();
-          const result = await executor.executeCommand(
-            { command: "show architecture" },
-            [],
-            cfsSession.vscodeSession,
-          );
+          const result =
+            await cfsSession.evaluateGdbCommand("show architecture");
           // Record a distinct "unknown" value rather than clearing the entry so
           // unrecognised targets keep architecture filtering active and only
           // expose architecture-agnostic scripts instead of bypassing it.
@@ -140,7 +128,7 @@ export class GdbToolboxPanel implements vscode.TreeDataProvider<vscode.TreeItem>
   }
 
   async getChildren(element?: vscode.TreeItem): Promise<vscode.TreeItem[]> {
-    const session = this.activeSession;
+    const session = vscode.debug.activeDebugSession;
 
     if (!session) {
       // Clear the context key if no session

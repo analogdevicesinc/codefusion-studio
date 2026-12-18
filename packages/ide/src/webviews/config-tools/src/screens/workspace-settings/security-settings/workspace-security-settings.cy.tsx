@@ -41,7 +41,7 @@ const socMax = {
 } as unknown as Soc;
 
 const configWithGranite = {
-	Soc: 'AD71270',
+	Soc: 'TESTSOC2',
 	Projects: [
 		{
 			Description: 'ARM Cortex-M55',
@@ -60,7 +60,7 @@ const socWithFirewall = withFirewallTestData(socWithoutMcuboot);
 
 const configWithFirewall = {
 	...configWithGranite,
-	Soc: 'ADAU2042'
+	Soc: 'TESTSOC1'
 } as unknown as CfsConfig;
 
 describe('Security settings Components', () => {

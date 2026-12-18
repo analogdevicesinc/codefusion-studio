@@ -13,9 +13,12 @@
  *
  */
 
-import _Ajv2020, { type ValidateFunction } from "ajv/dist/2020.js";
-import _addFormats from "ajv-formats";
 import { readFile } from "node:fs/promises";
+import {
+	CfsSchemaError,
+	CfsSchemaValidationError,
+	CfsSchemaValidator
+} from "../validation/schema-validation.js";
 
 import type { CfsConfig as CfsConfigData } from "cfs-types";
 import type { CfsConfigLatestSchemaVersion } from "cfs-types";
@@ -28,15 +31,8 @@ import { validatePinConfiguration } from "../validation/pin-validation.js";
 import { validatePeripheralControls } from "../validation/peripheral-validation.js";
 import {
 	cfsConfigSchemas,
-	LATEST_SCHEMA_VERSION,
-	type CfsConfigSchemaVersion
+	LATEST_SCHEMA_VERSION
 } from "../resources/cfsconfig-schemas.js";
-
-// ajv and ajv-formats ship as CommonJS; under NodeNext the default import is
-// typed as the module namespace, so unwrap the constructable/callable default.
-const Ajv2020 = _Ajv2020 as unknown as typeof _Ajv2020.default;
-const addFormats =
-	_addFormats as unknown as typeof _addFormats.default;
 
 // The `SchemaVersion` that new/current `.cfsconfig` documents must declare.
 // This is the newest registered schema version (see
@@ -46,45 +42,6 @@ const addFormats =
 // which is the union of every version still accepted when reading a document.
 export const CURRENT_SCHEMA_VERSION: CfsConfigLatestSchemaVersion =
 	LATEST_SCHEMA_VERSION;
-
-// A single Ajv instance shared by every compiled validator. The schemas are
-// build-time constants, so validators are compiled lazily on first use and
-// cached per schema version for the lifetime of the process.
-const ajv = new Ajv2020({
-	allErrors: true,
-	strict: false,
-	verbose: true
-});
-addFormats(ajv);
-
-const validators = new Map<
-	CfsConfigSchemaVersion,
-	ValidateFunction<CfsConfigData>
->();
-
-/**
- * Get the compiled validator for a registered schema version, compiling and
- * caching it on first use.
- *
- * Each schema is generated directly from the `CfsConfigData` interface (see
- * scripts/generate-cfsconfig-schema.js), so a passing validation guarantees
- * the document matches `CfsConfigData`. That makes the returned function a
- * sound type guard.
- * @param version - The registered schema version to validate against.
- * @returns The compiled validator for that version.
- */
-function getValidator(
-	version: CfsConfigSchemaVersion
-): ValidateFunction<CfsConfigData> {
-	let validator = validators.get(version);
-
-	if (!validator) {
-		validator = ajv.compile<CfsConfigData>(cfsConfigSchemas[version]);
-		validators.set(version, validator);
-	}
-
-	return validator;
-}
 
 /**
  * Resolve which registered schema a document should be validated against,
@@ -102,7 +59,7 @@ function getValidator(
 function resolveSchemaVersion(
 	document: unknown,
 	filePath: string
-): CfsConfigSchemaVersion {
+): string {
 	const declared =
 		isRecord(document) && typeof document.SchemaVersion === "string"
 			? document.SchemaVersion
@@ -142,7 +99,7 @@ function resolveSchemaVersion(
 		);
 	}
 
-	return declared as CfsConfigSchemaVersion;
+	return declared;
 }
 
 /**
@@ -169,9 +126,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * @returns One diagnostic per schema violation.
  */
 function schemaDiagnostics(
-	errors: ValidateFunction["errors"]
+	errors: CfsSchemaError[]
 ): CheckDiagnostic[] {
-	return (errors ?? []).map((error) => {
+	return errors.map((error) => {
 		const location = error.instancePath || "(root)";
 		const params = error.params as {
 			allowedValues?: unknown;
@@ -255,6 +212,23 @@ export class CfsConfigValidator {
 	/** The absolute or caller-supplied path this instance is bound to. */
 	private readonly path: string;
 
+	private static readonly schemaValidator = (() => {
+		const validator = new CfsSchemaValidator<
+			CfsConfigData,
+			[string]
+		>();
+		for (const [version, schema] of Object.entries(
+			cfsConfigSchemas
+		)) {
+			validator.addSchema(
+				schema,
+				(data, filePath) =>
+					resolveSchemaVersion(data, filePath) === version
+			);
+		}
+		return validator;
+	})();
+
 	/**
 	 * @param filePath - The path the instance is bound to.
 	 * @param document - The parsed configuration document.
@@ -291,35 +265,32 @@ export class CfsConfigValidator {
 			);
 		}
 
-		let document: unknown;
-
 		try {
-			document = JSON.parse(contents);
-		} catch {
-			throw new CfsConfigError(
-				"INVALID_JSON",
-				filePath,
-				`The file '${filePath}' is not a valid JSON file.`
+			const configData = CfsConfigValidator.schemaValidator.parseJson(
+				contents,
+				filePath
 			);
+			return new CfsConfigValidator(filePath, configData);
+		} catch (error) {
+			if (error instanceof CfsSchemaValidationError) {
+				switch (error.type) {
+					case "INVALID_JSON":
+						throw new CfsConfigError(
+							"INVALID_JSON",
+							filePath,
+							`The file '${filePath}' is not a valid JSON file.`
+						);
+					case "SCHEMA_VALIDATION_FAILED":
+						throw new CfsConfigError(
+							"SCHEMA_INVALID",
+							filePath,
+							`The file '${filePath}' does not conform to the .cfsconfig schema.`,
+							schemaDiagnostics(error.schemaErrors ?? [])
+						);
+				}
+			}
+			throw error;
 		}
-
-		const validator = getValidator(
-			resolveSchemaVersion(document, filePath)
-		);
-
-		if (!validator(document)) {
-			throw new CfsConfigError(
-				"SCHEMA_INVALID",
-				filePath,
-				`The file '${filePath}' does not conform to the .cfsconfig schema.`,
-				schemaDiagnostics(validator.errors)
-			);
-		}
-
-		// `validator` is a sound `CfsConfigData` type guard (see the comment on
-		// `getValidator` above), and the `if (!validator(document))` check above
-		// has already narrowed `document` accordingly.
-		return new CfsConfigValidator(filePath, document);
 	}
 
 	/** The path this instance is bound to. */

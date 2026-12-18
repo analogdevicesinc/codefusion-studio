@@ -191,6 +191,10 @@ describe("CfsConfigValidator", () => {
 					FirewallZones: [
 						{
 							Name: "Zone 1",
+							Initiators: [
+								{ Name: "initiator_0", Group: "Group_B" },
+								"legacy_initiator"
+							],
 							Responders: [
 								{
 									Name: "responder_0",
@@ -198,7 +202,10 @@ describe("CfsConfigValidator", () => {
 									BaseAddress: "0x61000000"
 								}
 							],
-							AccessModes: { SecurePrivileged: true }
+							AccessModes: {
+								NonSecureNonPrivileged: false,
+								SecurePrivileged: true
+							}
 						}
 					],
 					ResponderOverrides: [
@@ -211,6 +218,55 @@ describe("CfsConfigValidator", () => {
 			const config = await CfsConfigValidator.fromFile(filePath);
 
 			expect(config.check().valid).to.be.true;
+		});
+
+		it("still loads a 2.2.0 document with per-mode boolean access modes", async () => {
+			const legacy = {
+				...validConfig(),
+				SchemaVersion: "2.2.0",
+				FirewallConfig: {
+					FirewallStatus: "enabled",
+					FirewallZones: [
+						{
+							Name: "Zone 1",
+							AccessModes: { SecurePrivileged: true }
+						}
+					]
+				}
+			};
+			const filePath = writeConfig(JSON.stringify(legacy));
+
+			const config = await CfsConfigValidator.fromFile(filePath);
+
+			expect(config.data.SchemaVersion).to.equal("2.2.0");
+			expect(config.check().valid).to.be.true;
+		});
+
+		it("rejects access modes written as a list of mode ids", async () => {
+			const listShape = {
+				...validConfig(),
+				SchemaVersion: CURRENT_SCHEMA_VERSION,
+				FirewallConfig: {
+					FirewallStatus: "enabled",
+					FirewallZones: [
+						{
+							Name: "Zone 1",
+							AccessModes: ["S P", "ALLOW"]
+						}
+					]
+				}
+			};
+			const filePath = writeConfig(JSON.stringify(listShape));
+
+			try {
+				await CfsConfigValidator.fromFile(filePath);
+				expect.fail("expected fromFile to throw");
+			} catch (error) {
+				expect(error).to.be.instanceOf(CfsConfigError);
+				expect((error as CfsConfigError).code).to.equal(
+					"SCHEMA_INVALID"
+				);
+			}
 		});
 
 		it("rejects a firewall configuration left on a superseded document", async () => {

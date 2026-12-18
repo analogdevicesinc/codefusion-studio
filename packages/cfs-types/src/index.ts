@@ -50,6 +50,7 @@ export type {
 	FirewallStatus,
 	ConfiguredFirewallZone,
 	ConfiguredFirewallAccessModes,
+	ConfiguredFirewallInitiator,
 	ConfiguredFirewallResponder,
 	ConfiguredFirewallResponderOverride,
 	ConfiguredApplicationPackage,
@@ -61,8 +62,19 @@ export type {
 // Feature Types
 export type {
 	CfsFeatureScope,
-	CfsFeature,
+	CfsFeatures,
+	CfsTemplateFeature,
+	CfsAiProfFeature,
 } from "./types/cfs-feature.d.ts";
+
+// Control Directive Types
+export type {
+	CfsControlDirective,
+	CfsControlDirectiveRecord,
+	CfsControlRef,
+	CfsDefaultOverride,
+	CfsOverrideSocControl,
+} from "./types/cfs-control-directive.d.ts";
 
 // File Map Types
 export type { CfsFileMap } from "./types/cfs-file-map.d.ts";
@@ -128,6 +140,8 @@ export type {
 	SocAiOpInfo,
 	SocMultiFormatInteger,
 	SocFirewall,
+	SocFirewallAccessMode,
+	SocFirewallInitiatorGroup,
 	SocFirewallInitiator,
 	SocFirewallResponderGroup,
 	SocFirewallResponder,
@@ -187,6 +201,8 @@ export type {
 	CfsAiProfilingOptimizationOpportunity,
 	CfsAiProfilingOptimizationOpportunities,
 	CfsAiProfilingError,
+	ProfilingAction,
+	ProfilingOutputInterface,
 } from "./types/cfs-ai-profiling.d.ts";
 
 // AI runtime profiling types

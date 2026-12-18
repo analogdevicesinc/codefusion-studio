@@ -18,10 +18,14 @@ import * as fs from "node:fs";
 import path from "node:path";
 import fg from "fast-glob";
 import type { Options } from "fast-glob";
+import { v1, v2 } from "../resources/cfs-tool-schemas.js";
+
+import { CfsSchemaValidator } from "../validation/schema-validation.js";
 
 /**
- * Interface describing the `tool.json` file format, allowing external
- * tools to be dropped in and supported by the extension.
+ * Runtime representation of a tool, normalized from either v1.0 or v2.0 `tool.json` schema.
+ * This interface describes the unified internal format used by the tool manager,
+ * not the on-disk file format.
  */
 export interface ToolInfo {
 	/** Tool name */
@@ -34,40 +38,123 @@ export interface ToolInfo {
 	vendor: string;
 	/** Tool version */
 	version: string;
-	/** `tool.json` schema version */
-	schemaVersion: string;
 	/** The relative path to the software license */
 	license?: string;
-	/** Paths to add to the Path environment variable */
-	paths?: string[];
-	/** Environment variables to set */
-	envVars?: {
-		name: string;
-		value: string;
-		isPath: boolean;
-		/** When set to true, the value will be appended to values provided by other tools using
-		 * OS path separator.
-		 * A string can be passed to be used as a custom separator.
-		 * If set to false or undefined, the value will override any values provided by other tools. */
-		append?: boolean | string;
-	}[];
-	/** Relative path to the toolchain compiler, e.g. gcc */
-	compilerPath?: string;
-	/** Relative path to the debugger, e.g. gdb */
-	debuggerPath?: string;
 	/** Absolute path to the tool  */
-	rootPath: string;
-	/** Computed absolute paths based on path object from tool.json */
-	resolvedPaths: string[];
-	/** Aboslute path to bin folder */
-	binaryPath: string;
+	path: string;
+	/** Environment variables contributed by the tool */
+	env?: { name: string; value: string; append: boolean | string }[];
+	/** Variables provided by the tool */
+	variables?: Record<string, string>;
+}
+
+function parseToolV1(
+	toolJson: v1.ToolJson,
+	toolPath: string
+): ToolInfo {
+	// Get environment variables from tool.json
+	const env =
+		toolJson.envVars?.map((x) => ({
+			name: x.name,
+			value: x.isPath ? path.join(toolPath, x.value) : x.value,
+			append: x.append
+		})) ?? [];
+
+	// Append the resolved paths from tool.paths to the PATH environment variable
+	const resolvedPaths =
+		toolJson.paths?.map((p) => path.join(toolPath, p)) ?? [];
+	env.push(
+		...resolvedPaths.map((p) => ({
+			name: "PATH",
+			value: p,
+			append: true
+		}))
+	);
+
+	// Resolve binary path from resolved paths
+	const binaryPath = resolvedPaths.find((p) =>
+		p.toLowerCase().includes("bin")
+	);
+
+	// Using a null-prototype here since the key names are arbitrary
+	// both when declared by external tool.json and consumed via
+	// resolveTemplatePaths. This avoids potential prototype pollution
+	const variables = Object.create(null) as Record<string, string>;
+
+	// Resolve paths into a variable to account for legacy behavior defined on test
+	// "should resolve template path for dotted tool ID with array subPath (paths)"
+	if (binaryPath !== undefined) {
+		variables.binaryPath = binaryPath;
+	}
+	if (resolvedPaths.length > 0) {
+		variables.paths = resolvedPaths[0];
+	}
+	if (toolJson.compilerPath) {
+		variables.compilerPath = path.join(
+			toolPath,
+			toolJson.compilerPath
+		);
+	}
+	if (toolJson.debuggerPath) {
+		variables.debuggerPath = path.join(
+			toolPath,
+			toolJson.debuggerPath
+		);
+	}
+
+	return {
+		name: toolJson.name,
+		description: toolJson.description,
+		id: toolJson.id,
+		vendor: toolJson.vendor,
+		version: toolJson.version,
+		license: toolJson.license,
+		path: toolPath,
+		env,
+		variables: variables
+	};
+}
+
+function parseToolV2(
+	toolJson: v2.ToolJson,
+	toolPath: string
+): ToolInfo {
+	const env = toolJson.env?.map((x) => ({
+		name: x.name,
+		value: x.relativePath ? path.join(toolPath, x.value) : x.value,
+		append: x.append
+	}));
+
+	// Using a null-prototype here since the key names are arbitrary
+	// both when declared by external tool.json and consumed via
+	// resolveTemplatePaths. This avoids potential prototype pollution
+	const variables = Object.create(null) as Record<string, string>;
+	for (const [key, val] of Object.entries(toolJson.variables ?? {})) {
+		const value = typeof val === "string" ? val : val.value;
+		variables[key] =
+			typeof val === "object" && val.relativePath
+				? path.join(toolPath, value)
+				: value;
+	}
+
+	return {
+		name: toolJson.name,
+		description: toolJson.description,
+		id: toolJson.id,
+		vendor: toolJson.vendor,
+		version: toolJson.version,
+		license: toolJson.license,
+		path: toolPath,
+		env,
+		variables
+	};
 }
 
 /**
  * The ToolManager class manages parsing and storage of tools and toolchains.
  * This class handles the core tool management functionality.
  */
-// @TODO: Finish refactoring of tool and toolchain management in https://jira.analog.com/browse/CFSIO-7343
+// @TODO: Finish refactoring of tool and toolchain management in CFSIO-7343
 export class CfsToolManager {
 	/** Info files managed by the tool manager */
 	// @TODO: Consolidate into a single file.
@@ -90,6 +177,13 @@ export class CfsToolManager {
 	private customSearchPaths?: string[] | (() => string[]);
 	/** Target SoC for the tool manager */
 	private targetSoc?: string;
+
+	private readonly schemaValidator = new CfsSchemaValidator<
+		ToolInfo,
+		[string]
+	>()
+		.addSchema(v1.toolJsonSchema, "1.0", parseToolV1)
+		.addSchema(v2.toolJsonSchema, "2.0", parseToolV2);
 
 	/**
 	 * Constructor
@@ -124,22 +218,8 @@ export class CfsToolManager {
 
 			// Read and parse the file
 			const contents = fs.readFileSync(toolInfoPath, "utf8");
-			const info = JSON.parse(contents) as ToolInfo;
 
-			const resolvedPaths = (info.paths ?? []).map((_path) => {
-				return path.join(toolPath, _path);
-			});
-
-			const binaryPath = resolvedPaths.find((p) =>
-				p.toLowerCase().includes("bin")
-			);
-
-			return {
-				...info,
-				resolvedPaths,
-				binaryPath: binaryPath ?? "",
-				rootPath: toolPath
-			} as ToolInfo;
+			return this.schemaValidator.parseJson(contents, toolPath);
 		} catch (error) {
 			console.error(
 				`Error parsing tool info file ${toolInfoPath}:`,
@@ -321,9 +401,9 @@ export class CfsToolManager {
 
 	/**
 	 * Resolves tool path variables from identifier strings
-	 * @param string - Input string with format "toolId" or "toolId.subPath"
+	 * @param string - Input string with format "toolId" or "toolId.variableName"
 	 *                 where toolId may contain dots (e.g. "arm.zephyr.eabi.toolchain")
-	 *                 and subPath is a ToolInfo property (e.g. "debuggerPath")
+	 *                 and variableName is a key from the tool's variables map (e.g. "compilerPath", "debuggerPath")
 	 * @returns Promise that resolves to the string with tool paths resolved
 	 */
 	public async resolveTemplatePaths(string: string): Promise<string> {
@@ -338,23 +418,18 @@ export class CfsToolManager {
 			const tool = await this.getInstalledToolById(candidateId);
 
 			if (tool !== null) {
-				let resolvedPath = tool.rootPath;
+				let resolvedPath = tool.path;
 				const subPath = parts.slice(i).join(".");
 
 				if (subPath) {
-					const key = subPath as keyof ToolInfo;
-					const value = tool[key];
+					const value = tool.variables?.[subPath];
 
-					if (value) {
-						if (typeof value === "string") {
-							resolvedPath = path.join(resolvedPath, value);
-						} else if (
-							Array.isArray(value) &&
-							value.length > 0 &&
-							typeof value[0] === "string"
-						) {
-							resolvedPath = path.join(resolvedPath, value[0]);
-						}
+					if (value !== undefined) {
+						resolvedPath = value;
+					} else {
+						throw new Error(
+							`Variable '${subPath}' not found in tool '${candidateId}'`
+						);
 					}
 				}
 
@@ -387,7 +462,7 @@ export class CfsToolManager {
 			}
 
 			if (!version || tool.version === version) {
-				return tool.rootPath;
+				return tool.path;
 			} else {
 				console.warn(`Version ${version} not found for tool ${id}`);
 				return "";

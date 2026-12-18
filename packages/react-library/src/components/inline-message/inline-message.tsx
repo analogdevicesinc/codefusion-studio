@@ -19,14 +19,17 @@ import CircledCheckmarkIcon from '../icons/circled-checkmark-icon';
 import ConflictIcon from '../icons/conflict-icon';
 import InfoIcon from '../icons/info-icon';
 import WarningIcon from '../icons/warning-icon';
+import ProgressRing from '../progress-ring/progress-ring';
 
 import styles from './inline-message.module.scss';
 
 type InlineMessageProps = Readonly<{
 	className?: string;
 	children?: ReactNode;
-	type?: 'info' | 'warning' | 'error' | 'success';
+	type?: 'info' | 'warning' | 'error' | 'success' | 'loading';
 	dataTest?: string;
+	// Wraps long messages onto multiple lines instead of truncating them
+	multiline?: boolean;
 }>;
 
 const iconMap = {
@@ -37,19 +40,23 @@ const iconMap = {
 		<div className={styles.success}>
 			<CircledCheckmarkIcon width={16} height={16} />
 		</div>
-	)
+	),
+	loading: <ProgressRing size={16} className={styles.loading} />
 };
 
 export default function InlineMessage({
 	className,
 	children,
 	type = 'info',
-	dataTest
+	dataTest,
+	multiline = false
 }: InlineMessageProps) {
 	return (
 		<div
 			className={
-				styles.inlineMessage + (className ? ` ${className}` : '')
+				styles.inlineMessage +
+				(multiline ? ` ${styles.multiline}` : '') +
+				(className ? ` ${className}` : '')
 			}
 			data-test={dataTest}
 		>

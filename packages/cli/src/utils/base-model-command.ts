@@ -99,14 +99,14 @@ export abstract class BaseModelCommand extends BaseCommand<
     return getBaseName(filename);
   }
 
-  // The shared helper only warns via console in text mode, so in JSON mode
-  // the disabled models are diffed here and reported in the envelope.
+  // The shared helper warns directly via console, which bypasses --quiet and
+  // the JSON envelope. Silence it and report the disabled models (diffed
+  // here) through pushWarning() so both modes are handled consistently.
   protected enforceMaxModels(
     models: AIModel[],
     changedModel: AIModel,
     maxModels: number
   ): AIModel[] {
-    const json = this.jsonEnabled();
     const enabledBefore = new Set(
       models.filter((m) => m.Enabled).map((m) => m.Name)
     );
@@ -115,19 +115,17 @@ export abstract class BaseModelCommand extends BaseCommand<
       models,
       changedModel,
       maxModels,
-      json
+      true
     );
 
-    if (json) {
-      const disabled = result
-        .filter((m) => enabledBefore.has(m.Name) && !m.Enabled)
-        .map((m) => m.Name);
+    const disabled = result
+      .filter((m) => enabledBefore.has(m.Name) && !m.Enabled)
+      .map((m) => m.Name);
 
-      if (disabled.length > 0) {
-        this.pushWarning(
-          `Maximum number of models exceeded. The following ${disabled.length > 1 ? 'models have' : 'model has'} been disabled: ${disabled.join(', ')}`
-        );
-      }
+    if (disabled.length > 0) {
+      this.pushWarning(
+        `Maximum number of models exceeded. The following ${disabled.length > 1 ? 'models have' : 'model has'} been disabled: ${disabled.join(', ')}`
+      );
     }
 
     return result;

@@ -65,6 +65,14 @@
 			"name": "TEST658",
 			"board": "KIT_BOARD",
 			"package": "PLP"
+		},
+		{
+			"name": "TEST670",
+			"board": "KIT_BOARD",
+			"package": "PQFN",
+			"cores": [
+				"CM4"
+			]
 		}
 	],
 	"features": {

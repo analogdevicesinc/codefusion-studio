@@ -1,7 +1,7 @@
 ---
 description: Create a new workspace in CodeFusion Studio.
 author: Analog Devices
-date: 2026-07-25
+date: 2026-11-20
 ---
 
 # Create a new workspace
@@ -33,24 +33,19 @@ Choose this option to set up your system configuration step by step.
 1. Select a **Code Generation Plugin**. The available options depend on the core you select.
 
       - MSDK: Generates projects for MSDK platforms.
-      - Registers-Only (bare-metal): This is intended as a reference for advanced workflows. It enables code generation for platforms that do not use Zephyr or MSDK. The generated code references registers directly using memory-mapped register (MMR) access. Build or debug support is not included as the generated register definitions are intended to be integrated into custom toolchains or external workflows.
-
-        !!! warning "Registers-Only Plugin deprecated"
-            The Registers-Only Plugin is deprecated and will be removed in a future release.
-
       - SHARC-FX: Generates projects for SHARC-FX processors.
       - Zephyr: Generates projects based on the Zephyr RTOS.
 
 1. Define the **Platform Options** for each core as described below.
 
-    | Option                         | Description |
-    |---------------------------------|-------------|
-    | **Project Name**                | Enter a unique name for each core to avoid issues during project generation. For example, use a core ID such as `CM4` or `RV` to clearly distinguish projects associated with different cores. |
-    | **Zephyr Version**              | Select the Zephyr release version to target. The available versions depend on the installed packages. |
-    | **Build System**                | Choose a build system such as **Ninja** or **Make**. **Ninja** is recommended and selected by default. |
-    | **Board Name**           | Specify the board name. For MSDK projects, use standard board names such as `EvKit_V1`, `APARD`, or `FTHR`. For Zephyr projects, use the format `<platform>/<soc>/<core>` as defined by the `identifier` field in your Zephyr board’s YAML file. For example, the board name for the MAX32690 FTHR board is defined in `<CFS-Install>/SDK/zephyr/zephyr/boards/adi/max32690fthr/max32690fthr_max32690_m4.yaml` under `identifier: max32690fthr/max32690/m4`.  |
-    | **Zephyr KConfig Flags**        | Add optional Zephyr configuration flags. |
-    | **Enable Core Dump**            | Enables generation of debug metadata for retrospective crash analysis. Required for use with the [Core Dump Analysis Tool](../debugging/debug-tools/core-dump-analysis/core-dump-overview.md). |
+    | Option | Description |
+    | --- | --- |
+    | **Project Name** | Enter a unique name for each core to avoid issues during project generation. For example, use a core ID such as `CM4` or `RV` to clearly distinguish projects associated with different cores. |
+    | **Zephyr Version** | Select the Zephyr release version to target. The available versions depend on the installed packages. |
+    | **Build System** | Choose a build system such as **Ninja** or **Make**. **Ninja** is recommended and selected by default. |
+    | **Board Name** | Specify the board name. For MSDK projects, use standard board names such as `EvKit_V1`, `APARD`, or `FTHR`. For Zephyr projects, use the format `<platform>/<soc>/<core>` as defined by the `identifier` field in your Zephyr board’s YAML file. For example, the board name for the MAX32690 FTHR board is defined in `<CFS-Install>/SDK/zephyr/zephyr/boards/adi/max32690fthr/max32690fthr_max32690_m4.yaml` under `identifier: max32690fthr/max32690/m4`. |
+    | **Zephyr KConfig Flags** | Add optional Zephyr configuration flags. |
+    | **Enable Core Dump** | Enables generation of debug metadata for retrospective crash analysis. Required for use with the [Core Dump Analysis Tool](../debugging/debug-tools/core-dump-analysis/core-dump-overview.md). |
     | **Zephyr Additional CMake Arguments** | Provide extra compiler or linker options. |
 
 1. Click **Continue** to move to the next core configuration.
@@ -63,6 +58,8 @@ Choose this option to set up your system configuration step by step.
 
 Choose a pre-defined SoC template with ADI-recommended configuration options. You can choose from single or multi-core options.
 
+If the selected template can target more than one core for your SoC, the template card shows a **Target core** dropdown. The first supported core is selected by default. Select the core you want to use before you continue.
+
 ### Complete workspace setup
 
 1. Enter the workspace name (use letters, numbers, underscores, dashes, and periods only. No spaces or other special characters are permitted).
@@ -72,7 +69,7 @@ Choose a pre-defined SoC template with ADI-recommended configuration options. Yo
         The workspace location can be edited manually or a new workspace location can be set using the **Browse** button.
 
 1. Click **Create Workspace**.
-1. If you receive the notification **Do you trust the authors of the files in this workspace?**, click **Yes, I trust the authors** to continue.
+1. If a **Restricted Mode** banner appears at the top of the window, click **Manage**, then click **Trust** in the **In a Trusted Workspace** section.
 1. Once created, the workspace files will appear in the File Explorer, and the System Planner Configuration Tools dashboard will open. For information on using the dashboard, see [System Planner Configuration Tools](../tools/index.md).
 1. If generation fails, error messages will guide you to resolve issues before trying again.
 

@@ -79,15 +79,15 @@ The **Model Layers** table lists every layer in the model along with its perform
 
 Each row can be expanded to show additional layer details by clicking the chevron icon on the right.
 
-| Field    | Description                                                                            |
-|----------|----------------------------------------------------------------------------------------|
-| ID       | Index of the layer in the model (for example: `0`, `1`, `2`). Matches the parser output. |
-| name     | Layer name as parsed from the model (for example: `conv_1`, `dense_2`).               |
-| cycles   | Total compute cycles required to execute the layer.                                    |
-| latency  | Estimated runtime of the layer in milliseconds.                                        |
-| energy   | Estimated energy consumption of the layer in microjoules (µJ).                         |
-| MACs     | Number of multiply–accumulate operations performed by the layer.                       |
-| memory   | Memory footprint of the layer in KB.                                                   |
+| Field | Description |
+| --- | --- |
+| ID | Index of the layer in the model (for example: `0`, `1`, `2`). Matches the parser output. |
+| name | Layer name as parsed from the model (for example: `conv_1`, `dense_2`). |
+| cycles | Total compute cycles required to execute the layer. |
+| latency | Estimated runtime of the layer in milliseconds. |
+| energy | Estimated energy consumption of the layer in microjoules (µJ). |
+| MACs | Number of multiply–accumulate operations performed by the layer. |
+| memory | Memory footprint of the layer in KB. |
 
 ### Filtering and querying layer metrics
 

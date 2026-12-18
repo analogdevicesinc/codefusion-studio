@@ -1,7 +1,7 @@
 import { expect } from "chai";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { CfsFeature, CfsWorkspace } from "cfs-types";
+import type { CfsTemplateFeature, CfsWorkspace } from "cfs-types";
 import { CfsEtaWorkspaceGenerator } from "../../../src/generic/components/eta/cfs-eta-workspace-generator.js";
 import {
 	cleanupTempRoot,
@@ -11,7 +11,7 @@ import {
 	resolveTempPath
 } from "../../utilities/test-helpers.js";
 
-function createWorkspaceFeature(): CfsFeature {
+function createWorkspaceFeature(): CfsTemplateFeature {
 	return {
 		files: [
 			{

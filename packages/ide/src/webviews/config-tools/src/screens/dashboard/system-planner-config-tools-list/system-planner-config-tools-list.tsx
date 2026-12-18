@@ -14,7 +14,6 @@
  */
 
 import {
-	Badge,
 	Card,
 	ClockConfigIcon,
 	GenerateIcon,
@@ -53,10 +52,15 @@ import {
 	useStreamErrors
 } from '../../../state/slices/gaskets/gasket.selector';
 import {getGasketDictionary} from '../../../utils/dfg';
-import {getClockNodeDictionary} from '../../../utils/clock-nodes';
-import {getCoreMemoryDictionary} from '../../../utils/memory';
-import {getSocPinDictionary} from '../../../utils/soc-pins';
-import {getSocPeripheralDictionary} from '../../../utils/soc-peripherals';
+import {getIsClockConfigAvailable} from '../../../utils/clock-nodes';
+import {getIsMemoryConfigAvailable} from '../../../utils/memory';
+import {getIsProfilingAvailable} from '../../../state/slices/profiling/profilingPeripherals';
+import {getIsRegistersAvailable} from '../../../utils/register-dictionary';
+import {getIsPinConfigAvailable} from '../../../utils/soc-pins';
+import {
+	getIsPeripheralConfigAvailable,
+	getSocPeripheralDictionary
+} from '../../../utils/soc-peripherals';
 import {getAICores} from '../../../utils/ai-tools';
 import {ProfilingIconSmall} from '../../../../../common/icons/Profiling';
 import {useTotalApplicationPackagesErrorCount} from '../../../hooks/use-total-application-packages-error-count';
@@ -126,15 +130,15 @@ function SystemPlannerConfigToolsList() {
 	const i10n: TLocaleContext | undefined =
 		useLocaleContext()?.dashboard?.system_config_tools;
 
+	const peripheralsAvailable = getIsPeripheralConfigAvailable();
 	const gasketsAvailable =
 		Object.keys(getGasketDictionary()).length > 0;
-	const clockNodesAvailable =
-		Object.keys(getClockNodeDictionary()).length > 0;
-	const memoryAvailable =
-		Object.keys(getCoreMemoryDictionary()).length > 0;
+	const clockNodesAvailable = getIsClockConfigAvailable();
+	const memoryAvailable = getIsMemoryConfigAvailable();
 	const sruAvailable = Object.values(
 		getSocPeripheralDictionary()
 	).some(peripheral => peripheral.sru);
+	const registersAvailable = getIsRegistersAvailable();
 	const hasMemoryScopeConflicts = useHasScopeConflictsByControlScope(
 		CONTROL_SCOPES.MEMORY
 	);
@@ -142,16 +146,13 @@ function SystemPlannerConfigToolsList() {
 		CONTROL_SCOPES.PIN_CONFIG
 	);
 	const dfgScopeConflictItemIds = useDfgScopeConflictItemIds();
-	// Only show pinmux if there is more than one pin in the SoC package.
-	// Sometimes to keep Yoda/Soc Schema happy, we populate one dummy pin but the package is still unsupported.
-	const pinmuxAvailable =
-		Object.keys(getSocPinDictionary()).length > 1;
+	const pinmuxAvailable = getIsPinConfigAvailable();
 	const clockErrorSummary = useClockConfigErrorsSummary();
 	const assignedPins = useAssignedPins();
 	const {conflictsCount, hasFunctionConfigErrors} =
 		getAssignedPinErrors(assignedPins, 0);
 	const aiCores = getAICores();
-	const isSupportedSoc = getSupportsMCUboot();
+	const showMcubootConfig = getSupportsMCUboot();
 	const mcubootErrorCount = useTotalApplicationPackagesErrorCount();
 	const firewallErrorCount = useFirewallCodeGenErrorCount();
 
@@ -160,9 +161,6 @@ function SystemPlannerConfigToolsList() {
 
 	const projects = getProjectInfoList() ?? [];
 	const projectIds = projects.map(project => project.ProjectId);
-	const showMcubootConfig =
-		projects.some(p => p.FirmwarePlatform === 'zephyr') &&
-		isSupportedSoc;
 	const controlsPromises =
 		usePeripheralControlsPerProjects(projectIds);
 
@@ -174,32 +172,34 @@ function SystemPlannerConfigToolsList() {
 		<div className={styles.configurationToolsContainer}>
 			<h2>{i10n?.title}</h2>
 			<div className={styles.configurationToolsList}>
-				<Card id={navigationItems.pinmux} testId='peripheral-card'>
-					<div
-						className={styles.configCard}
-						onClick={() => {
-							handleLinkClick(navigationItems.peripherals);
-						}}
-					>
-						<div className={styles.cardContainer}>
-							<div className={styles.cardDetails}>
-								<PeripheralsIcon width={16} height={16} />
-								<div>{i10n?.['allocate-peripherals']} </div>
-							</div>
-							<div className={styles.cardEnd}>
-								<CfsSuspense>
-									<PeripheralErrorIcon
-										projectIds={projectIds ?? []}
-										controlsPromises={controlsPromises}
-									/>
-								</CfsSuspense>
-								<div className={styles.chevronIcon}>
-									<ChevronRight />
+				{peripheralsAvailable && (
+					<Card id={navigationItems.pinmux} testId='peripheral-card'>
+						<div
+							className={styles.configCard}
+							onClick={() => {
+								handleLinkClick(navigationItems.peripherals);
+							}}
+						>
+							<div className={styles.cardContainer}>
+								<div className={styles.cardDetails}>
+									<PeripheralsIcon width={16} height={16} />
+									<div>{i10n?.['allocate-peripherals']} </div>
+								</div>
+								<div className={styles.cardEnd}>
+									<CfsSuspense>
+										<PeripheralErrorIcon
+											projectIds={projectIds ?? []}
+											controlsPromises={controlsPromises}
+										/>
+									</CfsSuspense>
+									<div className={styles.chevronIcon}>
+										<ChevronRight />
+									</div>
 								</div>
 							</div>
 						</div>
-					</div>
-				</Card>
+					</Card>
+				)}
 				{pinmuxAvailable && (
 					<Card id={navigationItems.pinmux} testId='pinmux-card'>
 						<div
@@ -327,24 +327,29 @@ function SystemPlannerConfigToolsList() {
 						</div>
 					</Card>
 				)}
-				<Card id={navigationItems.registers} testId='registers-card'>
-					<div
-						className={styles.configCard}
-						onClick={() => {
-							handleLinkClick(navigationItems.registers);
-						}}
+				{registersAvailable && (
+					<Card
+						id={navigationItems.registers}
+						testId='registers-card'
 					>
-						<div className={styles.cardContainer}>
-							<div className={styles.cardDetails}>
-								<RegistersIcon />
-								<div>{i10n?.registers}</div>
-							</div>
-							<div className={styles.chevronIcon}>
-								<ChevronRight />
+						<div
+							className={styles.configCard}
+							onClick={() => {
+								handleLinkClick(navigationItems.registers);
+							}}
+						>
+							<div className={styles.cardContainer}>
+								<div className={styles.cardDetails}>
+									<RegistersIcon />
+									<div>{i10n?.registers}</div>
+								</div>
+								<div className={styles.chevronIcon}>
+									<ChevronRight />
+								</div>
 							</div>
 						</div>
-					</div>
-				</Card>
+					</Card>
+				)}
 				{aiCores?.length > 0 && (
 					<Card id={navigationItems.generate} testId='aitools-card'>
 						<div
@@ -399,7 +404,7 @@ function SystemPlannerConfigToolsList() {
 						</div>
 					</Card>
 				)}
-				{projects.some(p => p.FirmwarePlatform === 'zephyr') && (
+				{getIsProfilingAvailable() && (
 					<Card id={navigationItems.generate} testId='aitools-card'>
 						<div
 							className={styles.configCard}
@@ -410,10 +415,7 @@ function SystemPlannerConfigToolsList() {
 							<div className={styles.cardContainer}>
 								<div className={styles.cardDetails}>
 									<ProfilingIconSmall />
-									<div>
-										{i10n?.profiling}{' '}
-										<Badge appearance='primary'>BETA</Badge>
-									</div>
+									<div>{i10n?.profiling}</div>
 								</div>
 								<div className={styles.chevronIcon}>
 									<ChevronRight />

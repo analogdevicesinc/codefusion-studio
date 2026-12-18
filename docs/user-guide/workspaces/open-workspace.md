@@ -34,5 +34,5 @@ If the project doesn't contain a `*.code-workspace` file, open the workspace dir
     !!! tip
         Alternatively, click **File > Open Folder** from the menu.
 
-3. If you receive the notification **Do you trust the authors of the files in this workspace?**, click **Yes, I trust the authors** to continue.
+3. If a **Restricted Mode** banner appears at the top of the window, click **Manage**, then click **Trust** in the **In a Trusted Workspace** section.
 4. If a **Configuring** dialog box appears, wait for it to complete before proceeding.

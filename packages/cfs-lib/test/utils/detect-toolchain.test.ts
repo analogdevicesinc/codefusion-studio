@@ -247,15 +247,23 @@ describe("resolveZephyrSdkRoot", function () {
 
 describe("resolveZephyrHostToolsId", function () {
 	it("returns the arm.zephyr.eabi.toolchain host-tools id for Xtensa toolchains", function () {
-		expect(resolveZephyrHostToolsId("xtensa-adau2142")).to.equal(
+		expect(resolveZephyrHostToolsId("xtensa-zephyr")).to.equal(
 			"arm.zephyr.eabi.toolchain"
 		);
 	});
 
 	it("matches the Xtensa toolchain id case-insensitively", function () {
-		expect(resolveZephyrHostToolsId("XTENSA-ADAU2142")).to.equal(
+		expect(resolveZephyrHostToolsId("XTENSA-ZEPHYR")).to.equal(
 			"arm.zephyr.eabi.toolchain"
 		);
+	});
+
+	it("returns an empty string for the bare-metal SHARC-FX Xtensa toolchain", function () {
+		expect(resolveZephyrHostToolsId("xtensa-sharcfx")).to.equal("");
+	});
+
+	it("matches the SHARC-FX toolchain id case-insensitively", function () {
+		expect(resolveZephyrHostToolsId("XTENSA-SHARCFX")).to.equal("");
 	});
 
 	it("returns the toolchain's own id for ARM Zephyr toolchains (id contains 'zephyr')", function () {
@@ -343,7 +351,7 @@ describe("getZephyrSdkPath", function () {
 		const result = await getZephyrSdkPath(
 			path.join(tmpDir, "install"),
 			"/opt/xtensa/xt-clang",
-			"xtensa-adau2142",
+			"xtensa-zephyr",
 			mockToolManager(() => Promise.resolve(packageRoot))
 		);
 
@@ -377,7 +385,7 @@ describe("getZephyrSdkPath", function () {
 		await getZephyrSdkPath(
 			undefined,
 			undefined,
-			"xtensa-adau2142",
+			"xtensa-zephyr",
 			mockToolManager((toolId) => {
 				requestedToolId = toolId;
 				return Promise.resolve(packageRoot);
@@ -431,6 +439,22 @@ describe("getZephyrSdkPath", function () {
 			undefined,
 			undefined,
 			"some.other.toolchain",
+			mockToolManager((toolId) => {
+				requestedToolId = toolId;
+				return Promise.resolve("");
+			})
+		);
+
+		expect(requestedToolId).to.equal(undefined);
+	});
+
+	it("skips the host-tools lookup for the SHARC-FX toolchain id", async function () {
+		let requestedToolId: string | undefined;
+
+		await getZephyrSdkPath(
+			undefined,
+			undefined,
+			"xtensa-sharcfx",
 			mockToolManager((toolId) => {
 				requestedToolId = toolId;
 				return Promise.resolve("");

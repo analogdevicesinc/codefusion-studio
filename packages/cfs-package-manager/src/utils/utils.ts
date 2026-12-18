@@ -115,3 +115,13 @@ const PackmanUtils = {
 };
 
 export default PackmanUtils;
+
+/**
+ * Folder holding the package manager's cache, its index and every installed
+ * package.
+ *
+ * @returns The package manager application data directory.
+ */
+export function getPkgMgrAppDataPath(): string {
+	return PackmanUtils.getPkgMgrAppDataPath();
+}

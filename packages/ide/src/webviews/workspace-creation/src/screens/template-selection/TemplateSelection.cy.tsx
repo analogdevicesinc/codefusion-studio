@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 - 2026 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,8 +13,20 @@
  *
  */
 
+// Must be imported first: installs the messenger mock before the
+// webview modules request their startup data.
+import {setupWorkspaceCreationMock} from '../../test-utils/messenger-mocks';
+import {
+	createWorkspaceRequest,
+	getHostPlatformRequest,
+	getMulticoreTemplatesRequest
+} from '@constants/messages/workspace-creation-messages';
 import {store} from '../../state/store';
-import {setSelectedSoc} from '../../state/slices/workspace-config/workspace-config.reducer';
+import {
+	setSelectedSoc,
+	setWorkspaceName,
+	setWorkspacePath
+} from '../../state/slices/workspace-config/workspace-config.reducer';
 import {setActiveScreen} from '../../state/slices/app-context/appContext.reducer';
 import {navigationItems} from '../../common/constants/navigation';
 import WrkspFooter from '../../components/WrkspFooter/WrkspFooter';
@@ -91,11 +103,6 @@ describe('TemplateSelection', () => {
 
 	describe('when templates are displayed', () => {
 		beforeEach(() => {
-			localStorage.setItem(
-				'host-platform',
-				JSON.stringify('windows')
-			);
-
 			// Create templates with names that would clearly show ordering
 			const unorderedTemplates = [
 				{
@@ -137,10 +144,10 @@ describe('TemplateSelection', () => {
 				a.pluginName.localeCompare(b.pluginName)
 			);
 
-			localStorage.setItem(
-				'workspace-templates',
-				JSON.stringify(unorderedTemplates)
-			);
+			setupWorkspaceCreationMock({
+				[getHostPlatformRequest.method]: 'windows',
+				[getMulticoreTemplatesRequest.method]: unorderedTemplates
+			});
 		});
 
 		it('should display templates in alphabetical order by name', () => {
@@ -174,15 +181,10 @@ describe('TemplateSelection', () => {
 
 	describe('when the continue button is clicked', () => {
 		beforeEach(() => {
-			localStorage.setItem(
-				'host-platform',
-				JSON.stringify('windows')
-			);
-
-			localStorage.setItem(
-				'workspace-templates',
-				JSON.stringify(mockTemplates)
-			);
+			setupWorkspaceCreationMock({
+				[getHostPlatformRequest.method]: 'windows',
+				[getMulticoreTemplatesRequest.method]: mockTemplates
+			});
 		});
 
 		it('Should display CfsNotification when no item is selected', () => {
@@ -219,11 +221,6 @@ describe('TemplateSelection', () => {
 
 	describe('when the screen loads the template', () => {
 		beforeEach(() => {
-			localStorage.setItem(
-				'host-platform',
-				JSON.stringify('windows')
-			);
-
 			// Copy the mock templates and modify one to be compatible only with linux and osx
 			const templates = [...mockTemplates];
 			templates[0] = {
@@ -231,10 +228,10 @@ describe('TemplateSelection', () => {
 				supportedHostPlatforms: ['linux', 'osx']
 			};
 
-			localStorage.setItem(
-				'workspace-templates',
-				JSON.stringify(templates)
-			);
+			setupWorkspaceCreationMock({
+				[getHostPlatformRequest.method]: 'windows',
+				[getMulticoreTemplatesRequest.method]: templates
+			});
 		});
 
 		it('should filter out the templates that are not compatible with the host platform', () => {
@@ -264,15 +261,10 @@ describe('TemplateSelection', () => {
 
 	describe('template search functionality', () => {
 		beforeEach(() => {
-			localStorage.setItem(
-				'host-platform',
-				JSON.stringify('windows')
-			);
-
-			localStorage.setItem(
-				'workspace-templates',
-				JSON.stringify(mockTemplates)
-			);
+			setupWorkspaceCreationMock({
+				[getHostPlatformRequest.method]: 'windows',
+				[getMulticoreTemplatesRequest.method]: mockTemplates
+			});
 		});
 
 		it('should display all templates when search is empty', () => {
@@ -402,6 +394,124 @@ describe('TemplateSelection', () => {
 					'contain.text',
 					`"${searchQuery}"`
 				);
+			});
+		});
+	});
+
+	describe('when the template targets a core', () => {
+		const coreTemplates = [
+			{
+				firmwarePlatform: 'Zephyr 3.7',
+				pluginId: 'multi-core',
+				pluginVersion: '1.0.0',
+				pluginName: 'Multi Core',
+				pluginDescription: 'Supports two cores',
+				folders: [{name: 'app', firmwarePlatform: 'Zephyr 3.7'}],
+				supportedSocs: [
+					{name: 'MAX32690', package: 'TQFN', cores: ['CM4', 'RV']}
+				]
+			},
+			{
+				firmwarePlatform: 'Zephyr 3.7',
+				pluginId: 'single-core',
+				pluginVersion: '1.0.0',
+				pluginName: 'Single Core',
+				pluginDescription: 'Supports one core',
+				folders: [{name: 'app', firmwarePlatform: 'Zephyr 3.7'}],
+				supportedSocs: [
+					{name: 'MAX32690', package: 'TQFN', cores: ['CM4']}
+				]
+			}
+		];
+
+		let createRequests: {coreId?: string}[];
+
+		beforeEach(() => {
+			createRequests = [];
+
+			setupWorkspaceCreationMock({
+				[getHostPlatformRequest.method]: 'windows',
+				[getMulticoreTemplatesRequest.method]: coreTemplates,
+				[createWorkspaceRequest.method](message: {
+					params: {coreId?: string};
+				}) {
+					createRequests.push(message.params);
+				}
+			});
+		});
+
+		it('should send the selected core in the create workspace request', () => {
+			store.dispatch(
+				setActiveScreen(navigationItems.workspaceOptions)
+			);
+			store.dispatch(setSelectedSoc('MAX32690'));
+
+			cy.mount(<TestFunction />, store);
+
+			cy.dataTest('templateSelection:card:multi-core').click();
+			cy.get('#template-core-multi-core-controlDropdown').click();
+			cy.get('#template-core-multi-core-controlDropdown')
+				.find('> vscode-option')
+				.contains('RV')
+				.click();
+
+			cy.dataTest('wrksp-footer:continue-btn').click();
+			cy.then(() => {
+				store.dispatch(setWorkspaceName('Test_Workspace'));
+				store.dispatch(setWorkspacePath('test/workspace/path'));
+			});
+			cy.dataTest('wrksp-footer:continue-btn').click();
+
+			cy.wrap(null).should(() => {
+				expect(createRequests).to.have.length(1);
+				expect(createRequests[0].coreId).to.equal('RV');
+			});
+		});
+
+		it('should infer the core of a single-core template', () => {
+			store.dispatch(
+				setActiveScreen(navigationItems.workspaceOptions)
+			);
+			store.dispatch(setSelectedSoc('MAX32690'));
+
+			cy.mount(<TestFunction />, store);
+
+			cy.dataTest('templateSelection:card:single-core').click();
+			cy.dataTest(
+				'templateSelection:card:single-core:core-select'
+			).should('not.exist');
+
+			cy.wrap(null).should(() => {
+				expect(
+					store.getState().workspaceConfigReducer
+						.workspaceTemplateCoreId
+				).to.equal('CM4');
+			});
+		});
+
+		it('should reset the core when the template changes', () => {
+			store.dispatch(
+				setActiveScreen(navigationItems.workspaceOptions)
+			);
+			store.dispatch(setSelectedSoc('MAX32690'));
+
+			cy.mount(<TestFunction />, store);
+
+			cy.dataTest('templateSelection:card:multi-core').click();
+			cy.get('#template-core-multi-core-controlDropdown').click();
+			cy.get('#template-core-multi-core-controlDropdown')
+				.find('> vscode-option')
+				.contains('RV')
+				.click();
+
+			cy.dataTest('templateSelection:card:single-core').click();
+			cy.dataTest('templateSelection:card:multi-core').click();
+
+			cy.wrap(null).should(() => {
+				expect(
+					store.getState().workspaceConfigReducer
+						.workspaceTemplateCoreId
+				).to.equal('CM4');
 			});
 		});
 	});

@@ -29,9 +29,9 @@ import type {
 import FirewallZonesSidebar from './firewall-zones-sidebar';
 import {
 	initializeFirewallTestData,
+	OPEN_TEST_ACCESS_MODES,
 	withFirewallTestData
 } from '../../firewall-test-data';
-import {INITIATOR_GROUP_NAME} from '../../firewall-data';
 
 const soc = withFirewallTestData(
 	(await import('@socs/max32690-wlp.json')).default as unknown as Soc
@@ -39,27 +39,21 @@ const soc = withFirewallTestData(
 
 initializeFirewallTestData();
 
-const OPEN_ACCESS_MODES: Record<FirewallZoneAccessModeId, boolean> = {
-	nonSecureNonPrivileged: true,
-	nonSecurePrivileged: true,
-	secureNonPrivileged: true,
-	securePrivileged: true
-};
+// The group holding the dma_dde_* initiators these tests select.
+const INITIATOR_GROUP_NAME = 'DMA';
 
-const RESTRICTED_ACCESS_MODES: Record<
-	FirewallZoneAccessModeId,
-	boolean
-> = {
+type AccessModes = Record<FirewallZoneAccessModeId, boolean>;
+
+const OPEN_ACCESS_MODES: AccessModes = OPEN_TEST_ACCESS_MODES;
+
+const RESTRICTED_ACCESS_MODES: AccessModes = {
 	nonSecureNonPrivileged: true,
 	nonSecurePrivileged: false,
 	secureNonPrivileged: true,
 	securePrivileged: false
 };
 
-const BLOCKED_ACCESS_MODES: Record<
-	FirewallZoneAccessModeId,
-	boolean
-> = {
+const BLOCKED_ACCESS_MODES: AccessModes = {
 	nonSecureNonPrivileged: false,
 	nonSecurePrivileged: false,
 	secureNonPrivileged: false,
@@ -616,7 +610,7 @@ describe('FirewallZonesSidebar', () => {
 						id: zone.id,
 						updates: {
 							selectedFirewalls: [
-								`initiators::${INITIATOR_GROUP_NAME}::d2d`,
+								'initiators::Misc::d2d',
 								`initiators::${INITIATOR_GROUP_NAME}::dma_dde_0`
 							]
 						}
@@ -634,7 +628,7 @@ describe('FirewallZonesSidebar', () => {
 	describe('conflict icon', () => {
 		const conflictZone = (
 			id: string,
-			accessModes: Record<FirewallZoneAccessModeId, boolean>
+			accessModes: AccessModes
 		): FirewallZone => ({
 			id,
 			name: `Zone ${id}`,
@@ -687,9 +681,7 @@ describe('FirewallZonesSidebar', () => {
 			reduxStore.dispatch(
 				addFirewallZone({
 					...conflictZone('c', BLOCKED_ACCESS_MODES),
-					selectedFirewalls: [
-						`initiators::${INITIATOR_GROUP_NAME}::d2d`
-					]
+					selectedFirewalls: ['initiators::Misc::d2d']
 				})
 			);
 

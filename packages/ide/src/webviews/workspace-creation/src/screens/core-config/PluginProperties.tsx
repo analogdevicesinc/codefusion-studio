@@ -89,6 +89,7 @@ function PluginProperties({
 		localStorage.setItem(
 			LOCAL_STORAGE_CORE_CONFIG,
 			JSON.stringify({
+				coreId,
 				pluginId: pluginInfo.pluginId,
 				pluginVersion: pluginInfo.pluginVersion,
 				firmwarePlatform: pluginInfo.firmwarePlatform,
@@ -109,7 +110,7 @@ function PluginProperties({
 			localStorage.removeItem(LOCAL_STORAGE_CORE_CONFIG);
 			localStorage.removeItem(LOCAL_STORAGE_CORE_CONFIG_ERRORS);
 		};
-	}, [platformConfig, pluginInfo, platformConfigErrors]);
+	}, [coreId, platformConfig, pluginInfo, platformConfigErrors]);
 
 	if (!pluginInfo) return null;
 

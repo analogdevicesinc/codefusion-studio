@@ -44,7 +44,8 @@ const controlErrorTypes: Record<string, ControlErrorTypes> = {
 	integer: "INVALID_INTEGER",
 	text: "INVALID_TEXT",
 	minVal: "INVALID_MIN_VAL",
-	maxVal: "INVALID_MAX_VAL"
+	maxVal: "INVALID_MAX_VAL",
+	increment: "INVALID_INCREMENT"
 };
 
 /**
@@ -160,11 +161,19 @@ export function generateValidationErrorType(inputData: {
 	controlType: ControlType;
 	minVal?: number | string;
 	maxVal?: number | string;
+	increment?: number | string;
 	base?: NumericBase;
 	pattern?: string;
 }): ControlErrorTypes | undefined {
-	const { content, controlType, minVal, maxVal, base, pattern } =
-		inputData;
+	const {
+		content,
+		controlType,
+		minVal,
+		maxVal,
+		base,
+		pattern,
+		increment
+	} = inputData;
 
 	// `enum` and `boolean` are intentionally skipped: an enum's permitted set
 	// depends on its EnumValues evaluated condition-aware, which needs an
@@ -176,6 +185,7 @@ export function generateValidationErrorType(inputData: {
 
 	const parsedMinVal = convertValueToBase(minVal, base);
 	const parsedMaxVal = convertValueToBase(maxVal, base);
+	const parsedIncrement = convertValueToBase(increment, base);
 
 	if (!content) {
 		if (controlType === "integer") return controlErrorTypes.integer;
@@ -197,6 +207,16 @@ export function generateValidationErrorType(inputData: {
 
 		if (parsedMaxVal !== undefined && parsedContent > parsedMaxVal) {
 			return controlErrorTypes.maxVal;
+		}
+
+		if (
+			parsedMinVal !== undefined &&
+			parsedIncrement !== undefined &&
+			Number.isFinite(parsedIncrement) &&
+			parsedIncrement > 0 &&
+			(parsedContent - parsedMinVal) % parsedIncrement !== 0
+		) {
+			return controlErrorTypes.increment;
 		}
 	}
 
@@ -226,12 +246,14 @@ export function generateValidationErrorType(inputData: {
  * @param errorType - The error code to describe.
  * @param minVal - The lower bound, for range messages.
  * @param maxVal - The upper bound, for range messages.
+ * @param increment - The required increment, for increment validation messages.
  * @returns The message to show for the error.
  */
 export function generateControlErrorMessage(
 	errorType: ControlErrorTypes,
 	minVal?: string | number,
-	maxVal?: string | number
+	maxVal?: string | number,
+	increment?: string | number
 ): string {
 	switch (errorType) {
 		case controlErrorTypes.integer:
@@ -246,6 +268,8 @@ export function generateControlErrorMessage(
 			return minVal === undefined
 				? `Value exceeds the maximum allowed value of ${String(maxVal)}`
 				: `Value exceeds the range ${String(minVal)} to ${String(maxVal)}`;
+		case controlErrorTypes.increment:
+			return `Value is not a multiple of ${String(increment)} from minimum value`;
 		default:
 			return "Unknown error";
 	}
@@ -263,10 +287,20 @@ export function computeErrorPerControl(control: {
 	value: FormFieldValue | undefined;
 	minVal?: number | string;
 	maxVal?: number | string;
+	increment?: string | number;
 	base?: NumericBase;
 	pattern?: string;
 }): Record<string, string> | undefined {
-	const { id, type, value, minVal, maxVal, base, pattern } = control;
+	const {
+		id,
+		type,
+		value,
+		minVal,
+		maxVal,
+		base,
+		pattern,
+		increment
+	} = control;
 
 	const errType = generateValidationErrorType({
 		content: value === undefined ? "" : value.toString(),
@@ -274,12 +308,18 @@ export function computeErrorPerControl(control: {
 		minVal,
 		maxVal,
 		base,
-		pattern
+		pattern,
+		increment
 	});
 
 	if (errType) {
 		return {
-			[id]: generateControlErrorMessage(errType, minVal, maxVal)
+			[id]: generateControlErrorMessage(
+				errType,
+				minVal,
+				maxVal,
+				increment
+			)
 		};
 	}
 
@@ -308,6 +348,7 @@ export function getFormErrors(
 		value,
 		minVal: control.MinimumValue ?? undefined,
 		maxVal: control.MaximumValue ?? undefined,
+		increment: control.Increment ?? undefined,
 		base: control.NumericBase as NumericBase,
 		pattern: control.Pattern ?? undefined
 	});

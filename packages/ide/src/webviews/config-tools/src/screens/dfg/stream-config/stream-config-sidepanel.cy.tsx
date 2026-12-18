@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -325,6 +325,81 @@ describe('Disabling Add Stream Buttons When Gaskets IO are full', () => {
 					cy.wrap(stream.Group).should('equal', 'Noise Suppression');
 				});
 			});
+	});
+
+	it('should disable the source gasket as a destination', function () {
+		const reduxStore = configurePreloadedStore(
+			this.soc,
+			{} as CfsConfig
+		);
+
+		cy.mount(<StreamConfigSidePanel />, reduxStore);
+
+		reduxStore.dispatch(
+			setEditingStream({
+				StreamId: 1,
+				Description: 'ASS_TO_BSS',
+				Source: {
+					Gasket: 'ASS',
+					Index: 0,
+					BufferSize: 32,
+					BufferAddress: 0
+				},
+				Destinations: [
+					{
+						Gasket: 'BSS',
+						Index: 0,
+						BufferSize: 32,
+						BufferAddress: 0
+					}
+				],
+				Group: 'ASS'
+			})
+		);
+
+		cy.get('[data-test="stream-destination"]')
+			.children('button')
+			.click({force: true});
+
+		cy.get('[data-test="multiselect-option-ASS"]')
+			.closest('vscode-checkbox')
+			.should('have.prop', 'disabled', true);
+	});
+
+	it('should disable a destination gasket as the source', function () {
+		const reduxStore = configurePreloadedStore(
+			this.soc,
+			{} as CfsConfig
+		);
+
+		cy.mount(<StreamConfigSidePanel />, reduxStore);
+
+		reduxStore.dispatch(
+			setEditingStream({
+				StreamId: 1,
+				Description: 'DDE_TO_CSS',
+				Source: {
+					Gasket: 'DDE',
+					Index: 0,
+					BufferSize: 32,
+					BufferAddress: 0
+				},
+				Destinations: [
+					{
+						Gasket: 'CSS',
+						Index: 0,
+						BufferSize: 32,
+						BufferAddress: 0
+					}
+				],
+				Group: 'DDE'
+			})
+		);
+
+		cy.get('[data-test="stream-source"]')
+			.click({force: true})
+			.get('#stream-source_CSS')
+			.should('have.class', 'disabled');
 	});
 });
 

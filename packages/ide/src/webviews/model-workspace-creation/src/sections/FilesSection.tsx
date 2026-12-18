@@ -15,7 +15,7 @@
 
 import styles from './FilesSection.module.scss';
 import FileInputField from '../../../common/components/file-input-field/FileInputField';
-import {TextField} from 'cfs-react-library';
+import {InlineMessage, TextField} from 'cfs-react-library';
 import {useLocaleContext} from '../../../common/contexts/LocaleContext';
 import {
 	useErrors,
@@ -23,9 +23,9 @@ import {
 	useRunModelOn,
 	useSampleData,
 	useSoc,
-	useWorkspaceName
+	useWorkspaceName,
+	useZooModelFallback
 } from '../state/slices/workspace.selector';
-import {useCatalogContext} from '../contexts/CatalogContext';
 import {useAppDispatch} from '../state/store';
 import {
 	setModelFile,
@@ -46,6 +46,7 @@ import {messenger} from '../../../common/contexts/MessengerContext';
 import {useState} from 'react';
 import {getZooModelDisplayName} from '../../../common/components/cfs-model-zoo/model-zoo-utils';
 import type {Draft} from '@reduxjs/toolkit';
+import {localizeMessage} from '../../../common/utils/localization';
 
 async function fetchPreference(id: string) {
 	return messenger.sendRequest(
@@ -60,10 +61,10 @@ export function FilesSection() {
 	const modelFile = useModelFile();
 	const sampleData = useSampleData();
 	const runModelOn = useRunModelOn();
-	const {catalog} = useCatalogContext();
 	const soc = useSoc();
 	const workspaceName = useWorkspaceName();
 	const errors = useErrors();
+	const zooModelFallback = useZooModelFallback();
 
 	const dispatch = useAppDispatch();
 
@@ -103,6 +104,21 @@ export function FilesSection() {
 				}}
 			/>
 			<h2>{l10n?.title}</h2>
+			{zooModelFallback && typeof modelFile === 'object' && (
+				<InlineMessage
+					multiline
+					type='warning'
+					dataTest='unsupported-platform-warning'
+				>
+					{localizeMessage(l10n, 'unsupportedPlatformWarning', {
+						modelName: modelFile.model.name,
+						requestedSoc: soc ?? '',
+						soc: zooModelFallback.soc,
+						board: zooModelFallback.board,
+						core: zooModelFallback.core
+					})}
+				</InlineMessage>
+			)}
 			<FileInputField
 				label={l10n?.modelFile}
 				placeholder={l10n?.fileFieldPlaceholder}
@@ -115,7 +131,7 @@ export function FilesSection() {
 					void dispatch(checkCompatibility());
 
 					if (errors?.modelFile) {
-						dispatch(validateWorkspace(catalog));
+						dispatch(validateWorkspace());
 					}
 				}}
 				onBrowse={async () => {
@@ -157,7 +173,7 @@ export function FilesSection() {
 					dispatch(setWorkspaceName(val));
 
 					if (errors?.workspaceName) {
-						dispatch(validateWorkspace(catalog));
+						dispatch(validateWorkspace());
 					}
 				}}
 			/>

@@ -634,6 +634,68 @@ export function usesAnyAIModels() {
 	return !!getProject()?.AIModels?.length;
 }
 
+// Does the project use an Ethos-U NPU? True if an enabled model uses the vela
+// or executorch backend and has a Target.Accelerator defined.
+export function usesEthos(): boolean {
+	return (getProject()?.AIModels ?? []).some((mod) => {
+		const backend = mod.Backend?.Name?.toLowerCase();
+		return (
+			String(mod.Enabled).toLowerCase() !== "false" &&
+			(backend === "vela" || backend === "executorch") &&
+			!!mod.Target?.Accelerator
+		);
+	});
+}
+
+// Return the Ethos-U device id: "ethosu1" if any model targets NPU_HG,
+// otherwise "ethosu0". Returns undefined if the project doesn't use Ethos.
+export function getEthosDeviceId(): string | undefined {
+	if (!usesEthos()) return undefined;
+	return (getProject()?.AIModels ?? []).some(
+		(mod) =>
+			String(mod.Enabled).toLowerCase() !== "false" &&
+			mod.Target?.Accelerator?.toUpperCase() === "NPU_HG"
+	)
+		? "ethosu1"
+		: "ethosu0";
+}
+
+// Maps AIModels Target.Accelerator to the Zephyr Ethos-U Kconfig symbol (see the
+// ETHOS_U_NPU_CONFIG choice in Zephyr's hal_ethos_u Kconfig).
+// Return the Zephyr Kconfig symbol (e.g. "CONFIG_ETHOS_U55_128") for the Ethos
+// accelerator targeted by enabled models in the project using the given backend
+// (e.g. "executorch" or "vela"), or undefined if there is none.
+// Unknown accelerators are ignored.
+// More than one accelerator is not supported, so return the first entry as
+// this will allow some models to run.
+export function getEthosConfig(backend: string): string | undefined {
+	// Defined locally: template utilities are injected individually, so
+	// module-level constants are not visible to them.
+	const kconfigByAccelerator: Record<string, string> = {
+		NPU_HE: "CONFIG_ARM_ETHOS_U55_128",
+		NPU_HP: "CONFIG_ARM_ETHOS_U55_256",
+		NPU_HG: "CONFIG_ARM_ETHOS_U85_256"
+	};
+	const configs = (getProject()?.AIModels ?? [])
+		.filter(
+			(mod) =>
+				String(mod.Enabled).toLowerCase() !== "false" &&
+				mod.Backend?.Name?.toLowerCase() === backend.toLowerCase()
+		)
+		.map(
+			(mod) =>
+				kconfigByAccelerator[
+					(mod.Target?.Accelerator ?? "").toUpperCase()
+				]
+		)
+		.filter((config): config is string => config !== undefined);
+
+	const unique = [...new Set(configs)];
+	// Only one entry is supported. If there are multiples then they will
+	// be ignored.
+	return unique[0];
+}
+
 // Does the project have Zephelin Profiling enabled
 export function isZephelinEnabled() {
 	return getProject()?.Profiling?.Zephelin?.Enabled;

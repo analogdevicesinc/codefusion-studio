@@ -40,6 +40,10 @@ import {
 	createScopeConflictDictionary,
 	createScopeDictionaryFromUsages
 } from '../../../test-utils/scope-conflict-test-utils';
+import {
+	withAiPeripherals,
+	withOnlyPeripherals
+} from '../../../test-utils/soc-test-utils';
 const wlp = (await import('@socs/max32690-wlp.json'))
 	.default as unknown as Soc;
 
@@ -591,10 +595,10 @@ describe('System config tools', () => {
 		cy.get('[data-test="pinmux-card"]').should('exist');
 	});
 
-	it('should render the MCU Boot Config card when SOC is AD71270 and Zephyr project exists', () => {
+	it('should render the MCU Boot Config card when SOC is TESTSOC2 and Zephyr project exists', () => {
 		const configWithZephyr = {
 			...mockedConfigDict,
-			Soc: 'AD71270',
+			Soc: 'TESTSOC2',
 			Projects: [
 				{
 					...mockedConfigDict.Projects[0],
@@ -612,10 +616,10 @@ describe('System config tools', () => {
 		cy.get('[data-test="mcuboot-card"]').should('exist');
 	});
 
-	it('should render the MCU Boot Config card when SOC is ADAU2042 and Zephyr project exists', () => {
+	it('should render the MCU Boot Config card when SOC is TESTSOC1 and Zephyr project exists', () => {
 		const configWithZephyr = {
 			...mockedConfigDict,
-			Soc: 'ADAU2042',
+			Soc: 'TESTSOC1',
 			Projects: [
 				{
 					...mockedConfigDict.Projects[0],
@@ -651,6 +655,26 @@ describe('System config tools', () => {
 		);
 		cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
 		cy.get('[data-test="mcuboot-card"]').should('not.exist');
+	});
+
+	it('should render the MCU Boot Config card when SoC supports MCUboot and no Zephyr projects', () => {
+		const configWithoutZephyr = {
+			...mockedConfigDict,
+			Projects: [
+				{
+					...mockedConfigDict.Projects[0],
+					FirmwarePlatform: 'msdk'
+				}
+			]
+		} as unknown as CfsConfig;
+
+		const socWithMcuboot = {...wlp, supportsMCUboot: true};
+		const reduxStore = configurePreloadedStore(
+			socWithMcuboot,
+			configWithoutZephyr
+		);
+		cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+		cy.get('[data-test="mcuboot-card"]').should('exist');
 	});
 
 	it('should not render the MCU Boot Config card when Zephyr project exists but supportsMCUboot is false', () => {
@@ -697,7 +721,7 @@ describe('System config tools', () => {
 	it('should render the Firewall Config card when the SoC supports it', () => {
 		const configWithFirewall = {
 			...mockedConfigDict,
-			Soc: 'ADAU2042'
+			Soc: 'TESTSOC1'
 		} as unknown as CfsConfig;
 
 		const reduxStore = configurePreloadedStore(
@@ -724,7 +748,7 @@ describe('System config tools', () => {
 
 	describe('Firewall Config card errors', () => {
 		const sharedEntries = [
-			'initiators::Initiators::dma_dde_0',
+			'initiators::DMA::dma_dde_0',
 			'responders::M55_Itcm::m55_itcm_0'
 		];
 
@@ -745,7 +769,7 @@ describe('System config tools', () => {
 		const storeWithConflicts = () => {
 			const reduxStore = configurePreloadedStore(
 				withFirewallTestData(wlp),
-				{...mockedConfigDict, Soc: 'ADAU2042'} as unknown as CfsConfig
+				{...mockedConfigDict, Soc: 'TESTSOC1'} as unknown as CfsConfig
 			);
 
 			reduxStore.dispatch(addFirewallZone(zone('a', false)));
@@ -779,7 +803,7 @@ describe('System config tools', () => {
 		it('should not show the conflict icon when there are no conflicts', () => {
 			const reduxStore = configurePreloadedStore(
 				withFirewallTestData(wlp),
-				{...mockedConfigDict, Soc: 'ADAU2042'} as unknown as CfsConfig
+				{...mockedConfigDict, Soc: 'TESTSOC1'} as unknown as CfsConfig
 			);
 			reduxStore.dispatch(addFirewallZone(zone('a', false)));
 
@@ -822,5 +846,153 @@ describe('System config tools', () => {
 		cy.get('[data-test="signal-routing-unit-card"]').should(
 			'not.exist'
 		);
+	});
+
+	describe('Clock Config card ADSP gating', () => {
+		// Reuses the MAX32690 data model so clock nodes exist, but renames the part to ADSP.
+		const adspConfigWithPlatformConfigs = (
+			platformConfigs: Array<Record<string, unknown> | undefined>
+		) =>
+			({
+				...mockedConfigDict,
+				Soc: 'ADSP-SC834W',
+				Projects: mockedConfigDict.Projects.map((project, index) => ({
+					...project,
+					PlatformConfig: platformConfigs[index]
+				}))
+			}) as unknown as CfsConfig;
+
+		beforeEach(() => {
+			resetClockNodes();
+		});
+
+		it('should render the Clock Config card for non-ADSP parts without PlatformConfig.ClockConfig', () => {
+			const reduxStore = configurePreloadedStore(
+				wlp,
+				mockedConfigDict
+			);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="clock-card"]').should('exist');
+		});
+
+		it('should not render the Clock Config card for ADSP parts when PlatformConfig.ClockConfig is missing', () => {
+			const reduxStore = configurePreloadedStore(
+				wlp,
+				adspConfigWithPlatformConfigs([undefined, {}])
+			);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="peripheral-card"]').should('exist');
+			cy.get('[data-test="clock-card"]').should('not.exist');
+		});
+
+		it('should not render the Clock Config card for ADSP parts when PlatformConfig.ClockConfig is false', () => {
+			const reduxStore = configurePreloadedStore(
+				wlp,
+				adspConfigWithPlatformConfigs([
+					{ClockConfig: false},
+					{ClockConfig: false}
+				])
+			);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="peripheral-card"]').should('exist');
+			cy.get('[data-test="clock-card"]').should('not.exist');
+		});
+
+		it('should render the Clock Config card for ADSP parts when a later project enables PlatformConfig.ClockConfig', () => {
+			const reduxStore = configurePreloadedStore(
+				wlp,
+				adspConfigWithPlatformConfigs([
+					{ClockConfig: false},
+					{ClockConfig: true}
+				])
+			);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="clock-card"]').should('exist');
+		});
+
+		it('should not render the Clock Config card for ADSP parts without clock nodes, even when PlatformConfig.ClockConfig is true', () => {
+			const reduxStore = configurePreloadedStore(socAdsp, {
+				Soc: 'ADSP-SC834W',
+				Projects: [
+					{
+						Description: 'SHARC-FX',
+						ExternallyManaged: false,
+						FirmwarePlatform: 'msdk',
+						CoreId: 'FX',
+						Name: 'SHARC-FX',
+						PluginId: '',
+						ProjectId: 'FX-proj',
+						PlatformConfig: {ClockConfig: true}
+					}
+				]
+			} as unknown as CfsConfig);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="peripheral-card"]').should('exist');
+			cy.get('[data-test="clock-card"]').should('not.exist');
+		});
+	});
+
+	describe('Peripheral Allocation card gating', () => {
+		it('should render the Peripheral Allocation card when the data model has non-AI peripherals', () => {
+			const reduxStore = configurePreloadedStore(
+				wlp,
+				mockedConfigDict
+			);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="peripheral-card"]').should('exist');
+		});
+
+		it('should render the Peripheral Allocation card when only one peripheral is non-AI', () => {
+			const reduxStore = configurePreloadedStore(
+				withAiPeripherals(
+					withOnlyPeripherals(wlp, ['SPI0', 'I2C0']),
+					['I2C0']
+				),
+				mockedConfigDict
+			);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="peripheral-card"]').should('exist');
+		});
+
+		it('should not render the Peripheral Allocation card when all peripherals are AI', () => {
+			const reduxStore = configurePreloadedStore(
+				withAiPeripherals(wlp),
+				mockedConfigDict
+			);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="registers-card"]').should('exist');
+			cy.get('[data-test="peripheral-card"]').should('not.exist');
+		});
+
+		it('should not render the Peripheral Allocation card when the data model has no peripherals', () => {
+			const reduxStore = configurePreloadedStore(
+				withOnlyPeripherals(wlp, []),
+				mockedConfigDict
+			);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="registers-card"]').should('exist');
+			cy.get('[data-test="peripheral-card"]').should('not.exist');
+		});
+	});
+
+	describe('Registers card gating', () => {
+		it('should render the Registers card when the data model has registers', () => {
+			const reduxStore = configurePreloadedStore(
+				wlp,
+				mockedConfigDict
+			);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="registers-card"]').should('exist');
+		});
+
+		it('should not render the Registers card when the data model has no registers', () => {
+			const reduxStore = configurePreloadedStore(
+				{...wlp, Registers: []},
+				mockedConfigDict
+			);
+			cy.mount(<SystemPlannerConfigToolsList />, reduxStore);
+			cy.get('[data-test="peripheral-card"]').should('exist');
+			cy.get('[data-test="registers-card"]').should('not.exist');
+		});
 	});
 });

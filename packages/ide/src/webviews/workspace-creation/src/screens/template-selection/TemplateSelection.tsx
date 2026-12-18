@@ -17,10 +17,12 @@ import {Suspense, useMemo} from 'react';
 import WorkspaceCreationLayout from '../../common/components/WorkspaceCreationLayout';
 import TemplateSelectionContainer from './TemplateSelectionContainer';
 import {ProgressRing} from 'cfs-react-library';
+import {HOST_EXTENSION} from 'vscode-messenger-common';
+import {messenger} from '@common/contexts/MessengerContext';
 import {
-	generateMulticoreTemplatesPromise,
-	getHostPlatform
-} from '../../utils/api';
+	getHostPlatformRequest,
+	getMulticoreTemplatesRequest
+} from '@constants/messages/workspace-creation-messages';
 import {
 	useSelectedBoardPackage,
 	useSelectedSoc
@@ -32,15 +34,24 @@ function TemplateSelection() {
 
 	const templateListPromise = useMemo(
 		async () =>
-			generateMulticoreTemplatesPromise(
-				selectedSoc,
-				packageId,
-				boardId
-			),
+			messenger
+				.sendRequest(getMulticoreTemplatesRequest, HOST_EXTENSION, {
+					socId: selectedSoc,
+					packageId,
+					boardId
+				})
+				.catch(error => {
+					console.error(error);
+					return [];
+				}),
 		[packageId, selectedSoc, boardId]
 	);
 
-	const hostPlatformPromise = getHostPlatform();
+	const hostPlatformPromise = useMemo(
+		async () =>
+			messenger.sendRequest(getHostPlatformRequest, HOST_EXTENSION),
+		[]
+	);
 
 	return (
 		<WorkspaceCreationLayout

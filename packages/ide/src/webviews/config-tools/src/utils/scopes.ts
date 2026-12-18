@@ -14,6 +14,7 @@
  */
 import {
 	type CfsConfig,
+	type SocGasket,
 	type ConfiguredProject,
 	type PluginConfig,
 	type SocControl
@@ -47,11 +48,13 @@ type PersistedControlValue = {
 	groupId: string;
 	itemId?: string;
 	configPath?: string;
+	gasketName?: string;
+	dfgValueType?: 'gasket' | 'endpoint';
 
 	/**
 	 * Config for the concrete item that produced this value.
 	 * Used when scope templates reference sibling controls.
-	 * Example: "${ProjectId} ${String: zephyr dtnames } + ${Control:MODE}".
+	 * Example: "${ProjectId} ${String: zephyr phandles} + ${Control:MODE}".
 	 */
 	config?: PluginConfig;
 };
@@ -208,8 +211,15 @@ function getPersistedControlValues({
 	}
 
 	if (controlScope === 'dfg') {
+		// DFG plugin groups start with the gasket name; the remaining
+		// group name belongs to the plugin.
+		const matchesGasket = (name: string) =>
+			groupId === name || groupId.startsWith(`${name} `);
+
 		const gasketValues =
 			configOptions.DFG?.Gaskets.flatMap(gasket => {
+				if (!matchesGasket(gasket.Name)) return [];
+
 				const value = getConfigValue(gasket.Config, control.Id);
 
 				if (value === undefined) return [];
@@ -219,6 +229,8 @@ function getPersistedControlValues({
 						value,
 						groupId: gasket.Name,
 						itemId: gasket.Name,
+						gasketName: gasket.Name,
+						dfgValueType: 'gasket' as const,
 						configPath: `DFG.Gaskets.${gasket.Name}.Config.${control.Id}`,
 						config: gasket.Config
 					}
@@ -228,6 +240,8 @@ function getPersistedControlValues({
 		const endpointValues =
 			configOptions.DFG?.Streams.flatMap(stream =>
 				[stream.Source, ...stream.Destinations].flatMap(endpoint => {
+					if (!matchesGasket(endpoint.Gasket)) return [];
+
 					const value = getConfigValue(endpoint.Config, control.Id);
 
 					if (value === undefined) return [];
@@ -237,6 +251,8 @@ function getPersistedControlValues({
 							value,
 							groupId: endpoint.Gasket,
 							itemId: `${endpoint.Gasket}[${endpoint.Index}]`,
+							gasketName: endpoint.Gasket,
+							dfgValueType: 'endpoint' as const,
 							configPath: `DFG.Streams.${stream.StreamId}.Endpoints.${endpoint.Gasket}.${endpoint.Index}.Config.${control.Id}`,
 							config: endpoint.Config
 						}
@@ -269,20 +285,21 @@ function addScopeValueUsage({
 /**
  * Builds the scope dictionary used by uniqueness validation.
  *
- * Shape:
- * scopeKey -> value -> usages[]
- *
- * Rules:
- * - Scopes containing ${ProjectId} are unique per project.
- * - Scopes containing ${CoreId} are unique per core.
- * - Scopes without a project/core token are globally unique.
- * - Boolean scoped controls only register checked values as "TRUE".
+ * Shape: scopeKey -> value -> usages[]
+ * - ${ProjectId} scopes are unique per configured project.
+ * - ${CoreId} scopes are unique per core.
+ * - DFG gasket settings and stream endpoints use their gasket's AssociatedCore
+ *   project, falling back to the primary project when no AssociatedCore is set.
+ * - Boolean controls only register checked values as TRUE.
  */
 export function buildScopesDictionary(
 	controlsByProjectScope: ControlsByProjectScope,
-	configOptions?: ScopesConfig
+	configOptions?: ScopesConfig,
+	gaskets: SocGasket[] = [],
+	primaryProjectId?: string
 ): ScopesDictionary {
 	const scopes: ScopesDictionary = {};
+	const registered = new Set<string>();
 
 	for (const {
 		controlScope,
@@ -311,20 +328,12 @@ export function buildScopesDictionary(
 				const values: PersistedControlValue[] =
 					persistedValues.length > 0
 						? persistedValues
-						: [
-								{
-									value: getControlFallbackValue(control),
-									groupId
-								}
-							];
+						: [{value: getControlFallbackValue(control), groupId}];
 
 				for (const scopedValue of values) {
 					const {value} = scopedValue;
 
-					// eslint-disable-next-line max-depth
-					if (value === undefined || value === null || value === '') {
-						continue;
-					}
+					if (value === undefined || value === '') continue;
 
 					const normalizedValue =
 						control.Type === 'boolean'
@@ -333,6 +342,24 @@ export function buildScopesDictionary(
 
 					// eslint-disable-next-line max-depth
 					if (!normalizedValue) continue;
+
+					// Both gasket settings and stream endpoints use their gasket’s AssociatedCore project,
+					// falling back to the primary project when there’s no associated core.
+					if (
+						controlScope === 'dfg' &&
+						(scopedValue.dfgValueType === 'gasket' ||
+							scopedValue.dfgValueType === 'endpoint')
+					) {
+						const associatedCore = gaskets.find(
+							gasket => gasket.Name === scopedValue.gasketName
+						)?.AssociatedCore;
+
+						if (associatedCore) {
+							if (associatedCore !== coreId) continue;
+						} else if (projectId !== primaryProjectId) {
+							continue;
+						}
+					}
 
 					const scopeKey = String(
 						resolveTemplateString(scope, {
@@ -353,6 +380,22 @@ export function buildScopesDictionary(
 						scopeKey.includes('Undef')
 					) {
 						continue;
+					}
+
+					// Overlapping DFG plugin groups can expose the same persisted endpoint
+					// more than once. Deduplicate that lookup by config path; distinct endpoints
+					// keep distinct paths and are checked separately.
+					if (controlScope === 'dfg' && scopedValue.configPath) {
+						const key = JSON.stringify([
+							projectId,
+							scopedValue.configPath,
+							control.Id,
+							scopeKey,
+							normalizedValue
+						]);
+
+						if (registered.has(key)) continue;
+						registered.add(key);
 					}
 
 					addScopeValueUsage({

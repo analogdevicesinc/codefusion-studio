@@ -38,6 +38,10 @@ import type { CfsPackageManagerProvider } from "cfs-package-manager";
 import { CfsDataModelManager } from "../managers/cfs-data-model-manager.js";
 import { MissingDependencyError } from "../utils/missing-dependency-error.js";
 import {
+	normalizePluginVersion,
+	type RequiredPlugin
+} from "../utils/plugin-requirements.js";
+import {
 	promises as fs,
 	statSync,
 	PathLike,
@@ -50,6 +54,7 @@ import { createRequire } from "node:module";
 import { getHostPlatform } from "../utils/node-utils.js";
 import { findMatchingVersion } from "../utils/semantic-versioning.js";
 import { parseBoardDts } from "../utils/board-dts-utils.js";
+import { matchesSocEntry } from "../utils/supported-soc-utils.js";
 import fg from "fast-glob";
 
 const DEFAULT_WORKSPACE_PLUGIN_ID =
@@ -58,6 +63,12 @@ const DEFAULT_WORKSPACE_PLUGIN_ID =
 type CodegenPlatformConfig = {
 	ZephyrBoardName?: string;
 };
+
+interface MissingPluginInfo {
+	id: string;
+	version: string | undefined;
+	availableVersions: string[] | undefined;
+}
 
 /**
  * SoC context used to filter plugins to those supporting a specific SoC.
@@ -270,69 +281,71 @@ export class CfsPluginManager {
 	}
 
 	/**
-	 * Validate that all plugins required by the configuration are available.
-	 * Throws MissingDependencyError if any plugins are missing.
-	 * @param cfsConfig - The configuration to validate
+	 * Validate that all the given plugins are available, without
+	 * writing anything to disk.
+	 * Throws MissingDependencyError listing every missing plugin.
+	 * @param requiredPlugins - The plugin IDs and versions or ranges to resolve
 	 * @param socContext - Optional SoC context to restrict plugin resolution
 	 */
-	public async validateConfigPlugins(
-		cfsConfig: CfsConfig,
+	public async validatePluginAvailability(
+		requiredPlugins: RequiredPlugin[],
 		socContext?: PluginSocContext
 	): Promise<void> {
 		if (this.pluginInfo.length === 0) await this.refresh();
 
-		const missingPlugins: {
-			id: string;
-			version: string | undefined;
-			availableVersions: string[] | undefined;
-		}[] = [];
-
-		for (const project of cfsConfig.Projects) {
-			if (
-				!project.PluginId ||
-				project.PluginId.trim() === "" ||
-				project.ExternallyManaged
-			) {
-				continue;
-			}
-
-			const pluginInfo = this.findPluginByVersionOrRange(
-				project.PluginId,
-				project.PluginVersion,
-				socContext
-			);
-
-			if (!pluginInfo) {
-				const availableVersions = this.getAvailableVersions(
-					project.PluginId,
-					socContext
-				);
-
-				// Check if already in missing list to avoid duplicates
-				const alreadyAdded = missingPlugins.some(
-					(p) =>
-						p.id === project.PluginId &&
-						p.version === project.PluginVersion
-				);
-
-				if (!alreadyAdded) {
-					missingPlugins.push({
-						id: project.PluginId,
-						version: project.PluginVersion,
-						availableVersions:
-							availableVersions.length > 0
-								? availableVersions
-								: undefined
-					});
-				}
-			}
-		}
+		const missingPlugins = this.findMissingPlugins(
+			requiredPlugins,
+			socContext
+		);
 
 		if (missingPlugins.length > 0) {
 			throw new MissingDependencyError("plugin", {
 				plugins: missingPlugins
 			});
 		}
+	}
+
+	/**
+	 * Find the plugins that cannot be resolved for the given ID and
+	 * version or range. Duplicate ID/version pairs are reported once.
+	 * @param plugins - The plugin IDs and versions or ranges to resolve
+	 * @param socContext - Optional SoC context to restrict plugin resolution
+	 * @returns The unresolvable plugins, with the versions that are available
+	 */
+	private findMissingPlugins(
+		plugins: RequiredPlugin[],
+		socContext?: PluginSocContext
+	): MissingPluginInfo[] {
+		const missingPlugins: MissingPluginInfo[] = [];
+
+		for (const { id, version } of plugins) {
+			if (this.findPluginByVersionOrRange(id, version, socContext)) {
+				continue;
+			}
+
+			// Check if already in missing list to avoid duplicates
+			const alreadyAdded = missingPlugins.some(
+				(p) => p.id === id && p.version === version
+			);
+
+			if (!alreadyAdded) {
+				const availableVersions = this.getAvailableVersions(
+					id,
+					socContext
+				);
+
+				missingPlugins.push({
+					id,
+					version,
+					availableVersions:
+						availableVersions.length > 0
+							? availableVersions
+							: undefined
+				});
+			}
+		}
+
+		return missingPlugins;
 	}
 
 	/**
@@ -504,7 +517,11 @@ export class CfsPluginManager {
 		return overrideTable;
 	}
 	/**
-	 * Generate a workspace using the specified plugin
+	 * Generate a workspace using the specified plugin.
+	 * If generating fails, the workspace folder is removed again, so no
+	 * partial workspace is left behind. The folder is created by this call
+	 * before generating, so one that already exists is never touched,
+	 * generating into it is rejected.
 	 * @param cfsWorkspace - The CfsWorkspace to generate the workspace from
 	 */
 	public async generateWorkspace(
@@ -520,6 +537,7 @@ export class CfsPluginManager {
 
 		const workspacePluginVersion =
 			cfsWorkspace.workspacePluginVersion;
+		let dataModelLoadError: unknown;
 
 		const socContext = CfsPluginManager.buildSocContext(
 			cfsWorkspace.soc,
@@ -543,8 +561,8 @@ export class CfsPluginManager {
 					soc,
 					socPackage
 				);
-			} catch {
-				/* Throw error later if needed */
+			} catch (error) {
+				dataModelLoadError = error;
 			}
 		}
 
@@ -575,158 +593,189 @@ export class CfsPluginManager {
 			cfsWorkspace.workspaceName
 		);
 
-		// Check if the workspace directory already exists
-		if (existsSync(workspacePath)) {
-			return Promise.reject(
-				new Error(`A folder with this name already exists.`)
-			);
-		}
-
-		await workspaceGenerator.generateWorkspace(extendedCfsWorkspace);
-
-		// Look for a .cfsconfig file in the .cfs directory
-		const dotCfsDirPath = path.join(workspacePath, ".cfs");
-		let cfsConfigPath: string | undefined;
-		let cfsConfig: CfsConfig | undefined;
-		const files = readdirSync(dotCfsDirPath);
-		for (const file of files) {
-			if (file.endsWith(".cfsconfig")) {
-				cfsConfigPath = path.join(dotCfsDirPath, file);
-				const content = readFileSync(
-					path.join(dotCfsDirPath, file),
-					"utf8"
-				);
-				cfsConfig = JSON.parse(content) as CfsConfig;
-				break;
+		// Reserve the workspace directory. mkdir without `recursive` fails if
+		// the path already exists, even as a dangling symlink, and only one
+		// of several concurrent calls can create it.
+		await fs.mkdir(path.dirname(workspacePath), { recursive: true });
+		try {
+			await fs.mkdir(workspacePath);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+				throw new Error(`A folder with this name already exists.`);
 			}
+
+			throw error;
 		}
 
-		// System config is tied to the primary core, so only its plugin may
-		// patch it. Skip if no project has primary core.
-		if (Array.isArray(cfsWorkspace.projects) && cfsConfig) {
-			const primaryProject = cfsWorkspace.projects.find(
-				(p) => p.isPrimary
-			);
-			const primaryConfigProject = cfsConfig.Projects.find(
-				(p) => primaryProject?.id && p.ProjectId === primaryProject.id
+		// This call created the folder, so anything in it from here on was
+		// generated by this call and is removed again if generating fails.
+		try {
+			await workspaceGenerator.generateWorkspace(
+				extendedCfsWorkspace
 			);
 
-			if (
-				primaryProject?.isEnabled &&
-				primaryProject.pluginId &&
-				!primaryConfigProject?.ExternallyManaged
-			) {
-				const primaryPluginId = primaryProject.pluginId;
-				const primaryPluginVersion = primaryProject.pluginVersion;
-
-				try {
-					const primaryPlugin =
-						await this.getPlugin<CfsSystemConfigService>(
-							primaryPluginId,
-							primaryPluginVersion,
-							projectSocContext
-						);
-
-					if (typeof primaryPlugin.configureSystem === "function") {
-						cfsConfig =
-							await primaryPlugin.configureSystem(cfsConfig);
-					}
-				} catch (error) {
-					if (error instanceof MissingDependencyError) {
-						throw error;
-					}
-					const message =
-						error instanceof Error ? error.message : String(error);
-					if (
-						message !==
-						`Plugin ${primaryPluginId} does not support system configuration service`
-					) {
-						throw new Error(
-							`Failed to apply primary core system configuration for plugin ${primaryPluginId}: ${message}`
-						);
-					}
+			// Look for a .cfsconfig file in the .cfs directory
+			const dotCfsDirPath = path.join(workspacePath, ".cfs");
+			let cfsConfigPath: string | undefined;
+			let cfsConfig: CfsConfig | undefined;
+			const files = readdirSync(dotCfsDirPath);
+			for (const file of files) {
+				if (file.endsWith(".cfsconfig")) {
+					cfsConfigPath = path.join(dotCfsDirPath, file);
+					const content = readFileSync(
+						path.join(dotCfsDirPath, file),
+						"utf8"
+					);
+					cfsConfig = JSON.parse(content) as CfsConfig;
+					break;
 				}
 			}
-		}
 
-		let cfsConfigUpdate = false;
+			if (cfsConfigPath !== undefined && !dataModel) {
+				if (dataModelLoadError !== undefined) {
+					throw dataModelLoadError;
+				}
 
-		// Generate all projects
-		if (Array.isArray(cfsWorkspace.projects)) {
-			for (const project of cfsWorkspace.projects) {
-				if (!project.isEnabled) continue;
+				throw new Error(
+					`Could not generate code. Data model for ${cfsWorkspace.soc} ${cfsWorkspace.package} not found.`
+				);
+			}
 
-				const augmentedProject: CfsProject = project as CfsProject;
-				augmentedProject.soc = cfsWorkspace.soc;
-				augmentedProject.package = cfsWorkspace.package;
-				augmentedProject.board = cfsWorkspace.board;
+			// System config is tied to the primary core, so only its plugin may
+			// patch it. Skip if no project has primary core.
+			if (Array.isArray(cfsWorkspace.projects) && cfsConfig) {
+				const primaryProject = cfsWorkspace.projects.find(
+					(p) => p.isPrimary
+				);
+				const primaryConfigProject = cfsConfig.Projects.find(
+					(p) =>
+						primaryProject?.id && p.ProjectId === primaryProject.id
+				);
 
-				const projectPlugin = await this.getPlugin<
-					CfsProjectConfigService & CfsProjectGenerationService
-				>(project.pluginId, project.pluginVersion, projectSocContext);
+				if (
+					primaryProject?.isEnabled &&
+					primaryProject.pluginId &&
+					!primaryConfigProject?.ExternallyManaged
+				) {
+					const primaryPluginId = primaryProject.pluginId;
+					const primaryPluginVersion = primaryProject.pluginVersion;
 
-				// Consult plugins for contributions to .cfsconfig
-				if (cfsConfig !== undefined) {
-					const cfsProjectIndex = cfsConfig.Projects.findIndex(
-						(p) => project.id && p.ProjectId === project.id
-					);
+					try {
+						const primaryPlugin =
+							await this.getPlugin<CfsSystemConfigService>(
+								primaryPluginId,
+								primaryPluginVersion,
+								projectSocContext
+							);
 
-					if (cfsProjectIndex != -1) {
+						if (typeof primaryPlugin.configureSystem === "function") {
+							cfsConfig =
+								await primaryPlugin.configureSystem(cfsConfig);
+						}
+					} catch (error) {
+						if (error instanceof MissingDependencyError) {
+							throw error;
+						}
+						const message =
+							error instanceof Error ? error.message : String(error);
 						if (
-							typeof projectPlugin.configureProject === "function"
+							message !==
+							`Plugin ${primaryPluginId} does not support system configuration service`
 						) {
-							cfsConfig.Projects[cfsProjectIndex] =
-								await projectPlugin.configureProject(
-									cfsConfig.Soc,
-									cfsConfig.Projects[cfsProjectIndex]
-								);
-							cfsConfigUpdate = true;
+							throw new Error(
+								`Failed to apply primary core system configuration for plugin ${primaryPluginId}: ${message}`
+							);
 						}
 					}
 				}
+			}
 
-				if (typeof projectPlugin.generateProject !== "function") {
-					throw new Error(
-						`Plugin ${String(project.pluginId)} does not provide a project generator service.`
+			let cfsConfigUpdate = false;
+
+			// Generate all projects
+			if (Array.isArray(cfsWorkspace.projects)) {
+				for (const project of cfsWorkspace.projects) {
+					if (!project.isEnabled) continue;
+
+					const augmentedProject: CfsProject = project as CfsProject;
+					augmentedProject.soc = cfsWorkspace.soc;
+					augmentedProject.package = cfsWorkspace.package;
+					augmentedProject.board = cfsWorkspace.board;
+
+					const projectPlugin = await this.getPlugin<
+						CfsProjectConfigService & CfsProjectGenerationService
+					>(
+						project.pluginId,
+						project.pluginVersion,
+						projectSocContext
+					);
+
+					// Consult plugins for contributions to .cfsconfig
+					if (cfsConfig !== undefined) {
+						const cfsProjectIndex = cfsConfig.Projects.findIndex(
+							(p) => project.id && p.ProjectId === project.id
+						);
+
+						if (cfsProjectIndex != -1) {
+							if (
+								typeof projectPlugin.configureProject === "function"
+							) {
+								cfsConfig.Projects[cfsProjectIndex] =
+									await projectPlugin.configureProject(
+										cfsConfig.Soc,
+										cfsConfig.Projects[cfsProjectIndex]
+									);
+								cfsConfigUpdate = true;
+							}
+						}
+					}
+
+					if (typeof projectPlugin.generateProject !== "function") {
+						throw new Error(
+							`Plugin ${String(project.pluginId)} does not provide a project generator service.`
+						);
+					}
+
+					await projectPlugin.generateProject(
+						path
+							.join(
+								workspacePath,
+								(
+									project.platformConfig as
+										| { ProjectName?: string }
+										| undefined
+								)?.ProjectName ??
+									project.name ??
+									""
+							)
+							.replace(/\\/g, "/"),
+						augmentedProject
 					);
 				}
+			}
 
-				await projectPlugin.generateProject(
-					path
-						.join(
-							workspacePath,
-							(
-								project.platformConfig as
-									| { ProjectName?: string }
-									| undefined
-							)?.ProjectName ??
-								project.name ??
-								""
-						)
-						.replace(/\\/g, "/"),
-					augmentedProject
+			if (cfsConfigPath !== undefined && cfsConfigUpdate) {
+				await fs.writeFile(
+					cfsConfigPath,
+					JSON.stringify(cfsConfig, null, 2),
+					"utf-8"
 				);
 			}
-		}
 
-		if (cfsConfigPath !== undefined && cfsConfigUpdate) {
-			await fs.writeFile(
-				cfsConfigPath,
-				JSON.stringify(cfsConfig, null, 2),
-				"utf-8"
-			);
-		}
+			if (cfsConfig && dataModel) {
+				await this.generateConfigCode(
+					{ cfsconfig: cfsConfig, datamodel: dataModel },
+					workspacePath,
+					options
+				);
+			}
+		} catch (error) {
+			// Best effort, the original error is the one to report.
+			await fs
+				.rm(workspacePath, { recursive: true, force: true })
+				.catch(() => undefined);
 
-		if (cfsConfig && dataModel) {
-			await this.generateConfigCode(
-				{ cfsconfig: cfsConfig, datamodel: dataModel },
-				workspacePath,
-				options
-			);
-		} else if (cfsConfig && !dataModel) {
-			throw new Error(
-				`Could not generate code. Data model for ${cfsWorkspace.soc} ${cfsWorkspace.package} not found.`
-			);
+			throw error;
 		}
 	}
 
@@ -890,10 +939,19 @@ export class CfsPluginManager {
 
 			if (typeof plugin.generateCode === "function") {
 				let boardDts;
+				let boardDtsReturnCode;
 				const boardName = project.PlatformConfig?.ZephyrBoardName;
 				const zephyrBase = options?.zephyrBase ?? this.zephyrBase;
-				if (zephyrBase && boardName) {
-					boardDts = await parseBoardDts(zephyrBase, boardName);
+				if (boardName) {
+					if (zephyrBase) {
+						const parsed = await parseBoardDts(zephyrBase, boardName);
+						boardDtsReturnCode = parsed.status;
+						if (parsed.status === "ok") {
+							boardDts = parsed.tree;
+						}
+					} else {
+						boardDtsReturnCode = "not-found";
+					}
 				}
 
 				await plugin
@@ -902,7 +960,8 @@ export class CfsPluginManager {
 							...data,
 							coreId: project.CoreId,
 							projectId: project.ProjectId,
-							...(boardDts && { boardDts })
+							...(boardDts && { boardDts }),
+							...(boardDtsReturnCode && { boardDtsReturnCode })
 						},
 						baseDir
 					)
@@ -1006,10 +1065,7 @@ export class CfsPluginManager {
 		}
 
 		// Use semver-aware version matching (undefined/"undefined" treated as "*" for latest)
-		const normalizedVersion =
-			!pluginVersion || pluginVersion === "undefined"
-				? undefined
-				: pluginVersion;
+		const normalizedVersion = normalizePluginVersion(pluginVersion);
 
 		const pluginInfo = this.findPluginByVersionOrRange(
 			pluginId,
@@ -1079,7 +1135,7 @@ export class CfsPluginManager {
 				}
 
 				return socs.some((entry) =>
-					CfsPluginManager.matchesSocEntry(entry, socContext)
+					matchesSocEntry(entry, socContext)
 				);
 			});
 
@@ -1127,7 +1183,7 @@ export class CfsPluginManager {
 						!Array.isArray(info.supportedSocs) ||
 						info.supportedSocs.length === 0 ||
 						info.supportedSocs.some((entry) =>
-							CfsPluginManager.matchesSocEntry(entry, socContext)
+							matchesSocEntry(entry, socContext)
 						))
 			)
 			.map((info) => info.pluginVersion);
@@ -1149,54 +1205,5 @@ export class CfsPluginManager {
 					board: board ?? undefined
 				}
 			: undefined;
-	}
-
-	/**
-	 * Check whether a single supportedSocs entry matches
-	 * the given SoC context. Encapsulates the matching
-	 * rules (including the MAX32675C TQFN/LGA backward
-	 * compatibility workaround) so they live in one place.
-	 * @param entry - A supportedSocs entry from a plugin manifest
-	 * @param context - The SoC context to match against
-	 * @returns true if the entry satisfies the context
-	 */
-	public static matchesSocEntry(
-		entry: {
-			name: string;
-			package: string;
-			board?: string;
-			cores?: string[];
-		},
-		context: PluginSocContext & { core?: string }
-	): boolean {
-		const nameMatches =
-			entry.name.toLowerCase() === context.name.toLowerCase();
-
-		const packageMatches =
-			!context.package ||
-			entry.package.toLowerCase() === context.package.toLowerCase() ||
-			// Backwards compatibility: MAX32675C plugins declaring
-			// TQFN match a requested package of LGA.
-			(entry.name.toLowerCase() === "max32675c" &&
-				entry.package.toLowerCase() === "tqfn" &&
-				context.package.toLowerCase() === "lga");
-
-		// If no board requested, then any board entry will do.
-		// If entry has no board, assume it applies to all boards.
-		const boardMatches =
-			!context.board ||
-			!entry.board ||
-			entry.board.toLowerCase() === context.board.toLowerCase();
-
-		const coreMatches =
-			!context.core ||
-			!Array.isArray(entry.cores) ||
-			entry.cores.some(
-				(c) => c.toLowerCase() === context.core?.toLowerCase()
-			);
-
-		return (
-			nameMatches && packageMatches && boardMatches && coreMatches
-		);
 	}
 }

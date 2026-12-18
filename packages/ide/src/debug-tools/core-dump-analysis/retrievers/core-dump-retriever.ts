@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,7 +17,8 @@ import { CoreDumpConfig } from "../types";
 import * as fs from "fs/promises";
 import * as vscode from "vscode";
 import * as path from "path";
-import { CORE_DUMP_RETRIEVE_COMMAND_ID } from "../commands/constants";
+import { CORE_DUMP_RETRIEVE_TASK_NAME } from "../commands/constants";
+import { findTaskByName } from "../commands/utils";
 
 /**
  * Handles the retrieval of Zephyr core dumps by invoking a VS Code command
@@ -25,7 +26,10 @@ import { CORE_DUMP_RETRIEVE_COMMAND_ID } from "../commands/constants";
  * and then reads the resulting bin file from disk.
  */
 export class CoreDumpRetriever {
-  constructor(private config: CoreDumpConfig) {}
+  constructor(
+    private config: CoreDumpConfig,
+    private projectFolder?: vscode.WorkspaceFolder,
+  ) {}
 
   /**
    * Retrieves the core dump by executing the registered VS Code command,
@@ -33,10 +37,33 @@ export class CoreDumpRetriever {
    * @returns Buffer containing the parsed core dump data.
    */
   async retrieve(): Promise<Buffer> {
-    // Execute the registered command to start the core dump retrieval task
+    // Run the retrieval task scoped to the selected core/project directly,
+    // so a task from another core is never executed in its place.
+    const task = await findTaskByName(
+      CORE_DUMP_RETRIEVE_TASK_NAME,
+      this.projectFolder,
+    );
+    if (!task) {
+      throw new Error(
+        `Core dump task "${CORE_DUMP_RETRIEVE_TASK_NAME}" not found` +
+          (this.projectFolder
+            ? ` for project ${this.projectFolder.name}.`
+            : "."),
+      );
+    }
+
     await new Promise<void>((resolve, reject) => {
       const disposable = vscode.tasks.onDidEndTaskProcess((e) => {
-        if (e.execution.task.name === "retrieve core dump (JLink)") {
+        const taskFolder = e.execution.task.scope as
+          | vscode.WorkspaceFolder
+          | undefined;
+        const matchesFolder =
+          !this.projectFolder ||
+          taskFolder?.uri?.toString() === this.projectFolder.uri.toString();
+        if (
+          e.execution.task.name === CORE_DUMP_RETRIEVE_TASK_NAME &&
+          matchesFolder
+        ) {
           disposable.dispose();
           if (e.exitCode === 0) {
             resolve();
@@ -50,7 +77,10 @@ export class CoreDumpRetriever {
           }
         }
       });
-      vscode.commands.executeCommand(CORE_DUMP_RETRIEVE_COMMAND_ID);
+      Promise.resolve(vscode.tasks.executeTask(task)).catch((err) => {
+        disposable.dispose();
+        reject(err);
+      });
     });
 
     const fileName = path.basename(this.config.binFile);

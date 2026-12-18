@@ -1,7 +1,7 @@
 ---
 description: Use the CodeFusion Studio documentation and cfsutil skills in GitHub Copilot, Claude Code, OpenAI Codex, and other supported AI agents
 author: Analog Devices
-date: 2026-11-03
+date: 2026-12-11
 ---
 
 # AI-Assisted Development Skills
@@ -11,19 +11,24 @@ CodeFusion Studio (CFS) provides skills that help your AI assistant answer quest
 - **`cfs-docs`** — answers questions about installing, setting up, using, and troubleshooting CodeFusion Studio by reading the relevant documentation.
 - **`cfs-cli`** — provides guidance on the `cfsutil` command-line utility, including code generation, workspace and project management, package installation, ELF analysis, and AI model workflows.
 - **`cfs-workspace-bootstrap`** — resolves a SoC target and template, creates or assesses a CFS workspace, checks its development packages and configuration, and optionally runs its first build.
-- **`cfs-ai-evaluation`** — runs an end-to-end AI model evaluation on ADI silicon. It starts from model import and workspace creation, moves through build, flash, and inference, then returns a structured evidence bundle. If the **Zephyr Single Core TensorFlow AI Inference Profiling** template is available for your target and its Zephyr package includes Zephelin (`modules/zephelin`), the skill uses it to capture inference traces, including per-layer timing. If not, it falls back to the standard AI-enabled TensorFlow Lite for Microcontrollers (TFLM) template, which confirms that inference runs but returns limited results. In CodeFusion Studio 2.4.0, MAX32657 uses this fallback because the AI inference profiling template is not available for it.
-- **`cfs-ai-report`** — turns an evaluation evidence bundle into an engineering report, correlating static estimates with measured on-silicon behavior to identify bottlenecks and recommend optimizations.
+- **`cfs-ai-evaluation`** — runs an end-to-end AI model evaluation on ADI silicon, from model import and workspace creation through build, flash, and inference, and returns a structured evidence bundle.
+- **`cfs-ai-report`** — turns an evaluation evidence bundle into an engineering report, correlating static estimates with measured on-silicon behavior to identify bottlenecks and recommend optimizations. Text-only runs do not include a per-layer breakdown.
 
-!!! note "Before you use the AI evaluation skills"
-    `cfs-ai-evaluation` builds firmware and flashes it to a board. Before you start:
-
-    - Install CFS 2.4.0 or later.
-    - Install Python 3 and make sure it is on your `PATH`. The skill's scripts use only the Python standard library, so no extra packages are required.
-    - Connect your board and its debug probe to your computer. See [Connect hardware](../debugging/connect-hardware.md) for cabling details.
-
-    The evaluation replaces the firmware on the board. `cfs-ai-report` only reads an existing evaluation and does not need a board.
+!!! note "Templates used for evaluation"
+    `cfs-ai-evaluation` uses an AI inference profiling template when one is available for your target, which captures inference timing. If your target has no profiling template, or the template needs Zephelin (`modules/zephelin`) and your Zephyr package doesn't include it, the skill uses a standard AI-enabled TensorFlow Lite for Microcontrollers (TFLM) template, which confirms that inference runs but returns limited results.
 
 The skills follow the open Agent Skills standard, so they work across GitHub Copilot, Claude Code, OpenAI Codex, and other supported agents. Install them as described in the following sections.
+
+## Before you use the AI evaluation skills
+
+`cfs-ai-evaluation` builds firmware and flashes it to a board. Before you start:
+
+- Install CFS 2.5.0 or later.
+- Install Python 3 and make sure it is on your `PATH`. The skill's scripts use only the Python standard library, so no extra packages are required.
+- Connect your board and its debug probe to your computer. See [Connect hardware](../debugging/connect-hardware.md) for cabling details.
+- To read the inference output, the skill uses the serial port of the board. You don't need to supply the port, because the skill finds it and asks you to confirm it, but close any serial monitor that is using it. Templates that output over Real-Time Transfer (RTT), such as the TensorFlow AI Inference Profiling (Alif) template, don't use a serial port.
+
+The evaluation replaces the firmware on the board. `cfs-ai-report` only reads an existing evaluation and does not need a board.
 
 ## Access in GitHub Copilot
 

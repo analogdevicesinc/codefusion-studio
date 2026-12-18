@@ -1,15 +1,12 @@
 ---
 description: Enable Zephelin profiling for Zephyr projects
 author: Analog Devices
-date: 2026-11-05
+date: 2026-12-10
 ---
 
 # Profiling
 
 Use the Profiling feature in CodeFusion Studio to capture and visualize profiler traces from your Zephyr project. The profiler provides detailed, operator-level profiling for AI models, enabling deep analysis of inference performance alongside system-level metrics.
-
-!!! note "Beta feature"
-    The Profiling tool is currently in **beta**. Some options or trace formats may change in future releases.
 
 ## About Zephelin
 

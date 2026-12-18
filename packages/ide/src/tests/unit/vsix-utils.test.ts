@@ -13,7 +13,6 @@
  *
  */
 
-import { describe, it, beforeEach, afterEach } from "mocha";
 import { expect } from "chai";
 import { promises as fs } from "fs";
 import * as os from "os";

@@ -82,6 +82,7 @@ export async function getPreloadedStateStore() {
 					? [workspaceConfig.coreId]
 					: [],
 				compatibilityStatus: {},
+				compatibilityErrors: {},
 				isCreatingWorkspace: false
 			}
 		}

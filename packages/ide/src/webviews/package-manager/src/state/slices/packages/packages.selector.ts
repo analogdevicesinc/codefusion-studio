@@ -45,6 +45,9 @@ export const useRequiredOnly = () =>
 export const useIsLoggedIn = () =>
 	useAppSelector(state => state.packagesReducer.isLoggedIn);
 
+export const useIsRefreshingSession = () =>
+	useAppSelector(state => state.packagesReducer.isRefreshingSession);
+
 export const usePage = () =>
 	useAppSelector(state => state.packagesReducer.page);
 

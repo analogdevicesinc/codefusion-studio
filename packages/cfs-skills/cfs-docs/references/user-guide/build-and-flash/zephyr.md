@@ -1,7 +1,7 @@
 ---
 description: Additional considerations for using the Zephyr RTOS in CodeFusion Studio.
 author: Analog Devices
-date: 2026-10-13
+date: 2026-11-09
 ---
 
 # Zephyr RTOS projects
@@ -66,6 +66,7 @@ When you run `west update` from the [CFS Terminal](cfs-terminal.md), or from a [
 Before you use this protocol:
 
 - Install the exact package version with the [Package Manager](../installation/package-manager/index.md) or `cfsutil pkg install <name>/<version>`. If the version isn't installed, the clone fails and the error message shows the install command. To find the name and version of an installed package, use the [Packages view](../installation/package-manager/view-installed-packages.md) in the CodeFusion Studio sidebar, or run `cfsutil pkg list`.
+- To use `cfspkg://` URLs in a terminal other than the CFS Terminal, add the Git remote helper to your `PATH` with [`cfsutil pkg git-remote setup`](../cfsutil/package-manager.md#set-up-the-git-remote-helper).
 - The package must be a Git repository. Packages that aren't Git repositories aren't supported.
 
 ## Add compiler arguments

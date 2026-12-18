@@ -37,14 +37,13 @@ import {
   getPackageDependenciesBatchRequest,
   getPackageListRequest,
   getPackageCacheStateRequest,
-  getPreferenceRequest,
   getRemotesRequest,
   getSocListRequest,
   isLoggedInStatusType,
+  packageListRefreshingType,
   packageManagerRemotesUpdatedType,
   openLicensePreviewRequest,
   removeRemoteRequest,
-  setPreferenceRequest,
   setRemoteCredentialsRequest,
   setRemoteEnabledRequest,
   signInRequest,
@@ -52,7 +51,6 @@ import {
   type PackageManagerRemoteCredentials,
   type RemotesChangeResult,
   type FetchLicenseDataResponse,
-  HIDE_UNINSTALL_CONFIRMATION_KEY,
   installPackagesRequest,
   installProgressShownNotification,
   PKG_MANAGER_NOT_AVAILABLE,
@@ -71,13 +69,14 @@ import {
   filterByEnabledRemotes,
 } from "../utils/package-list";
 import { CLOUD_CATALOG_AUTH } from "../commands/constants";
-import { EXTENSION_ID, SDK_PATH } from "../constants";
 import type { AuthService } from "../services/auth-service";
 import { logger } from "../utils/logger";
 import {
   PackageManagerRemotesWatcher,
   type RemotesFiles,
 } from "../providers/package-manager-remotes-file-watcher";
+import { Utils } from "../utils/utils";
+import { packageManagerAuthNotifications } from "../utils/package-manager-auth-notifications";
 
 /**
  * Resolves the full uninstall order for the given package names, expanding each
@@ -126,21 +125,18 @@ const PACKAGE_CATALOG_NOT_AVAILABLE = "Package catalog not available";
 const SDK_TOOLS_SUBDIR = "SDK";
 export const BUILTIN_PACKAGE_NAMES = ["msdk", "zephyr"];
 
-export async function isBuiltinPackage(
-  sdkPath: string | undefined,
-  name: string,
-): Promise<boolean> {
-  if (!sdkPath || !BUILTIN_PACKAGE_NAMES.includes(name)) return false;
-  return (await getBuiltinVersions(sdkPath)).has(name);
+export async function isBuiltinPackage(name: string): Promise<boolean> {
+  if (!BUILTIN_PACKAGE_NAMES.includes(name)) return false;
+  return (await getBuiltinVersions()).has(name);
 }
 
 /**
  * Scans tool.json files under <sdkPath>/SDK and returns a map of
  * tool id -> version for packages in BUILTIN_PACKAGE_NAMES.
  */
-async function getBuiltinVersions(
-  sdkPath: string | undefined,
-): Promise<Map<string, string>> {
+async function getBuiltinVersions(): Promise<Map<string, string>> {
+  const sdkPath = Utils.getSdkPath();
+
   const versions = new Map<string, string>();
   if (!sdkPath) return versions;
 
@@ -197,14 +193,6 @@ async function fetchLicenseData(
     licenseId: pkg.license,
     licenseText: pkg.licenseText,
   };
-}
-
-function validatePreferenceKey(
-  key: string,
-): asserts key is typeof HIDE_UNINSTALL_CONFIRMATION_KEY {
-  if (key !== HIDE_UNINSTALL_CONFIRMATION_KEY) {
-    throw new Error(`Unsupported preference key: ${key}`);
-  }
 }
 
 /**
@@ -339,10 +327,45 @@ export class PackageManagerPagePanel {
     const participant = messenger.registerWebviewPanel(this._panel, {
       broadcastMethods: [
         isLoggedInStatusType.method,
+        packageListRefreshingType.method,
         packageManagerRemotesUpdatedType.method,
         customRemoteIndexingType.method,
       ],
     });
+
+    // vscode-messenger drops notifications to a hidden panel: when shown
+    // again, catch up on the login status and refresh if they changed
+    let hiddenAtVersion: number | undefined;
+    this._panel.onDidChangeViewState(
+      ({ webviewPanel }) => {
+        if (!webviewPanel.visible) {
+          hiddenAtVersion ??= packageManagerAuthNotifications.version;
+          return;
+        }
+        if (
+          hiddenAtVersion !== undefined &&
+          hiddenAtVersion !== packageManagerAuthNotifications.version
+        ) {
+          packageManagerAuthNotifications.replay({
+            refreshing: (params) =>
+              messenger.sendNotification(
+                packageListRefreshingType,
+                participant,
+                params,
+              ),
+            status: (params) =>
+              messenger.sendNotification(
+                isLoggedInStatusType,
+                participant,
+                params,
+              ),
+          });
+        }
+        hiddenAtVersion = undefined;
+      },
+      null,
+      this._disposables,
+    );
 
     // Credentials live in conan's own database, which the remotes file watcher
     // doesn't see, so logins and logouts are announced here. They change which
@@ -372,9 +395,6 @@ export class PackageManagerPagePanel {
           // Names, versions and per-version metadata come from the catalog and
           // the custom remotes; Conan contributes cache / installed state and
           // which remotes are enabled. Manifests and bundled tools are local.
-          const sdkPath = vscode.workspace
-            .getConfiguration(EXTENSION_ID)
-            .get<string>(SDK_PATH);
           const [
             catalogPackages,
             customPackages,
@@ -388,7 +408,7 @@ export class PackageManagerPagePanel {
             pkgManager.listRemoteStates(),
             pkgManager.listCache("*/*"),
             getRequiredPackages(),
-            getBuiltinVersions(sdkPath),
+            getBuiltinVersions(),
           ]);
           const packages = filterByEnabledRemotes(
             [...catalogPackages, ...customPackages],
@@ -465,7 +485,18 @@ export class PackageManagerPagePanel {
       ),
       messenger.onRequest(
         getLoggedInStatusRequest,
-        async () => ({ loggedIn: await this.getLoggedInStatus() }),
+        async () => {
+          // A panel opened during a login or logout shows its refresh too
+          const refreshing = packageManagerAuthNotifications.pendingRefresh();
+          if (refreshing) {
+            messenger.sendNotification(
+              packageListRefreshingType,
+              participant,
+              refreshing,
+            );
+          }
+          return { loggedIn: await this.getLoggedInStatus() };
+        },
         { sender: participant },
       ),
       messenger.onRequest(
@@ -535,10 +566,8 @@ export class PackageManagerPagePanel {
         },
         { sender: participant },
       ),
-      // Accepts a batch of package names to uninstall. The backend handles
-      // batches (including dependent resolution), but the frontend currently
-      // only sends one name at a time since the batch-uninstall UI is not yet
-      // implemented in the package list.
+      // Accepts a list of package names to uninstall and resolves their
+      // dependents. The package list only uninstalls one package at a time.
       messenger.onRequest(
         uninstallPackagesRequest,
         async ({ names }) => {
@@ -562,10 +591,7 @@ export class PackageManagerPagePanel {
             };
 
             // Checking again for safety because the packages might have changed
-            const sdkPath = vscode.workspace
-              .getConfiguration(EXTENSION_ID)
-              .get<string>(SDK_PATH);
-            const builtinVersions = await getBuiltinVersions(sdkPath);
+            const builtinVersions = await getBuiltinVersions();
 
             await vscode.window.withProgress(progressOptions, async () => {
               for (const name of allNames) {
@@ -670,22 +696,6 @@ export class PackageManagerPagePanel {
           }
 
           return pkgManager.getInstallPlan(input);
-        },
-        { sender: participant },
-      ),
-      messenger.onRequest(
-        getPreferenceRequest,
-        async ({ key }) => {
-          validatePreferenceKey(key);
-          return context.globalState.get<boolean>(key) ?? false;
-        },
-        { sender: participant },
-      ),
-      messenger.onRequest(
-        setPreferenceRequest,
-        async ({ key, value }) => {
-          validatePreferenceKey(key);
-          await context.globalState.update(key, value);
         },
         { sender: participant },
       ),

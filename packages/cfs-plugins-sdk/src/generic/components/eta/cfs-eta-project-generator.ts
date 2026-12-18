@@ -13,7 +13,7 @@
  *
  */
 
-import type { CfsFeature, CfsProject } from "cfs-types";
+import type { CfsTemplateFeature, CfsProject } from "cfs-types";
 import { renderTemplates } from "../../utilities/eta-utils.js";
 import { copyFiles } from "../../utilities/fs-utils.js";
 import path from "path";
@@ -27,7 +27,7 @@ export class CfsEtaProjectGenerator {
 	 */
 	constructor(
 		protected pluginPath: string,
-		protected cfsFeature: CfsFeature
+		protected cfsFeature: CfsTemplateFeature
 	) {}
 
 	/**

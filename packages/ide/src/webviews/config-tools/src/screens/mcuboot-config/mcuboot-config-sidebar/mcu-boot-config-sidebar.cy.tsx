@@ -20,7 +20,10 @@ import {
 	setActivePackageId
 } from '../../../state/slices/application-packages/applicationPackages.reducer';
 import {LocalizationProvider} from '../../../../../common/contexts/LocaleContext';
-import type {ApplicationPackage} from '../../../types/application-packages';
+import type {
+	ApplicationPackage,
+	Image
+} from '../../../types/application-packages';
 import MCUBootConfigSidebar from './mcuboot-config-sidebar';
 
 const soc = (await import('@socs/max32690-wlp.json'))
@@ -38,28 +41,46 @@ const mockPackage1: ApplicationPackage = {
 	id: 'sidebar-pkg-1',
 	name: 'App Pack 1',
 	description: 'First package',
-	enabled: true
+	enabled: true,
+	coreId: ''
 };
 
 const mockPackage2: ApplicationPackage = {
 	id: 'sidebar-pkg-2',
 	name: 'App Pack 2',
 	description: 'Second package',
-	enabled: true
+	enabled: true,
+	coreId: ''
 };
 
 const mockNewAppPack1: ApplicationPackage = {
 	id: 'sidebar-pkg-new-1',
 	name: 'New App Pack 1',
 	description: 'Auto-generated package',
-	enabled: true
+	enabled: true,
+	coreId: ''
 };
 
 const mockDisabledPackage: ApplicationPackage = {
 	id: 'sidebar-pkg-disabled',
 	name: 'Disabled Package',
 	description: 'A disabled package',
-	enabled: false
+	enabled: false,
+	coreId: ''
+};
+
+const mockValidImage: Image = {
+	id: 'sidebar-img-1',
+	name: 'Image 1',
+	locationType: 'hexAddress',
+	locationAddress: '10000',
+	slotSize: 8192,
+	padHeader: false,
+	path: '/path/to/image.bin',
+	headerSize: 512,
+	bootable: true,
+	swapAlignment: '4',
+	imageVersion: '1.0.0'
 };
 
 describe('MCUBootConfigSidebar', () => {
@@ -167,6 +188,56 @@ describe('MCUBootConfigSidebar', () => {
 				).to.equal(mockPackage1.id);
 			});
 		});
+
+		it('should show the conflict icon when a package has no images', () => {
+			const reduxStore = configurePreloadedStore(soc);
+			reduxStore.dispatch(addApplicationPackage(mockPackage1));
+
+			cy.mount(<TestMCUBootConfigSidebar />, reduxStore);
+
+			cy.dataTest(`sidebar:app-pack-item:${mockPackage1.id}`).within(
+				() => {
+					cy.dataTest('sidebar-conflict-icon').should('exist');
+				}
+			);
+		});
+
+		it('should show the conflict icon when a single-image package has no version', () => {
+			const pkg: ApplicationPackage = {
+				id: 'sidebar-pkg-single-no-version',
+				name: 'Single Image Package',
+				enabled: true,
+				coreId: '',
+				images: [mockValidImage]
+			};
+			const reduxStore = configurePreloadedStore(soc);
+			reduxStore.dispatch(addApplicationPackage(pkg));
+
+			cy.mount(<TestMCUBootConfigSidebar />, reduxStore);
+
+			cy.dataTest(`sidebar:app-pack-item:${pkg.id}`).within(() => {
+				cy.dataTest('sidebar-conflict-icon').should('exist');
+			});
+		});
+
+		it('should not show the conflict icon when a single-image package has a version', () => {
+			const pkg: ApplicationPackage = {
+				id: 'sidebar-pkg-single-version',
+				name: 'Single Image Package',
+				enabled: true,
+				coreId: '',
+				version: '1.0.0',
+				images: [mockValidImage]
+			};
+			const reduxStore = configurePreloadedStore(soc);
+			reduxStore.dispatch(addApplicationPackage(pkg));
+
+			cy.mount(<TestMCUBootConfigSidebar />, reduxStore);
+
+			cy.dataTest(`sidebar:app-pack-item:${pkg.id}`).within(() => {
+				cy.dataTest('sidebar-conflict-icon').should('not.exist');
+			});
+		});
 	});
 
 	describe('adding a new package', () => {
@@ -218,7 +289,8 @@ describe('MCUBootConfigSidebar', () => {
 				id: 'sidebar-pkg-new-3',
 				name: 'New App Pack 3',
 				description: '',
-				enabled: true
+				enabled: true,
+				coreId: ''
 			};
 
 			reduxStore.dispatch(addApplicationPackage(mockNewAppPack3));

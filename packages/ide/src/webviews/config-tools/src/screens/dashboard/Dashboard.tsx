@@ -28,52 +28,54 @@ function Dashboard() {
 	const socConfig = getCfsConfigDict();
 
 	return (
-		<CfsSingleColumnLayout>
-			<div className={styles.dashboardContainer}>
-				<div className={styles.dashboardLeftPanel}>
-					<div className={styles.socDetailsContainer}>
-						<h1>{socConfig?.Soc.toUpperCase() ?? ''}</h1>
-						<div>{`${socConfig?.BoardName ?? ''} ${
-							socConfig?.Package ?? ''
-						}`}</div>
-					</div>
-					<div className={styles.helpSection}>
-						<h3>{i10n?.helpSection?.title}</h3>
-						<div className={styles.helpLinksList}>
-							<div className={styles.helpLink}>
-								{helpDoclinks['config-tools'].documentation.map(
-									item => (
-										<div key={item.name}>
-											<a href={item.url}>
-												{
-													i10n?.helpSection?.[
-														'cfs-configuration-tools-overview'
-													]
-												}
-											</a>
-										</div>
-									)
-								)}
-
-								{socConfig?.Soc
-									? helpDoclinks[
-											socConfig?.Soc.toUpperCase()
-										]?.documentation.map(item => (
+		<div className={styles.screenContainer}>
+			<CfsSingleColumnLayout>
+				<div className={styles.dashboardContainer}>
+					<div className={styles.dashboardLeftPanel}>
+						<div className={styles.socDetailsContainer}>
+							<h1>{socConfig?.Soc.toUpperCase() ?? ''}</h1>
+							<div>{`${socConfig?.BoardName ?? ''} ${
+								socConfig?.Package ?? ''
+							}`}</div>
+						</div>
+						<div className={styles.helpSection}>
+							<h3>{i10n?.helpSection?.title}</h3>
+							<div className={styles.helpLinksList}>
+								<div className={styles.helpLink}>
+									{helpDoclinks['config-tools'].documentation.map(
+										item => (
 											<div key={item.name}>
-												<a href={item.url}>{item.name}</a>
+												<a href={item.url}>
+													{
+														i10n?.helpSection?.[
+															'cfs-configuration-tools-overview'
+														]
+													}
+												</a>
 											</div>
-										))
-									: ''}
+										)
+									)}
+
+									{socConfig?.Soc
+										? helpDoclinks[
+												socConfig?.Soc.toUpperCase()
+											]?.documentation.map(item => (
+												<div key={item.name}>
+													<a href={item.url}>{item.name}</a>
+												</div>
+											))
+										: ''}
+								</div>
 							</div>
 						</div>
 					</div>
+					<div className={styles.mainContent}>
+						<SystemPlannerConfigToolsList />
+						<WorksProjectsTable />
+					</div>
 				</div>
-				<div className={styles.mainContent}>
-					<SystemPlannerConfigToolsList />
-					<WorksProjectsTable />
-				</div>
-			</div>
-		</CfsSingleColumnLayout>
+			</CfsSingleColumnLayout>
+		</div>
 	);
 }
 

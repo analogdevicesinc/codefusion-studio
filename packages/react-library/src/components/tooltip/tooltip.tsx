@@ -15,6 +15,7 @@
 
 import {
 	ReactNode,
+	useCallback,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -159,6 +160,18 @@ function Tooltip({
 		return clearTooltipTimeout;
 	}, []);
 
+	// Promote the tooltip to the top layer so it renders above modal dialogs,
+	// which no z-index can achieve for elements in the regular document flow.
+	const showInTopLayer = useCallback((el: HTMLDivElement | null) => {
+		if (!el || typeof el.showPopover !== 'function') return;
+
+		el.setAttribute('popover', 'manual');
+
+		if (!el.matches(':popover-open')) {
+			el.showPopover();
+		}
+	}, []);
+
 	return (
 		<div
 			className={styles.tooltipContainer}
@@ -174,6 +187,7 @@ function Tooltip({
 				anchorRect &&
 				createPortal(
 					<div
+						ref={showInTopLayer}
 						className={styles.tooltipAnchor}
 						style={{
 							top: `${anchorRect.top}px`,

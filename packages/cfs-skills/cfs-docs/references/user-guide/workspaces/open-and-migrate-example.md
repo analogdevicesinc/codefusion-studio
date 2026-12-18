@@ -30,7 +30,7 @@ Install the MSDK using the [Package Manager](../installation/package-manager/ind
 4. Browse or search for the desired example.  
 5. Click **Select Example**.  
 6. Choose a destination folder to create a local copy of the project.
-7. A new VS Code window opens. If you receive the notification **Do you trust the authors of the files in this workspace?**, click **Yes, I trust the authors** to continue.  
+7. A new VS Code window opens. If a **Restricted Mode** banner appears at the top of the window, click **Manage**, then click **Trust** in the **In a Trusted Workspace** section.  
 8. If your existing project has not been configured as a CodeFusion Studio workspace, wait for the **Configuring** dialog box to complete before proceeding.
 
 ## Open multiple examples together (optional)
@@ -69,7 +69,7 @@ You can open multiple example projects in a single workspace—for example, to c
     !!! warning
         You must select two distinct projects, each containing a **makefile** at the highest level in their respective folder structure.
 
-6. If prompted with **Do you trust the authors of the files in this workspace?**, click **Yes, I trust the authors**.  
+6. If a **Restricted Mode** banner appears at the top of the window, click **Manage**, then click **Trust** in the **In a Trusted Workspace** section.  
 7. If your existing project has not been configured as a CodeFusion Studio workspace, wait for the **Configuring** dialog box to complete before proceeding.
 8. Confirm the projects are ready by expanding each `.vscode` folder and verifying that `settings.json` contains valid project settings.  
 

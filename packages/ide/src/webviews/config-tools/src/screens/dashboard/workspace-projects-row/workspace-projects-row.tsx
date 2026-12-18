@@ -47,6 +47,9 @@ import {updateProjectCardOpenState} from '../../../utils/peripheral';
 import {useCallback} from 'react';
 import useProjectHasPeripheralError from '../../../hooks/use-project-has-peripheral-error';
 import {useLocaleContext} from '@common/contexts/LocaleContext';
+import {getIsPeripheralConfigAvailable} from '../../../utils/soc-peripherals';
+import {getIsPinConfigAvailable} from '../../../utils/soc-pins';
+import {getIsMemoryConfigAvailable} from '../../../utils/memory';
 
 type WorkspaceProjectsRowProps = {
 	readonly project: ProjectInfo;
@@ -71,6 +74,9 @@ function WorkspaceProjectsRow({project}: WorkspaceProjectsRowProps) {
 	const shouldShowPrimaryBadge = useIsPrimaryMultipleProjects(
 		project?.IsPrimary ?? false
 	);
+	const peripheralsAvailable = getIsPeripheralConfigAvailable();
+	const pinsAvailable = getIsPinConfigAvailable();
+	const memoryAvailable = getIsMemoryConfigAvailable();
 
 	const navigateToScreen = (id: NavigationItem) => {
 		dispatch(setActiveScreen(id));
@@ -130,7 +136,12 @@ function WorkspaceProjectsRow({project}: WorkspaceProjectsRowProps) {
 					<Button
 						appearance='icon'
 						dataTest='assigned-peripherals-button'
-						onClick={handlePeripheralClicked}
+						disabled={!peripheralsAvailable}
+						onClick={
+							peripheralsAvailable
+								? handlePeripheralClicked
+								: undefined
+						}
 					>
 						<div className={`${styles.btn} ${styles.suspenseLoader}`}>
 							{assignedPeripherals.length}
@@ -140,7 +151,7 @@ function WorkspaceProjectsRow({project}: WorkspaceProjectsRowProps) {
 									data-test={`peripheral-error-${project.ProjectId}`}
 								/>
 							)}
-							<ChevronRight />
+							{peripheralsAvailable && <ChevronRight />}
 						</div>
 					</Button>
 				</div>
@@ -149,9 +160,15 @@ function WorkspaceProjectsRow({project}: WorkspaceProjectsRowProps) {
 				<div className={styles.col}>
 					<Button
 						appearance='icon'
-						onClick={() => {
-							navigateToScreen('pinmux');
-						}}
+						dataTest='assigned-pins-button'
+						disabled={!pinsAvailable}
+						onClick={
+							pinsAvailable
+								? () => {
+										navigateToScreen('pinmux');
+									}
+								: undefined
+						}
 					>
 						<div className={styles.btn}>
 							{assignedPins.length}
@@ -161,7 +178,7 @@ function WorkspaceProjectsRow({project}: WorkspaceProjectsRowProps) {
 									data-test={`pin-error-${project.ProjectId}`}
 								/>
 							)}
-							<ChevronRight />
+							{pinsAvailable && <ChevronRight />}
 						</div>
 					</Button>
 				</div>
@@ -171,14 +188,19 @@ function WorkspaceProjectsRow({project}: WorkspaceProjectsRowProps) {
 					<Button
 						appearance='icon'
 						dataTest='assigned-memory-button'
-						onClick={() => {
-							dispatch(setProjectFilter([project.ProjectId]));
-							navigateToScreen('memory');
-						}}
+						disabled={!memoryAvailable}
+						onClick={
+							memoryAvailable
+								? () => {
+										dispatch(setProjectFilter([project.ProjectId]));
+										navigateToScreen('memory');
+									}
+								: undefined
+						}
 					>
 						<div className={styles.btn}>
 							{assignedPartitions.length}
-							<ChevronRight />
+							{memoryAvailable && <ChevronRight />}
 						</div>
 					</Button>
 				</div>

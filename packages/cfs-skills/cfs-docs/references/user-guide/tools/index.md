@@ -1,12 +1,12 @@
 ---
 description: Configuration Tool for CodeFusion Studio
 author: Analog Devices
-date: 2026-08-19
+date: 2026-12-14
 ---
 
 # System Planner Configuration Tools
 
-CodeFusion Studio (CFS) provides a dashboard for the System Planner Configuration Tools to allow easy configuration of pin multiplexing, clock settings, and System-on-Chip (SoC) resources.
+CodeFusion Studio (CFS) provides a dashboard for the System Planner Configuration Tools to allow easy configuration of pin multiplexing, clock settings, and System-on-Chip (SoC) resources. The tools available depend on the processor. See the **Config Tools** column in [Supported processors](../about/supported-processors.md).
 
 ![System Planner Configuration Tools dashboard](../about/images/system-planner-dashboard-dark.png#only-dark)
 ![System Planner Configuration Tools dashboard](../about/images/system-planner-dashboard-light.png#only-light)
@@ -69,7 +69,7 @@ Use this table to track resource allocation across cores and ensure proper confi
     If the system detects configuration issues (such as pin conflicts), an error appears in the affected cell. Use the chevron (**>**) to open the corresponding page and address the issue.
 
 | **Column** | **Description** |
-|------------|---------------|
+| --- | --- |
 | Core | Lists available processor cores. |
 | Code Generation Plugin | Displays the associated plugin used for code generation. |
 | Allocated Peripherals | Displays the number of peripherals assigned to each core. |

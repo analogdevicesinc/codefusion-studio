@@ -40,10 +40,7 @@ import {
 	getLocalization,
 	localizeMessage
 } from '../../common/utils/localization';
-import {
-	CatalogProvider,
-	useCatalogContext
-} from './contexts/CatalogContext';
+import {CatalogProvider} from './contexts/CatalogContext';
 
 function App() {
 	const [store, setStore] = useState<Store>();
@@ -93,7 +90,6 @@ export default App;
 function ModelWorkspaceCreation() {
 	const i10n = useLocaleContext();
 	const dispatch = useAppDispatch();
-	const {catalog} = useCatalogContext();
 	const isCreatingWorkspace = useIsCreatingWorkspace();
 
 	const [compatibilityWarning, setCompatibilityWarning] =
@@ -105,10 +101,7 @@ function ModelWorkspaceCreation() {
 		if (isCreatingWorkspace) return;
 
 		const result = await dispatch(
-			validateAndGenerateWorkspace({
-				catalog,
-				ignoreCompatibilityWarning
-			})
+			validateAndGenerateWorkspace({ignoreCompatibilityWarning})
 		);
 
 		if (
@@ -128,6 +121,7 @@ function ModelWorkspaceCreation() {
 				<div className={styles.footerContent}>
 					<Button
 						dataTest='create-workspace-button'
+						disabled={isCreatingWorkspace}
 						onClick={async () => createWorkspace()}
 					>
 						{isCreatingWorkspace

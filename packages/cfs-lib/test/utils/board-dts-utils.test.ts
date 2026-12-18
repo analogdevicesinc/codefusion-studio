@@ -14,6 +14,13 @@
  */
 
 import { expect } from "chai";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path, { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -58,16 +65,83 @@ describe("board-dts-utils", () => {
 				)
 			);
 		});
+
+		describe("with a sibling adi-zephyr-sdk directory", () => {
+			let sdkRoot: string;
+			let zephyrBase: string;
+			let adiSdkBoardDir: string;
+
+			beforeEach(() => {
+				sdkRoot = mkdtempSync(path.join(tmpdir(), "board-dts-"));
+				zephyrBase = path.join(sdkRoot, "zephyr");
+				adiSdkBoardDir = path.join(
+					sdkRoot,
+					"adi-zephyr-sdk",
+					"boards",
+					"adi",
+					"max32655evkit"
+				);
+				mkdirSync(zephyrBase, { recursive: true });
+				mkdirSync(adiSdkBoardDir, { recursive: true });
+			});
+
+			afterEach(() => {
+				rmSync(sdkRoot, { recursive: true, force: true });
+			});
+
+			it("prefers the adi-zephyr-sdk board DTS when it exists", () => {
+				const adiSdkDtsPath = path.join(
+					adiSdkBoardDir,
+					"max32655evkit_max32655_m4.dts"
+				);
+				writeFileSync(adiSdkDtsPath, "/dts-v1/;\n/ {};\n");
+
+				const result = resolveBoardDtsPath(
+					zephyrBase,
+					"max32655evkit/max32655/m4"
+				);
+
+				expect(result).to.equal(adiSdkDtsPath);
+			});
+
+			it("falls back to the Zephyr base when the adi-zephyr-sdk board DTS is missing", () => {
+				const result = resolveBoardDtsPath(
+					zephyrBase,
+					"max32655evkit/max32655/m4"
+				);
+
+				expect(result).to.equal(
+					path.join(
+						zephyrBase,
+						"boards",
+						"adi",
+						"max32655evkit",
+						"max32655evkit_max32655_m4.dts"
+					)
+				);
+			});
+		});
 	});
 
 	describe("parseBoardDts", () => {
-		it("returns undefined when the board DTS path does not exist", async () => {
+		it("returns not-found when the board DTS path does not exist", async () => {
 			const result = await parseBoardDts(
 				"/nonexistent-zephyr-base",
 				"missingboard/missingsoc/m4"
 			);
 
-			expect(result).to.equal(undefined);
+			expect(result.status).to.equal("not-found");
+		});
+
+		it("returns parse-error when the board DTS cannot be parsed", async () => {
+			const result = await parseBoardDts(
+				zephyrBaseFixture,
+				"brokenboard/testsoc/m4"
+			);
+
+			expect(result.status).to.equal("parse-error");
+			if (result.status !== "parse-error") return;
+			expect(result.error).to.be.instanceOf(Error);
 		});
 
 		it("parses a mapped-partition board DTS into a tree", async () => {
@@ -76,8 +150,10 @@ describe("board-dts-utils", () => {
 				"mappedboard/testsoc/m4"
 			);
 
-			expect(result).to.be.an("object");
-			expect(JSON.stringify(result)).to.include(
+			expect(result.status).to.equal("ok");
+			if (result.status !== "ok") return;
+			expect(result.tree).to.be.an("object");
+			expect(JSON.stringify(result.tree)).to.include(
 				"zephyr,mapped-partition"
 			);
 		});
@@ -88,9 +164,11 @@ describe("board-dts-utils", () => {
 				"fixedboard/testsoc/m4"
 			);
 
-			expect(result).to.be.an("object");
+			expect(result.status).to.equal("ok");
+			if (result.status !== "ok") return;
+			expect(result.tree).to.be.an("object");
 
-			const serialized = JSON.stringify(result);
+			const serialized = JSON.stringify(result.tree);
 
 			expect(serialized).to.not.include("zephyr,mapped-partition");
 			expect(serialized).to.include("image-0");

@@ -19,6 +19,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { mock } from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import sinon from "sinon";
 import { ConanPkgManager } from "../src/conan-backend/conan-backend.js";
 import { ConanRunner } from "../src/conan-backend/conan-runner.js";
 import type {
@@ -217,6 +218,9 @@ describe("ConanRemotesManager - provider-based and user-custom remotes", functio
 	}
 
 	beforeEach(cleanCache);
+	afterEach(() => {
+		sinon.restore();
+	});
 	after(cleanCache);
 
 	describe("initialization with provider remotes", () => {
@@ -617,6 +621,46 @@ describe("ConanRemotesManager - provider-based and user-custom remotes", functio
 				api.addRemote(
 					"new-custom",
 					"https://shared-active.example.com/repo"
+				)
+			).to.be.rejectedWith(/already exists/i);
+		});
+
+		it("should reject adding custom remote when URL only differs by extra slashes", async function () {
+			const provider = new MockCfsRemotesProvider();
+			provider.setRemotes([
+				managedRemote(
+					"managed-active",
+					"https://shared-active.example.com/repo"
+				)
+			]);
+
+			const api = await createApiWithProvider(provider);
+			await api.init({ initRemotes: true });
+
+			await expect(
+				api.addRemote(
+					"new-custom",
+					"https://shared-active.example.com/repo//"
+				)
+			).to.be.rejectedWith(/already exists/i);
+		});
+
+		it("should reject adding custom remote when stored URL only differs by a trailing slash", async function () {
+			await createCustomRemotesFile([
+				{
+					name: "existing-trailing-slash",
+					url: "https://shared-stored.example.com/repo/"
+				}
+			]);
+
+			const provider = new MockCfsRemotesProvider();
+			const api = await createApiWithProvider(provider);
+			await api.init({ initRemotes: true });
+
+			await expect(
+				api.addRemote(
+					"new-custom",
+					"https://shared-stored.example.com/repo"
 				)
 			).to.be.rejectedWith(/already exists/i);
 		});
@@ -1133,6 +1177,239 @@ describe("ConanRemotesManager - provider-based and user-custom remotes", functio
 			expect(
 				remotes.find((r) => r.name === "custom-auth")?.auth
 			).to.deep.equal({ public: true });
+		});
+
+		it("should keep reporting the auth of custom remotes once disabled", async function () {
+			await createCustomRemotesFile([
+				{ name: "disabled-private", url: conanURL },
+				{
+					name: "disabled-public",
+					url: "https://disabled-public.example.com/repo"
+				}
+			]);
+			const provider = new MockCfsRemotesProvider();
+			const api = await createApiWithProvider(provider);
+			await api.init({ initRemotes: true });
+			await api.login(
+				"disabled-private",
+				"test_user",
+				"test_password"
+			);
+
+			await api.disableRemote("disabled-private");
+			await api.disableRemote("disabled-public");
+			// Conan no longer reports the auth, so disabling again must keep it
+			await api.disableRemote("disabled-private");
+
+			let remotes = await api.listRemotes();
+			expect(
+				remotes.find((r) => r.name === "disabled-private")?.auth
+			).to.deep.equal({ public: false, username: "test_user" });
+			expect(
+				remotes.find((r) => r.name === "disabled-public")?.auth
+			).to.deep.equal({ public: true });
+
+			await api.enableRemote("disabled-private");
+
+			remotes = await api.listRemotes();
+			expect(
+				remotes.find((r) => r.name === "disabled-private")?.auth
+			).to.deep.equal({ public: false, username: "test_user" });
+		});
+
+		it("should save the auth when disabling a custom remote with a single read of the conan remotes", async function () {
+			await createCustomRemotesFile([
+				{ name: "disable-once", url: conanURL }
+			]);
+			const provider = new MockCfsRemotesProvider();
+			const api = await createApiWithProvider(provider);
+			await api.init({ initRemotes: true });
+			await api.login("disable-once", "test_user", "test_password");
+
+			const execute = sinon.spy(ConanRunner.prototype, "execute");
+			await api.disableRemote("disable-once");
+
+			// A single `conan remote list` and `conan remote list-users`
+			const statusReads = execute.args.filter(
+				([args]) =>
+					args[0] === "remote" &&
+					(args[1] === "list" || args[1] === "list-users")
+			);
+			expect(statusReads).to.have.lengthOf(2);
+
+			const remote = (await api.listRemotes()).find(
+				(r) => r.name === "disable-once"
+			);
+			expect(remote?.auth).to.deep.equal({
+				public: false,
+				username: "test_user"
+			});
+		});
+
+		it("should keep reporting the saved auth when enabling a custom remote fails", async function () {
+			await createCustomRemotesFile([
+				{ name: "enable-fails", url: conanURL }
+			]);
+			const provider = new MockCfsRemotesProvider();
+			const api = await createApiWithProvider(provider);
+			await api.init({ initRemotes: true });
+			await api.login("enable-fails", "test_user", "test_password");
+			await api.disableRemote("enable-fails");
+
+			const execute = ConanRunner.prototype.execute;
+			sinon
+				.stub(ConanRunner.prototype, "execute")
+				.callsFake(async function (this: ConanRunner, args, options) {
+					if (args[0] === "remote" && args[1] === "enable") {
+						throw new Error("failed to enable remote");
+					}
+					return execute.call(this, args, options);
+				});
+
+			await expect(api.enableRemote("enable-fails")).to.be.rejected;
+
+			// Listing retries enabling it, which fails again
+			const remote = (await api.listRemotes()).find(
+				(r) => r.name === "enable-fails"
+			);
+			expect(remote?.disabled).to.equal(true);
+			expect(remote?.configError).to.not.equal(undefined);
+			expect(remote?.auth).to.deep.equal({
+				public: false,
+				username: "test_user"
+			});
+		});
+
+		it("should keep the saved auth of a custom remote disabled for sharing the URL of another", async function () {
+			await createCustomRemotesFile([
+				{
+					name: "url-first",
+					url: "https://shared-url.example.com/repo"
+				},
+				{
+					name: "url-second",
+					url: "https://shared-url.example.com/repo"
+				}
+			]);
+			// Enabling a remote keeps the auth saved when it was disabled
+			await fs.writeFile(
+				userRemotesConfigPath,
+				JSON.stringify({
+					"url-second": {
+						name: "url-second",
+						disabled: false,
+						lastKnownAuth: { public: false, username: "test_user" }
+					}
+				}),
+				"utf-8"
+			);
+			const provider = new MockCfsRemotesProvider();
+			const api = await createApiWithProvider(provider);
+			await api.init({ initRemotes: true });
+
+			const remote = (await api.listRemotes()).find(
+				(r) => r.name === "url-second"
+			);
+			expect(remote?.disabled).to.equal(true);
+			expect(remote?.auth).to.deep.equal({
+				public: false,
+				username: "test_user"
+			});
+		});
+
+		it("should not report auth for disabled custom remotes without a valid saved auth", async function () {
+			await createCustomRemotesFile([
+				{
+					name: "unknown-auth",
+					url: "https://unknown-auth.example.com/repo"
+				},
+				{
+					name: "malformed-auth",
+					url: "https://malformed-auth.example.com/repo"
+				}
+			]);
+			await fs.writeFile(
+				userRemotesConfigPath,
+				JSON.stringify({
+					"unknown-auth": { name: "unknown-auth", disabled: true },
+					"malformed-auth": {
+						name: "malformed-auth",
+						disabled: true,
+						lastKnownAuth: { public: false }
+					}
+				}),
+				"utf-8"
+			);
+			const provider = new MockCfsRemotesProvider();
+			const api = await createApiWithProvider(provider);
+			await api.init({ initRemotes: true });
+
+			const remotes = await api.listRemotes();
+			expect(
+				remotes.find((r) => r.name === "unknown-auth")?.auth
+			).to.equal(undefined);
+			expect(
+				remotes.find((r) => r.name === "malformed-auth")?.auth
+			).to.equal(undefined);
+		});
+
+		it("should drop the saved auth of a disabled custom remote when its URL changes", async function () {
+			await createCustomRemotesFile([
+				{ name: "url-changed", url: conanURL }
+			]);
+			const provider = new MockCfsRemotesProvider();
+			const api = await createApiWithProvider(provider);
+			await api.init({ initRemotes: true });
+			await api.login("url-changed", "test_user", "test_password");
+			await api.disableRemote("url-changed");
+
+			// The saved auth belongs to the previous URL
+			await createCustomRemotesFile([
+				{
+					name: "url-changed",
+					url: "https://url-changed.example.com/repo"
+				}
+			]);
+
+			const remote = (await api.listRemotes()).find(
+				(r) => r.name === "url-changed"
+			);
+			expect(remote?.url.href).to.equal(
+				"https://url-changed.example.com/repo"
+			);
+			expect(remote?.disabled).to.equal(true);
+			expect(remote?.auth).to.equal(undefined);
+		});
+
+		it("should drop the saved auth of a disabled custom remote removed from the config", async function () {
+			await createCustomRemotesFile([
+				{ name: "re-added", url: conanURL }
+			]);
+			const provider = new MockCfsRemotesProvider();
+			const api = await createApiWithProvider(provider);
+			await api.init({ initRemotes: true });
+			await api.login("re-added", "test_user", "test_password");
+			await api.disableRemote("re-added");
+
+			// Removing the remote from conan clears its credentials
+			await createCustomRemotesFile([]);
+			await api.listRemotes();
+			await createCustomRemotesFile([
+				{ name: "re-added", url: conanURL }
+			]);
+
+			let remote = (await api.listRemotes()).find(
+				(r) => r.name === "re-added"
+			);
+			expect(remote?.disabled).to.equal(true);
+			expect(remote?.auth).to.equal(undefined);
+
+			await api.enableRemote("re-added");
+
+			remote = (await api.listRemotes()).find(
+				(r) => r.name === "re-added"
+			);
+			expect(remote?.auth).to.deep.equal({ public: true });
 		});
 	});
 

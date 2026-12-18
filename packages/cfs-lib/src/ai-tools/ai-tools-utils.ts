@@ -38,6 +38,27 @@ export function escapeBlockComment(text: string): string {
 	return text.replace(/\*\//g, "*\\/");
 }
 
+/**
+ * Describes the compilation target (SoC, core and accelerator) as lines
+ * suitable for inclusion in a C-style block comment.
+ *
+ * @param target - The target being compiled for.
+ * @returns The comment lines, each prefixed with ` * ` and newline terminated.
+ */
+export function formatTargetComment(target: {
+	Soc?: string;
+	Core?: string;
+	Accelerator?: string | null;
+}): string {
+	return [
+		" * Target:",
+		` *   SoC: ${escapeBlockComment(target.Soc ?? "unknown")}`,
+		` *   Core: ${escapeBlockComment(target.Core ?? "unknown")}`,
+		` *   Accelerator: ${escapeBlockComment(target.Accelerator ?? "unknown")}`,
+		""
+	].join("\n");
+}
+
 export function getCFSCachePath(cfsVersion: string): string {
 	return path.resolve(
 		os.homedir(),
@@ -57,6 +78,16 @@ function convertToHttpUrl(input: string): URL | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+/**
+ * Returns the model file name from a local path or HTTP(S) URL,
+ * ignoring any query string or fragment for URLs. Local paths are
+ * left untouched, consistent with {@link resolveSource}.
+ */
+export function getModelFileName(input: string): string {
+	const url = convertToHttpUrl(input);
+	return path.basename(url ? url.pathname : input);
 }
 
 export async function resolveSource(

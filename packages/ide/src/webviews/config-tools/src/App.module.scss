@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024 Analog Devices, Inc.
+ * Copyright (c) 2024, 2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,8 +15,9 @@
 .appContainer {
 	display: grid;
 	grid-template-columns: 48px 1fr;
-	grid-template-rows: 40px 1fr;
-	height: 100%;
+	grid-template-rows: 40px minmax(0, 1fr);
+	overflow: hidden;
+	height: 100vh;
 
 	--sliding-panel-vertical-offset: 40px;
 

@@ -72,9 +72,9 @@ CFS considers the SDK and extension compatible when:
 - The SDK minor version is the same or higher than the extension minor version. For example, extension 2.1.x requires SDK 2.1.x or higher, and is not compatible with SDK 2.0.x or any 1.x.x version.
 - Patch versions do not affect compatibility. For example, extension 2.0.1 and SDK 2.0.0 are compatible.
 
-| Extension version | Compatible SDK versions              | Not compatible                             |
-| ----------------- | ------------------------------------ | ------------------------------------------ |
-| **X.Y.Z**         | **X.N.\*** where **N ≥ Y**            | **X.N.\*** where **N < Y**, or any version with a major other than **X** |
+| Extension version | Compatible SDK versions | Not compatible |
+| --- | --- | --- |
+| **X.Y.Z** | **X.N.\*** where **N ≥ Y** | **X.N.\*** where **N < Y**, or any version with a major other than **X** |
 
 !!! info "Check the installed extension version"
     Open the **Extensions** panel in VS Code and select **CodeFusion Studio**. The installed version is shown at the top of the details panel.

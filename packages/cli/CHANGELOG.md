@@ -2,6 +2,24 @@
 
 # Release Notes
 
+## 2.5.0
+
+### ✨ New Features
+- **`cfsutil pkg git-remote setup`:** New command that adds the `cfspkg://` Git remote helper to your `PATH`, so `west update` can resolve `cfspkg://` URLs in your `west.yml` outside the CFS Terminal. Without a flag, it prints the location of the helper. With `--bash`, `--zsh`, or `--powershell`, it prints a script that adds the helper to your `PATH`.
+- **`cfsutil autocomplete`:** New command that shows how to set up Tab completion of `cfsutil` and `cfs` commands and flags in bash, zsh, or PowerShell 7 or later. Pass a shell name to show the steps for that shell. Use `-r`/`--refresh-cache` to update completion after a CodeFusion Studio update adds or removes commands or flags.
+- **Mistyped commands:** When you enter an unknown command, `cfsutil` suggests the closest matching command and asks whether to run it.
+- **[Vela backend for Ethos NPUs](https://developer.analog.com/docs/codefusion-studio/latest/user-guide/cfsutil/ai/build/#ethos-npu-vela-backend):** `cfsutil ai build --backend vela` compiles TensorFlow Lite models for the Arm Ethos-U NPUs on [supported Alif processors](https://developer.analog.com/docs/codefusion-studio/latest/user-guide/about/supported-ai-model-formats/). The generated header includes the Vela performance summary and per-layer performance.
+- **`cfsutil workspace create` — `--core` flag:** New `-c`/`--core` flag selects the target core when a template supports more than one core for the SoC. If you omit it for such a template, the command fails and lists the supported cores.
+- **`cfsutil ai build`, `cfsutil ai model add` — backend selection:** Backend inference also checks the `--model` file format, and only considers backends for the target that support it. If none does, the command fails.
+- **`cfsutil ai e2e` — RTT capture:** When the workspace outputs its traces over RTT (Real-Time Transfer), omit `--port`. The command captures the output through the RTT telnet server of the J-Link GDB server. `--port` is required only for serial output.
+
+### 🐞 Bug fixes, Minor Improvements
+
+- **`cfsutil ai model add`, `cfsutil ai model update` — model limit warning:** The warning for exceeding the maximum number of active models for a backend respects `--quiet` and appears in `warnings` with `--format json`.
+- **`cfsutil ai model add` — JSON output shape:** With `--format json`, `data` contains `added: true` alongside `model`, so the output reports success as the text output does. Scripts that read `data.model` are unaffected. The JSON response of each `cfsutil ai model` command and of `cfsutil ai workspace create` is documented on its command page.
+- **`cfsutil ai compat` — verbose output:** By default, `cfsutil ai compat` shows a brief line for each issue. Use `-v`/`--verbose` to group issues by category and show severity, technical details, optimization strategies, and optimization opportunities.
+- **`cfsutil workspace create` — missing dependencies:** The command checks for required project plugins. If you select a workspace template and declare no separate projects, you only need a SoC data model if the template uses one. If workspace generation fails, the command tries to delete the partially generated workspace.
+
 ## 2.4.0
 
 ### ✨ New Features

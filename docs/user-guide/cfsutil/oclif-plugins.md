@@ -30,11 +30,11 @@ List installed plugins.
 
 Displays installation properties of a plugin.
 
-| Flag           | Description             |
-|----------------|-------------------------|
-| `-h, --help`   | Show CLI help          |
-| `--json`       | Format output as JSON   |
-| `-v, --verbose`| Show verbose output     |
+| Flag | Description |
+| --- | --- |
+| `-h, --help` | Show CLI help |
+| `--json` | Format output as JSON |
+| `-v, --verbose` | Show verbose output |
 
 !!! example
     ```sh
@@ -70,11 +70,11 @@ Installs a plugin into the CLI from npm or a Git URL. Installation of a user-ins
 
 Links a plugin into the CLI for development. Installation of a linked plugin will override a user-installed or core plugin. If the linked plugin defines a command with the same name as a user-installed or core plugin, the linked version will take priority and override the existing implementation.
 
-| Flag              | Description                                 |
-|-------------------|---------------------------------------------|
-| `-h, --help`   | Show CLI help                                  |
-| `-v, --verbose`   | Show verbose output                         |
-| `--[no-]install`  | Install dependencies after linking plugin   |
+| Flag | Description |
+| --- | --- |
+| `-h, --help` | Show CLI help |
+| `-v, --verbose` | Show verbose output |
+| `--[no-]install` | Install dependencies after linking plugin |
 
 !!! example
     ```sh
@@ -87,10 +87,10 @@ Links a plugin into the CLI for development. Installation of a linked plugin wil
 
 Removes user-installed and linked plugins.
 
-| Flag          | Description                                           |
-|---------------|-------------------------------------------------------|
-| `--hard`      | Also delete node_modules and related files            |
-| `--reinstall` | Reinstall all plugins after uninstalling             |
+| Flag | Description |
+| --- | --- |
+| `--hard` | Also delete node_modules and related files |
+| `--reinstall` | Reinstall all plugins after uninstalling |
 
 ## Uninstall plugin
 

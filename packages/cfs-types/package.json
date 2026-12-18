@@ -3,7 +3,7 @@
 	"publisher": "adi",
 	"description": "Shared TypeScript type definitions for CodeFusion Studio",
 	"author": "Analog Devices, Inc.",
-	"version": "2.4.0",
+	"version": "2.5.0",
 	"scripts": {
 		"lint": "oxlint --max-warnings 5 .",
 		"format-check": "oxfmt --check src/**/*.ts",

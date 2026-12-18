@@ -18,7 +18,7 @@ import {resetStore, store} from '../../state/store';
 import {mockPackageManager} from '../../test-utils/package-manager-mock';
 import {mountPackageManagerComponent} from '../../test-utils/mount';
 
-const target = [{name: 'test_pkg1', version: '2.0.0'}];
+const target = {name: 'test_pkg1', version: '2.0.0'};
 
 describe('UninstallPackageModal', () => {
 	beforeEach(() => {
@@ -31,7 +31,7 @@ describe('UninstallPackageModal', () => {
 		mountPackageManagerComponent(
 			<UninstallPackageModal
 				isOpen
-				packages={target}
+				reference={target}
 				dependents={[]}
 				onClose={cy.stub().as('close')}
 				onConfirm={cy.stub().as('confirm')}
@@ -49,7 +49,7 @@ describe('UninstallPackageModal', () => {
 		mountPackageManagerComponent(
 			<UninstallPackageModal
 				isOpen
-				packages={target}
+				reference={target}
 				dependents={[
 					{name: 'test_pkg_consumer1', version: '1.2.0'},
 					{name: 'test_pkg_consumer2', version: '3.1.0'}
@@ -75,26 +75,11 @@ describe('UninstallPackageModal', () => {
 		);
 	});
 
-	it('offers the opt-out only when the removal is a single package', () => {
-		mountPackageManagerComponent(
-			<UninstallPackageModal
-				isOpen
-				packages={target}
-				dependents={[{name: 'test_pkg_consumer1', version: '1.2.0'}]}
-				onClose={cy.stub().as('close')}
-				onConfirm={cy.stub().as('confirm')}
-			/>
-		);
-
-		// A cascading removal is not a decision to suppress in future.
-		cy.dataTest('uninstall-dont-show-again').should('not.exist');
-	});
-
 	it('closes without uninstalling when cancelled', () => {
 		mountPackageManagerComponent(
 			<UninstallPackageModal
 				isOpen
-				packages={target}
+				reference={target}
 				dependents={[]}
 				onClose={cy.stub().as('close')}
 				onConfirm={cy.stub().as('confirm')}

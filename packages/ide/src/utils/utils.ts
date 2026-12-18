@@ -70,20 +70,6 @@ type CFSTaskFilter = {
   scope?: vscode.WorkspaceFolder;
 };
 
-// Utility to robustly extract a session ID from any input
-export function extractSessionId(input: any): string | undefined {
-  if (!input) return undefined;
-  if (typeof input === "string") return input;
-  if (typeof input === "object") {
-    // Direct id property
-    if (typeof input.id === "string") return input.id;
-    // Nested session object
-    if (input.session && typeof input.session.id === "string")
-      return input.session.id;
-  }
-  return undefined;
-}
-
 import { SoC } from "cfs-ccm-lib";
 import { Deferred } from "./deferred";
 
@@ -355,9 +341,33 @@ export class Utils {
   }
 
   static getSdkPath(): string | undefined {
-    let conf = vscode.workspace.getConfiguration(EXTENSION_ID);
-    let sdkPath: string | undefined = conf.get(SDK_PATH);
-    return sdkPath;
+    const conf = vscode.workspace.getConfiguration(EXTENSION_ID);
+    return conf.get(SDK_PATH);
+  }
+
+  /**
+   * Resolves the interpreter that builds the virtual environment. The CFS SDK
+   * ships one, so a user without a system Python can still set it up.
+   *
+   * @returns the interpreter to create the virtual environment with
+   */
+  static resolveSdkPython(): string {
+    const sdkPath = Utils.getSdkPath();
+    const isWindows = process.platform === "win32";
+    const sdkPython = sdkPath
+      ? path.join(
+          sdkPath,
+          "Tools",
+          "python",
+          isWindows ? "python.exe" : path.join("bin", "python3"),
+        )
+      : undefined;
+
+    if (sdkPython && fs.existsSync(sdkPython)) {
+      return sdkPython;
+    }
+
+    return isWindows ? "python" : "python3";
   }
 
   static async getJlinkExecutablePath(): Promise<string | undefined> {

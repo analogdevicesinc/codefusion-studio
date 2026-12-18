@@ -173,7 +173,7 @@ export default class PinconfigGenerate extends BaseCommand<
     const zephyrTool =
       await toolManager.getInstalledToolById('zephyr');
     if (zephyrTool) {
-      zephyrBase = path.join(zephyrTool.rootPath, 'zephyr');
+      zephyrBase = path.join(zephyrTool.path, 'zephyr');
     }
 
     try {

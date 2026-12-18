@@ -133,7 +133,7 @@ export default class ProjectCreate extends BaseCommand<
     const zephyrTool =
       await toolManager.getInstalledToolById('zephyr');
     const zephyrBase = zephyrTool
-      ? path.join(zephyrTool.rootPath, 'zephyr')
+      ? path.join(zephyrTool.path, 'zephyr')
       : undefined;
 
     try {

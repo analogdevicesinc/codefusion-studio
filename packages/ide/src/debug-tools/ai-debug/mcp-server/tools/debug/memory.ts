@@ -112,7 +112,8 @@ export function registerMemoryTools(
       description:
         "Write a value to a specific memory address on the target device. " +
         "Requires a halted debug session. The write is verified by reading " +
-        "back the written address. Use with caution.",
+        "back the written address. Use with caution. Before calling it, tell " +
+        "the user the address and value and ask the user to confirm.",
       inputSchema: z.object({
         address: z
           .string()

@@ -132,4 +132,9 @@
 	--input-max-width: 120px;
 	--input-height: 16;
 	--corner-radius-round: 5;
+	--type-ramp-base-font-size: #{fonts.$font-size-small};
+
+	& ~ .placeholder {
+		font-size: fonts.$font-size-small;
+	}
 }

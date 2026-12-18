@@ -1,0 +1,5 @@
+{
+	"name": "Invalid Tool - Missing Required Fields",
+	"description": "Missing id, vendor, version fields",
+	"schemaVersion": "2.0"
+}

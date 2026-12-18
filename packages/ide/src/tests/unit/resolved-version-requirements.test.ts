@@ -17,7 +17,6 @@
  */
 
 import { expect } from "chai";
-import { describe, it } from "mocha";
 import type { CfsConfig } from "cfs-types";
 import {
   applyResolvedVersionRequirements,

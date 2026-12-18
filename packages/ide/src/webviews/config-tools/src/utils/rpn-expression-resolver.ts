@@ -249,7 +249,7 @@ function processTemplateString(
 	}
 
 	const match =
-		/\$\{(Control|ControlExists|String|Clock|PinMux|Node):([^}]+)\}/.exec(
+		/\$\{(Control|ControlExists|String|Clock|PinMux|Allocated|Node):([^}]+)\}/.exec(
 			token
 		);
 
@@ -333,6 +333,23 @@ function processTemplateString(
 			}
 
 			return UNCONFIGURED_TEXT;
+		}
+
+		if (operandType === 'Allocated') {
+			const peripheralConfig = (currentConfig as GlobalConfig)
+				.peripheralconfig;
+
+			const isAllocated =
+				typeof peripheralConfig === 'object' &&
+				peripheralConfig !== null &&
+				Object.values(peripheralConfig).some(peripherals =>
+					Object.prototype.hasOwnProperty.call(
+						peripherals,
+						operandValue
+					)
+				);
+
+			return formatOperand(isAllocated ? 1 : 0);
 		}
 
 		if (operandType === 'Node') {
@@ -494,10 +511,12 @@ function baseEvaluateExpression(
 			if (
 				(typeof currentFrequency === 'number' &&
 					currentFrequency >= 0) ||
-				currentFrequency === UNDEFINED_MARKER ||
 				currentFrequency === NOT_COMPUTED_MARKER
 			) {
 				stack.push(currentFrequency);
+			} else {
+				// Always push so the stack stays balanced; an unselected `?` branch discards it.
+				stack.push(UNDEFINED_MARKER);
 			}
 		} else if (token === MATCH_OPERATOR) {
 			const operand2 = stack.pop() as string;

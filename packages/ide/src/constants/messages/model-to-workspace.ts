@@ -45,9 +45,14 @@ export const getCatalog: RequestType<void, unknown> = {
 };
 
 /**
- * paramters: soc;
- * return: record of core to compatibility status
+ * Result of a compatibility check for all cores of a SoC.
  */
+export type CompatibilityCheckResult = {
+  // Core to compatibility status
+  status: Record<string, boolean | "error">;
+  // Core to error message, for cores whose check failed
+  errors: Record<string, string>;
+};
 
 export const runCompatibilityCheck: RequestType<
   {
@@ -56,7 +61,7 @@ export const runCompatibilityCheck: RequestType<
     modelFile: string;
     sampleData?: string;
   },
-  Record<string, boolean | "error">
+  CompatibilityCheckResult
 > = {
   method: "runCompatibilityCheck",
 };

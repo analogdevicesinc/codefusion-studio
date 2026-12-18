@@ -22,7 +22,7 @@ let cachedApi: WebviewApi<any> | undefined;
 
 function getVsCodeApi(): WebviewApi<any> | undefined {
 	if (!cachedApi && window.acquireVsCodeApi) {
-		cachedApi = window.acquireVsCodeApi();
+		cachedApi = window.acquireVsCodeApi() as WebviewApi<any>;
 	}
 
 	return cachedApi;

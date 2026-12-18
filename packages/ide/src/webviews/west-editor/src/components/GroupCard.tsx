@@ -27,6 +27,8 @@ type GroupCardProps = Readonly<{
 	state: GroupState;
 	/** Position in the list, used for the test hooks. */
 	index: number;
+	/** Disables every control that changes the manifest, for a read-only one. */
+	disabled?: boolean;
 	onChange: (state: GroupState) => void;
 }>;
 
@@ -39,6 +41,7 @@ export default function GroupCard({
 	name,
 	state,
 	index,
+	disabled = false,
 	onChange
 }: GroupCardProps) {
 	const l10n = useLocaleContext();
@@ -59,6 +62,7 @@ export default function GroupCard({
 					controlId={`west-editor-group-${index}`}
 					dataTest={`west-editor:group-state-${index}`}
 					size='small'
+					isDisabled={disabled}
 					currentControlValue={state}
 					options={GROUP_STATES.map(value => ({
 						value,

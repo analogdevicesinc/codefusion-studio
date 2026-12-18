@@ -13,7 +13,7 @@
  *
  */
 
-import type { CfsFeature, CfsWorkspace } from "cfs-types";
+import type { CfsTemplateFeature, CfsWorkspace } from "cfs-types";
 import { renderTemplates } from "../../utilities/eta-utils.js";
 import { copyFiles } from "../../utilities/fs-utils.js";
 import { mkdir, writeFile } from "fs/promises";
@@ -29,7 +29,7 @@ export class CfsEtaWorkspaceGenerator {
 	 */
 	constructor(
 		protected pluginPath: string,
-		protected cfsFeature: CfsFeature
+		protected cfsFeature: CfsTemplateFeature
 	) {}
 
 	/**

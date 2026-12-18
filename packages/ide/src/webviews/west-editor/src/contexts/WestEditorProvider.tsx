@@ -21,10 +21,17 @@ import {
 	useState
 } from 'react';
 import {useMessenger} from '@common/contexts/MessengerContext';
-import type {WestManifest, WestYamlProblem} from '@west-editor/types';
+import type {
+	WestEditorAccess,
+	WestManifest,
+	WestYamlProblem
+} from '@west-editor/types';
 import {
+	westEditorAccessChangedNotification,
+	westEditorAccessRequest,
 	westEditorChangedNotification,
 	westEditorRequestMessage,
+	westEditorUnlockRequest,
 	westEditorUpdateRequest
 } from '@west-editor/messages';
 import {useProjectStatuses} from '../hooks/useProjectStatuses';
@@ -54,6 +61,13 @@ export function WestEditorProvider({
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string>();
 	const [problems, setProblems] = useState<WestYamlProblem[]>();
+	const [access, setAccess] = useState<WestEditorAccess>();
+
+	// Read-only until the host says otherwise, so a protected manifest is never
+	// edited on screen before the host would reject the write.
+	const readOnly = access !== 'editable';
+	const readOnlyRef = useRef(readOnly);
+	readOnlyRef.current = readOnly;
 
 	const pendingWrite = useRef<WestManifest>();
 	const writeTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -102,6 +116,37 @@ export function WestEditorProvider({
 		[cancelPendingWrite]
 	);
 
+	const fetchAccess = useCallback(() => {
+		messenger
+			.sendRequest(westEditorAccessRequest, {type: 'extension'})
+			.then(setAccess)
+			.catch(() => {
+				// Keep the last answer; the host still guards every write.
+			});
+	}, [messenger]);
+
+	useEffect(() => {
+		fetchAccess();
+
+		const disposable = messenger.onNotification(
+			westEditorAccessChangedNotification,
+			fetchAccess
+		);
+
+		return () => {
+			disposable.dispose();
+		};
+	}, [messenger, fetchAccess]);
+
+	const unlock = useCallback(() => {
+		messenger
+			.sendRequest(westEditorUnlockRequest, {type: 'extension'})
+			.then(fetchAccess)
+			.catch(e => {
+				setError(e instanceof Error ? e.message : String(e));
+			});
+	}, [messenger, fetchAccess]);
+
 	// The extension notifies us when the document changed somewhere else,
 	// typically the plain text editor opened from the title bar button.
 	useEffect(() => {
@@ -119,6 +164,8 @@ export function WestEditorProvider({
 
 	const updateManifest = useCallback(
 		(next: WestManifest) => {
+			if (readOnlyRef.current) return;
+
 			setManifest(next);
 			setError(undefined);
 			setProblems(undefined);
@@ -163,7 +210,10 @@ export function WestEditorProvider({
 			error,
 			problems,
 			statuses,
-			updateManifest
+			updateManifest,
+			access,
+			readOnly,
+			unlock
 		}),
 		[
 			manifest,
@@ -172,7 +222,10 @@ export function WestEditorProvider({
 			error,
 			problems,
 			statuses,
-			updateManifest
+			updateManifest,
+			access,
+			readOnly,
+			unlock
 		]
 	);
 

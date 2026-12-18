@@ -29,9 +29,12 @@
 	margin: layout.$border-width-1;
 
 	&.active {
-		margin: 0px;
-		border-radius: layout.$border-radius-2;
-		border: layout.$border-width-2 solid colors.$active-border;
+		border-color: var(
+			--vscode-contrastActiveBorder,
+			#{colors.$active-border}
+		);
+		box-shadow: inset 0 0 0 layout.$border-width-1
+			var(--vscode-contrastActiveBorder, #{colors.$active-border});
 	}
 }
 
@@ -54,7 +57,8 @@
 	align-items: flex-start;
 	gap: layout.$spacing-3;
 	flex: 1 0 0;
-	border-left: layout.$border-width-1 solid colors.$default-border;
+	border-left: layout.$border-width-1 solid
+		var(--vscode-contrastBorder, #{colors.$default-border});
 }
 
 .cardHeader {
@@ -137,7 +141,8 @@
 	gap: layout.$spacing-3;
 	align-self: stretch;
 	border-radius: layout.$border-radius-2;
-	border: layout.$border-width-1 solid colors.$default-border;
+	border: layout.$border-width-1 solid
+		var(--vscode-contrastBorder, #{colors.$default-border});
 }
 
 .packageDetailsRow {

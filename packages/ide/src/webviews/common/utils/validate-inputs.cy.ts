@@ -70,4 +70,28 @@ describe('generateValidationErrorType', () => {
 			})
 		).to.equal(controlErrorTypes.minVal);
 	});
+
+	it('accepts integer values aligned to the increment from the minimum', () => {
+		expect(
+			generateValidationErrorType({
+				content: '15',
+				controlType: 'integer',
+				minVal: 5,
+				increment: 10,
+				base: 'Decimal'
+			})
+		).to.equal(undefined);
+	});
+
+	it('rejects integer values not aligned to the increment from the minimum', () => {
+		expect(
+			generateValidationErrorType({
+				content: '14',
+				controlType: 'integer',
+				minVal: 5,
+				increment: 10,
+				base: 'Decimal'
+			})
+		).to.equal(controlErrorTypes.increment);
+	});
 });

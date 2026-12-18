@@ -55,10 +55,13 @@ export interface CfsWorkspace extends Record<string, unknown> {
 	 * Project specific settings
 	 */
 	projects?: Partial<CfsProject>[];
+	/**
+	 * The core targeted by a single-core workspace template, if applicable
+	 */
+	coreId?: string;
 }
 
 export type AIModelCfsWorkspace = CfsWorkspace & {
 	modelFile: string;
 	sampleData?: string;
-	coreId?: string;
 };

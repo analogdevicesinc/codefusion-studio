@@ -21,7 +21,11 @@ import {
 	DeleteIcon,
 	Tooltip
 } from 'cfs-react-library';
-import {SUPPORTED_MODES} from '../../../firewall-data';
+import {
+	formatAccessModeBadgeLabel,
+	getInitiatorBadgeModeIds
+} from '../../../firewall-data';
+import {findFirewallZoneAccessModeId} from '../../constants';
 import type {FirewallZoneAccessModeId} from '../../../../../types/firewall';
 import styles from './firewall-group-list.module.scss';
 
@@ -30,6 +34,7 @@ type FirewallChildRowProps = {
 	readonly child: string;
 	readonly displayName: string;
 	readonly hasModes: boolean;
+	readonly supportedAccessModes: readonly string[];
 	readonly accessModes: Record<FirewallZoneAccessModeId, boolean>;
 	readonly isActiveResponder: boolean;
 	readonly configureTooltip: string;
@@ -44,6 +49,7 @@ function FirewallChildRow({
 	child,
 	displayName,
 	hasModes,
+	supportedAccessModes,
 	accessModes,
 	isActiveResponder,
 	configureTooltip,
@@ -61,16 +67,26 @@ function FirewallChildRow({
 			<span className={styles.nameCell}>{displayName}</span>
 			{hasModes ? (
 				<span className={styles.modesCell}>
-					{SUPPORTED_MODES.map(({id, label}) => (
-						<Badge
-							key={id}
-							className={styles.modeBadge}
-							appearance={accessModes[id] ? 'secondary' : 'active'}
-							dataTest={`firewall-zones:manage-firewalls:mode-${parent}-${child}-${label}`}
-						>
-							{label}
-						</Badge>
-					))}
+					{getInitiatorBadgeModeIds(supportedAccessModes).map(
+						modeId => {
+							const label = formatAccessModeBadgeLabel(modeId);
+							const zoneModeId = findFirewallZoneAccessModeId(modeId);
+							// Modes outside the four zone permissions have no checked state.
+							const isPermitted =
+								zoneModeId === undefined || accessModes[zoneModeId];
+
+							return (
+								<Badge
+									key={modeId}
+									className={styles.modeBadge}
+									appearance={isPermitted ? 'secondary' : 'active'}
+									dataTest={`firewall-zones:manage-firewalls:mode-${parent}-${child}-${label}`}
+								>
+									{label}
+								</Badge>
+							);
+						}
+					)}
 				</span>
 			) : null}
 			<div className={styles.actionsCell}>

@@ -23,9 +23,12 @@ import {
   CfsVariableResolver,
   MsdkTaskStrategy,
   type ShellEnvOptions,
+  type VariableResolver,
   ZephyrTaskStrategy,
   checkIfFileExists,
   getZephyrSdkPath,
+  hasZephyrProject,
+  isZephyrFirmwarePlatform,
   readJsonFile
 } from 'cfs-lib';
 import fs from 'node:fs';
@@ -113,14 +116,22 @@ export class CliTaskProvider {
       process.env.JLINK_PATH ??
       undefined;
 
-    // Zephyr base: custom workspace or default from zephyr tool
+    // Zephyr base: custom workspace or default from zephyr tool. The
+    // zephyr tool is only looked up when the effective settings (user,
+    // workspace or loaded project) or any workspace project are Zephyr,
+    // so non-Zephyr workspaces don't warn about it missing.
     let zephyrBase: string | undefined;
     const customZephyrWorkspace = this.configResolver.get(
       'cfs.zephyr.workspace.path'
     );
     if (customZephyrWorkspace) {
       zephyrBase = customZephyrWorkspace;
-    } else {
+    } else if (
+      isZephyrFirmwarePlatform(
+        this.configResolver.get('cfs.project.firmwarePlatform')
+      ) ||
+      hasZephyrProject(this.workspacePath)
+    ) {
       const zephyrPath = await this.toolManager.getToolPath('zephyr');
       if (zephyrPath) {
         zephyrBase = path.join(zephyrPath, 'zephyr');
@@ -340,73 +351,51 @@ export class CliTaskProvider {
 
   /**
    * Create a resolver for ${command:COMMAND} variables.
-   * @param value - Input string potentially containing ${command:...} variables.
-   * @returns Resolved string with ${command:...} variables replaced.
    * This resolver is separate because it requires asynchronous resolution of commands.
+   * @returns Resolver returning the command result, or `undefined` for other tokens and unresolvable commands.
    */
-  private createCommandVariableResolver(): (
-    value: string
-  ) => Promise<string> {
+  private createCommandVariableResolver(): VariableResolver {
     const commandProvider = this.createCommandProvider();
-    return async (value: string) => {
-      const matches = [...value.matchAll(/\${command:([^}]+)}/g)];
-      let result = value;
-
-      for (const match of matches) {
-        const [fullMatch, command] = match;
-        const resolved = await commandProvider(command);
-        if (resolved !== undefined) {
-          result = result.replaceAll(fullMatch, resolved);
-        }
-      }
-
-      return result;
-    };
+    return ({name, argument}) =>
+      name === 'command' && argument !== undefined
+        ? commandProvider(argument)
+        : undefined;
   }
 
   /**
    * Create a resolver for ${config:KEY} variables.
-   * @param value - Input string potentially containing ${config:...} variables.
-   * @returns Resolved string with ${config:...} variables replaced.
    * This resolver is separate because it accesses the config resolver to resolve values.
+   * @returns Resolver returning the config value, or `undefined` for other tokens and unknown keys.
    */
-  private createConfigVariableResolver(): (value: string) => string {
-    return (value: string) =>
-      value.replaceAll(/\${config:([^}]+)}/g, (fullMatch, key) => {
-        const resolved = this.configResolver.get(key);
-        return resolved ?? fullMatch;
-      });
+  private createConfigVariableResolver(): VariableResolver {
+    return ({name, argument}) =>
+      name === 'config' && argument !== undefined
+        ? this.configResolver.get(argument)
+        : undefined;
   }
 
   /**
    * Create a resolver for ${env:VAR} variables.
-   * @param value - Input string potentially containing ${env:...} variables.
-   * @returns Resolved string with ${env:...} variables replaced.
    * This resolver is separate because it accesses environment variables to resolve values.
-
+   * @returns Resolver returning the environment variable, or `undefined` for other tokens and unset variables.
    */
-  private createEnvVariableResolver(): (value: string) => string {
-    return (value: string) =>
-      value.replaceAll(/\${env:([^}]+)}/g, (fullMatch, varName) => {
-        const envValue = process.env[varName];
-        return envValue ?? fullMatch;
-      });
+  private createEnvVariableResolver(): VariableResolver {
+    return ({name, argument}) =>
+      name === 'env' && argument !== undefined
+        ? process.env[argument]
+        : undefined;
   }
 
   /**
-   * Create a resolver for VS Code predefined variables in CLI context.
-   * @param value - Input string potentially containing predefined variables.
-   * @returns Resolved string with predefined variables replaced.
+   * Create a resolver for VS Code predefined variables in CLI context, e.g. ${userHome} or ${/}.
    * This resolver is separate because it handles a specific set of variables that are commonly used in task definitions, and it accesses the environment variable provider to resolve them.
+   * @returns Resolver returning the predefined variable value, or `undefined` for other tokens.
    */
-  private createPredefinedVariableResolver(): (
-    value: string
-  ) => string {
-    return (value: string) =>
-      value.replaceAll(/\${([/A-Za-z]+)}/g, (fullMatch, varName) => {
-        const resolved = this.envVarProvider.resolve(varName);
-        return resolved ?? fullMatch;
-      });
+  private createPredefinedVariableResolver(): VariableResolver {
+    return ({name, argument}) =>
+      argument === undefined
+        ? this.envVarProvider.resolve(name)
+        : undefined;
   }
 
   /**
@@ -443,20 +432,15 @@ export class CliTaskProvider {
 
   /**
    * Create a resolver for ${workspaceFolder} variables.
-   * @param workspacePath - Absolute path to the workspace folder.
-   * @returns Resolver function for workspace folder variables.
    * This resolver is separate because it may need to be updated dynamically
    * if the workspace folder context changes (e.g., when running tasks from different project folders).
+   * @returns Resolver returning the current workspace folder, or `undefined` for other tokens.
    */
-  private createWorkspaceFolderVariableResolver(): (
-    value: string
-  ) => string {
-    return (value: string) =>
-      value.replaceAll(
-        // eslint-disable-next-line no-template-curly-in-string
-        '${workspaceFolder}',
-        this.variableResolverWorkspaceFolder
-      );
+  private createWorkspaceFolderVariableResolver(): VariableResolver {
+    return ({name, argument}) =>
+      name === 'workspaceFolder' && argument === undefined
+        ? this.variableResolverWorkspaceFolder
+        : undefined;
   }
 
   /**

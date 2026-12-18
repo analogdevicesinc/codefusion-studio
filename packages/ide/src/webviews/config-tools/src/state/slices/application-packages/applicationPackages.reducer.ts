@@ -13,7 +13,10 @@
  *
  */
 import {createSlice, type PayloadAction} from '@reduxjs/toolkit';
-import {type ApplicationPackage} from '../../../types/application-packages';
+import {
+	type ApplicationPackage,
+	type ImageFileSize
+} from '../../../types/application-packages';
 
 type ApplicationPackagesState = {
 	applicationPackages: ApplicationPackage[];
@@ -75,6 +78,24 @@ const applicationPackagesSlice = createSlice({
 				Object.assign(pkg, payload.updates);
 			}
 		},
+		/**
+		 * Applies loaded image binary file sizes. Not persisted, as sizes
+		 * are derived from the binary files on disk.
+		 */
+		setImageFileSizes(
+			state,
+			{payload}: PayloadAction<ImageFileSize[]>
+		) {
+			for (const {packageId, imageId, binFileSize} of payload) {
+				const image = state.applicationPackages
+					.find(pkg => pkg.id === packageId)
+					?.images?.find(img => img.id === imageId);
+
+				if (image) {
+					image.binFileSize = binFileSize;
+				}
+			}
+		},
 		clearSignKeyReferences(state, {payload}: PayloadAction<string>) {
 			for (const pkg of state.applicationPackages) {
 				if (pkg.signKey === payload) {
@@ -98,6 +119,7 @@ export const {
 	removeApplicationPackage,
 	setActivePackageId,
 	updateApplicationPackage,
+	setImageFileSizes,
 	clearSignKeyReferences
 } = applicationPackagesSlice.actions;
 

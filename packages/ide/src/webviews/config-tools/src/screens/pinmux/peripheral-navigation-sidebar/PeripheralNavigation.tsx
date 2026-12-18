@@ -34,6 +34,9 @@ import {getFixedFunctionPins} from '../../../utils/soc-pins';
 import {filterSignals} from '../utils/filters';
 import {getPeripheralList} from '../../../utils/soc-peripherals';
 import {pinInConflict} from '../../../utils/pin-error';
+import {getCollator} from '@common/utils/collation';
+
+const collator = getCollator('natural', 'en');
 
 const emptySignals = [] as Array<
 	FormattedPeripheralSignal & {
@@ -169,12 +172,7 @@ function PeripheralNavigation() {
 						)
 					};
 				})
-				.sort((a, b) =>
-					a.name.localeCompare(b.name, 'en', {
-						numeric: true,
-						sensitivity: 'base'
-					})
-				),
+				.sort((a, b) => collator.compare(a.name, b.name)),
 		[filteredPeripherals]
 	);
 

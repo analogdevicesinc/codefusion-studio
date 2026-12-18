@@ -13,15 +13,25 @@
  *
  */
 
+// Must be imported first: installs the messenger mock before the
+// webview modules request their startup data.
+import {setupWorkspaceCreationMock} from '../../test-utils/messenger-mocks';
+import {NO_RESPONSE} from '@common/test-utils/messenger-mock';
+import {
+	getPluginPropertiesRequest,
+	getPluginsRequest
+} from '@constants/messages/workspace-creation-messages';
 import {store} from '../../state/store';
 import {setActiveScreen} from '../../state/slices/app-context/appContext.reducer';
 import {navigationItems} from '../../common/constants/navigation';
 import {
 	setCoreConfig,
 	setCoresInitialState,
+	setCurrentCoreConfigStep,
 	setCoreToConfigId,
 	setSelectedBoardPackage,
-	setSelectedSoc
+	setSelectedSoc,
+	toggleCoreEnabled
 } from '../../state/slices/workspace-config/workspace-config.reducer';
 import WrkspFooter from '../../components/WrkspFooter/WrkspFooter';
 import CoreConfig from './CoreConfig';
@@ -282,14 +292,35 @@ function TestComponent() {
 
 const zephyrPluginCardId = 'coreConfig:card:MAX32690_zephyr.plugin';
 
+/**
+ * Fills the required fields of the plugin form that have no default value.
+ *
+ * @param projectName - The project name to enter
+ */
+function fillRequiredFields(projectName: string) {
+	cy.dataTest(
+		'core-config:dynamic-form:control-ProjectName-control-input'
+	)
+		.shadow()
+		.find('input')
+		.clear()
+		.type(projectName);
+	cy.dataTest(
+		'core-config:dynamic-form:control-ZephyrBoardName-control-input'
+	)
+		.shadow()
+		.find('input')
+		.clear()
+		.type('board');
+}
+
 describe('Core Configuration Screen', () => {
 	beforeEach(() => {
 		cy.viewport(820, 600);
-		localStorage.setItem('plugins', JSON.stringify(mockedPlugins));
-		localStorage.setItem(
-			'pluginsProperties',
-			JSON.stringify(mockedPluginProperties)
-		);
+		setupWorkspaceCreationMock({
+			[getPluginsRequest.method]: mockedPlugins,
+			[getPluginPropertiesRequest.method]: mockedPluginProperties
+		});
 	});
 
 	it('Should show field error based on validation rules', () => {
@@ -397,12 +428,6 @@ describe('Core Configuration Screen', () => {
 	});
 
 	it('Should show NotificationError based on validation rules', () => {
-		cy.log(localStorage.getItem('plugins') ?? 'no plugins found');
-		cy.log(
-			localStorage.getItem('pluginsProperties') ??
-				'no plugin properties found'
-		);
-
 		const testStore = {...store};
 		testStore.dispatch(setActiveScreen(navigationItems.coreConfig));
 		testStore.dispatch(setSelectedSoc('MAX32690'));
@@ -590,10 +615,10 @@ describe('Core Configuration Screen', () => {
 	});
 
 	it('Should show only the compatible version when a newer version targets a different package', () => {
-		localStorage.setItem(
-			'plugins',
-			JSON.stringify(multiVersionPlugins)
-		);
+		setupWorkspaceCreationMock({
+			[getPluginsRequest.method]: multiVersionPlugins,
+			[getPluginPropertiesRequest.method]: mockedPluginProperties
+		});
 
 		const testStore = {...store};
 		testStore.dispatch(setActiveScreen(navigationItems.coreConfig));
@@ -618,6 +643,240 @@ describe('Core Configuration Screen', () => {
 			cy.dataTest('coreConfig:card:MAX32690_MultiVer.plugin')
 				.should('have.length', 1)
 				.and('contain.text', 'v1.0.0');
+		});
+	});
+
+	it('should keep the plugin of a core that was selected before going back', () => {
+		const testStore = {...store};
+		testStore.dispatch(setActiveScreen(navigationItems.coreConfig));
+		testStore.dispatch(setSelectedSoc('MAX32690'));
+		testStore.dispatch(
+			setSelectedBoardPackage({boardId: '', packageId: 'wlp'})
+		);
+		testStore.dispatch(
+			setCoresInitialState(['Arm Cortex-M4F', 'RISC-V'])
+		);
+		testStore.dispatch(toggleCoreEnabled('RISC-V'));
+
+		// The first core is configured already
+		testStore.dispatch(
+			setCoreConfig({
+				id: 'Arm Cortex-M4F',
+				config: {
+					pluginId: mockedPlugins[0].pluginId,
+					pluginVersion: mockedPlugins[0].pluginVersion,
+					firmwarePlatform: mockedPlugins[0].firmwarePlatform,
+					platformConfig: {
+						ProjectName:
+							mockedPlugins[0].properties.project[0].default,
+						BuildSystem:
+							mockedPlugins[0].properties.project[1].default,
+						ZephyrBoardName:
+							mockedPlugins[0].properties.project[2].default,
+						KConfigFlags:
+							mockedPlugins[0].properties.project[3].default,
+						CMakeArgs: mockedPlugins[0].properties.project[4].default
+					}
+				}
+			})
+		);
+
+		// Configure the second core
+		testStore.dispatch(setCurrentCoreConfigStep(1));
+		testStore.dispatch(setCoreToConfigId('RISC-V'));
+
+		cy.mount(<TestComponent />, testStore);
+
+		cy.dataTest('coreConfig:card:MAX32690_MSDK.plugin').click();
+		fillRequiredFields('RvProject');
+
+		cy.log('Going back to the first core and returning');
+
+		cy.dataTest('wrksp-footer:back-btn').click();
+		cy.dataTest('core-config:header:CM4').should('exist');
+		cy.dataTest('wrksp-footer:continue-btn').click();
+
+		cy.dataTest('core-config:header:RV').should('exist');
+		cy.dataTest(
+			'core-config:dynamic-form:control-ProjectName-control-input'
+		)
+			.shadow()
+			.find('input')
+			.should('have.value', 'RvProject');
+	});
+
+	it('should keep the plugin of the first core when going back to the cores selection', () => {
+		const testStore = {...store};
+		testStore.dispatch(setActiveScreen(navigationItems.coreConfig));
+		testStore.dispatch(setSelectedSoc('MAX32690'));
+		testStore.dispatch(
+			setSelectedBoardPackage({boardId: '', packageId: 'wlp'})
+		);
+		testStore.dispatch(setCoresInitialState(['Arm Cortex-M4F']));
+		testStore.dispatch(setCoreToConfigId('Arm Cortex-M4F'));
+
+		cy.mount(<TestComponent />, testStore);
+
+		cy.dataTest(zephyrPluginCardId).click();
+		fillRequiredFields('M4Project');
+
+		cy.dataTest('wrksp-footer:back-btn').click();
+
+		cy.wrap(testStore).should(currentStore => {
+			const core =
+				currentStore.getState().workspaceConfigReducer.cores[
+					'Arm Cortex-M4F'
+				];
+
+			expect(core.pluginId).to.equal(mockedPlugins[0].pluginId);
+			expect(core.platformConfig.ProjectName).to.equal('M4Project');
+		});
+	});
+
+	it('should not keep an incomplete configuration when going back', () => {
+		const testStore = {...store};
+		testStore.dispatch(setActiveScreen(navigationItems.coreConfig));
+		testStore.dispatch(setSelectedSoc('MAX32690'));
+		testStore.dispatch(
+			setSelectedBoardPackage({boardId: '', packageId: 'wlp'})
+		);
+		testStore.dispatch(setCoresInitialState(['Arm Cortex-M4F']));
+		testStore.dispatch(setCoreToConfigId('Arm Cortex-M4F'));
+
+		cy.mount(<TestComponent />, testStore);
+
+		// The required project name is empty
+		cy.dataTest(zephyrPluginCardId).click();
+		cy.dataTest(
+			'core-config:dynamic-form:control-ProjectName-control-input'
+		).should('exist');
+
+		cy.dataTest('wrksp-footer:back-btn').click();
+
+		// The core would be shown as configured otherwise
+		cy.wrap(testStore).should(currentStore => {
+			expect(
+				currentStore.getState().workspaceConfigReducer.cores[
+					'Arm Cortex-M4F'
+				].pluginId
+			).to.equal('');
+		});
+	});
+
+	it('should ignore the configuration of another core when going back while the form is loading', () => {
+		let isZephyrPropertiesPending = false;
+
+		setupWorkspaceCreationMock({
+			[getPluginsRequest.method]: mockedPlugins,
+			[getPluginPropertiesRequest.method]: (message: {
+				params: {pluginInfo: {pluginId: string}};
+			}) =>
+				isZephyrPropertiesPending &&
+				message.params.pluginInfo.pluginId ===
+					mockedPlugins[0].pluginId
+					? NO_RESPONSE
+					: mockedPluginProperties
+		});
+
+		const testStore = {...store};
+		testStore.dispatch(setActiveScreen(navigationItems.coreConfig));
+		testStore.dispatch(setSelectedSoc('MAX32690'));
+		testStore.dispatch(
+			setSelectedBoardPackage({boardId: '', packageId: 'wlp'})
+		);
+		testStore.dispatch(
+			setCoresInitialState(['Arm Cortex-M4F', 'RISC-V'])
+		);
+		testStore.dispatch(toggleCoreEnabled('RISC-V'));
+
+		// The first core is configured with another plugin than the second one
+		testStore.dispatch(
+			setCoreConfig({
+				id: 'Arm Cortex-M4F',
+				config: {
+					pluginId: mockedPlugins[0].pluginId,
+					pluginVersion: mockedPlugins[0].pluginVersion,
+					firmwarePlatform: mockedPlugins[0].firmwarePlatform,
+					platformConfig: {ProjectName: 'M4Project'}
+				}
+			})
+		);
+		testStore.dispatch(setCurrentCoreConfigStep(1));
+		testStore.dispatch(setCoreToConfigId('RISC-V'));
+
+		cy.mount(<TestComponent />, testStore);
+
+		cy.dataTest('coreConfig:card:MAX32690_MSDK.plugin').click();
+		fillRequiredFields('RvProject');
+
+		cy.log('The form of the first core never finishes loading').then(
+			() => {
+				isZephyrPropertiesPending = true;
+			}
+		);
+
+		cy.dataTest('wrksp-footer:back-btn').click();
+		cy.dataTest('core-config:header:CM4').should('exist');
+		cy.dataTest('wrksp-footer:back-btn').click();
+
+		cy.wrap(testStore).should(currentStore => {
+			const core =
+				currentStore.getState().workspaceConfigReducer.cores[
+					'Arm Cortex-M4F'
+				];
+
+			expect(core.pluginId).to.equal(mockedPlugins[0].pluginId);
+			expect(core.platformConfig.ProjectName).to.equal('M4Project');
+		});
+	});
+
+	it('should not keep the previous plugin when going back while the properties of the new plugin are loading', () => {
+		let isBaremetalPropertiesPending = false;
+
+		setupWorkspaceCreationMock({
+			[getPluginsRequest.method]: mockedPlugins,
+			[getPluginPropertiesRequest.method]: (message: {
+				params: {pluginInfo: {pluginId: string}};
+			}) =>
+				isBaremetalPropertiesPending &&
+				message.params.pluginInfo.pluginId ===
+					mockedPlugins[1].pluginId
+					? NO_RESPONSE
+					: mockedPluginProperties
+		});
+
+		const testStore = {...store};
+		testStore.dispatch(setActiveScreen(navigationItems.coreConfig));
+		testStore.dispatch(setSelectedSoc('MAX32690'));
+		testStore.dispatch(
+			setSelectedBoardPackage({boardId: '', packageId: 'wlp'})
+		);
+		testStore.dispatch(setCoresInitialState(['Arm Cortex-M4F']));
+		testStore.dispatch(setCoreToConfigId('Arm Cortex-M4F'));
+
+		cy.mount(<TestComponent />, testStore);
+
+		// A complete configuration of the first plugin
+		cy.dataTest(zephyrPluginCardId).click();
+		fillRequiredFields('M4Project');
+
+		cy.log(
+			'The properties of the second plugin never finish loading'
+		).then(() => {
+			isBaremetalPropertiesPending = true;
+		});
+
+		cy.dataTest('coreConfig:card:MAX32690_Baremetal.plugin').click();
+		cy.dataTest('wrksp-footer:back-btn').click();
+
+		// The configuration of the first plugin must not be saved, because
+		// the second plugin is the one that is selected
+		cy.wrap(testStore).should(currentStore => {
+			expect(
+				currentStore.getState().workspaceConfigReducer.cores[
+					'Arm Cortex-M4F'
+				].pluginId
+			).to.equal('');
 		});
 	});
 });

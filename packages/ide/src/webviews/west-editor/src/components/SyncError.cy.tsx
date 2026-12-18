@@ -56,7 +56,9 @@ function mountError(
 					loading: false,
 					error,
 					problems,
-					updateManifest: cy.stub()
+					readOnly: false,
+					updateManifest: cy.stub(),
+					unlock: cy.stub()
 				}}
 			>
 				<LocalizationProvider namespace='west-editor'>

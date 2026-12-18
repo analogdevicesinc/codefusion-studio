@@ -23,6 +23,9 @@ import type {FormattedPeripheralSignal} from '@common/types/soc';
 import ConflictIcon from '../../../../common/icons/Conflict';
 import Accordion from '@common/components/accordion/Accordion';
 import styles from '@common/components/accordion/Accordion.module.scss';
+import {getCollator} from '@common/utils/collation';
+
+const collator = getCollator('natural', 'en');
 
 type PeripheralProps = Readonly<{
 	isOpen: boolean;
@@ -59,10 +62,7 @@ function Peripheral({
 	);
 
 	const sortedSignals = [...signals].sort((a, b) =>
-		a.name.localeCompare(b.name, 'en', {
-			numeric: true,
-			sensitivity: 'base'
-		})
+		collator.compare(a.name, b.name)
 	);
 
 	useEffect(() => {

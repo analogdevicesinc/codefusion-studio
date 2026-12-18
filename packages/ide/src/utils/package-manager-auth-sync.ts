@@ -24,8 +24,12 @@ import {
   getAuthSignature,
 } from "../services/auth-service";
 import { syncPackageManagerCredentials } from "./package-manager";
-import { isLoggedInStatusType } from "../constants/messages/package-manager-messages";
+import {
+  isLoggedInStatusType,
+  packageListRefreshingType,
+} from "../constants/messages/package-manager-messages";
 import { logger } from "./logger";
+import { packageManagerAuthNotifications } from "./package-manager-auth-notifications";
 import type { PackageCatalogService } from "./package-catalog";
 import { PackageManagerRemotesWatcher } from "../providers/package-manager-remotes-file-watcher";
 
@@ -56,18 +60,30 @@ export function registerPackageManagerAuthSync(
   let appliedSignature = initialSignature;
   let catalogSignature = initialSignature;
   let broadcastSignature: string | undefined;
+  // The latest session loaded, which may still be syncing
+  let seenSignature: string | undefined;
+  // Numbers the session loads, so a webview knows which status ends its refresh
+  let generation = 0;
   let syncQueue = Promise.resolve();
+  packageManagerAuthNotifications.reset();
 
-  const broadcastLoggedInStatus = (session: TokenAuthSession | undefined) => {
+  const broadcastLoggedInStatus = (
+    session: TokenAuthSession | undefined,
+    refreshGeneration?: number,
+  ) => {
     const signature = getAuthSignature(session);
-    if (signature === broadcastSignature) {
+    // A status that ends a refresh is sent even when the session is unchanged
+    if (signature === broadcastSignature && refreshGeneration === undefined) {
       return;
     }
     broadcastSignature = signature;
-    messenger.sendNotification(isLoggedInStatusType, BROADCAST, {
+    const status = {
       loggedIn: Boolean(session),
       authSignature: signature,
-    });
+      generation: refreshGeneration,
+    };
+    packageManagerAuthNotifications.recordStatus(status);
+    messenger.sendNotification(isLoggedInStatusType, BROADCAST, status);
   };
 
   const syncCredentials = async ({
@@ -116,11 +132,32 @@ export function registerPackageManagerAuthSync(
 
   context.subscriptions.push(
     authService.onDidLoadSession((event) => {
+      // A login or logout shows the refresh right away; the sync below takes
+      // a while. Compared with the latest session loaded, so a logout during
+      // a login's sync counts too. The first load at startup shows nothing.
+      const previous = seenSignature ?? broadcastSignature;
+      seenSignature = event.signature;
+      const refreshGeneration =
+        previous !== undefined && event.signature !== previous
+          ? ++generation
+          : undefined;
+      if (refreshGeneration !== undefined) {
+        const refreshing = {
+          authSignature: event.signature,
+          generation: refreshGeneration,
+        };
+        packageManagerAuthNotifications.recordRefreshing(refreshing);
+        messenger.sendNotification(
+          packageListRefreshingType,
+          BROADCAST,
+          refreshing,
+        );
+      }
       // Serialize so a sync always sees the signature applied by the previous one
       syncQueue = syncQueue
         .then(() => resetCatalog(event))
         .then(() => syncCredentials(event))
-        .then(() => broadcastLoggedInStatus(event.session));
+        .then(() => broadcastLoggedInStatus(event.session, refreshGeneration));
     }),
   );
 

@@ -53,7 +53,8 @@
 	flex: 1;
 	min-width: 0;
 	padding: layout.$spacing-5;
-	border-left: layout.$border-width-1 solid colors.$default-border;
+	border-left: layout.$border-width-1 solid
+		var(--vscode-contrastBorder, #{colors.$default-border});
 }
 
 .header {

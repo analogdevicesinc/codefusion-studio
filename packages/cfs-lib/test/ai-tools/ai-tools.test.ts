@@ -81,6 +81,121 @@ describe("AIToolsPlugin", () => {
 		});
 	});
 
+	describe("resolveVelaAccelerator", () => {
+		const makeVelaTarget = (
+			soc: string,
+			core: string,
+			accelerator: string
+		): AiBackend["Targets"][number] => ({
+			Hardware: { Soc: soc, Core: core, Accelerator: accelerator },
+			FirmwarePlatform: null
+		});
+
+		const vela: AiBackend = {
+			Name: "vela",
+			Description: "Arm Vela compiler for Ethos NPU",
+			AdvancedTools: false,
+			Formats: [".tflite"],
+			Package: "cfs-lib",
+			Module: "vela",
+			MaxModels: 1,
+			Targets: [
+				makeVelaTarget("ae822fa0e5597ls0", "M55_HE", "NPU_HE"),
+				makeVelaTarget("ae822fa0e5597ls0", "M55_HE", "NPU_HG"),
+				makeVelaTarget("ab1c1f4m51820ph0", "M55_HE", "NPU_HE")
+			]
+		};
+
+		it("GIVEN no accelerator WHEN the core has a single accelerator THEN select it", () => {
+			expect(
+				plugin.resolveVelaAccelerator(
+					vela,
+					"AB1C1F4M51820PH0",
+					"m55_he"
+				)
+			).to.equal("NPU_HE");
+		});
+
+		it("GIVEN accelerators differing only by case WHEN no accelerator THEN treat them as one", () => {
+			const velaWithCaseDuplicate: AiBackend = {
+				...vela,
+				Targets: [
+					...vela.Targets,
+					makeVelaTarget("ab1c1f4m51820ph0", "M55_HE", "npu_he")
+				]
+			};
+
+			expect(
+				plugin.resolveVelaAccelerator(
+					velaWithCaseDuplicate,
+					"ab1c1f4m51820ph0",
+					"M55_HE"
+				)
+			).to.equal("NPU_HE");
+		});
+
+		it("GIVEN no accelerator WHEN the core has multiple accelerators THEN error listing them", () => {
+			expect(() =>
+				plugin.resolveVelaAccelerator(
+					vela,
+					"ae822fa0e5597ls0",
+					"M55_HE"
+				)
+			).to.throw(
+				"Backend 'vela' requires an accelerator (--acc) for SoC 'ae822fa0e5597ls0', Core 'M55_HE'. Valid accelerators: NPU_HE, NPU_HG."
+			);
+		});
+
+		it("GIVEN a supported accelerator WHEN the core has multiple accelerators THEN return it", () => {
+			expect(
+				plugin.resolveVelaAccelerator(
+					vela,
+					"ae822fa0e5597ls0",
+					"M55_HE",
+					"npu_hg"
+				)
+			).to.equal("NPU_HG");
+		});
+
+		it("GIVEN an unsupported accelerator WHEN resolveVelaAccelerator THEN error listing valid ones", () => {
+			expect(() =>
+				plugin.resolveVelaAccelerator(
+					vela,
+					"ab1c1f4m51820ph0",
+					"M55_HE",
+					"NPU_HP"
+				)
+			).to.throw(
+				"Backend 'vela' does not support accelerator 'NPU_HP' on SoC 'ab1c1f4m51820ph0', Core 'M55_HE'. Valid accelerators: NPU_HE."
+			);
+		});
+
+		it("GIVEN an unsupported core WHEN resolveVelaAccelerator THEN error", () => {
+			expect(() =>
+				plugin.resolveVelaAccelerator(
+					vela,
+					"ab1c1f4m51820ph0",
+					"M55_HP"
+				)
+			).to.throw(
+				"Backend 'vela' does not support SoC 'ab1c1f4m51820ph0', Core 'M55_HP'."
+			);
+		});
+
+		it("GIVEN an accelerator WHEN the core has no accelerators THEN error without valid list", () => {
+			expect(() =>
+				plugin.resolveVelaAccelerator(
+					vela,
+					"ab1c1f4m51820ph0",
+					"M55_HP",
+					"NPU_HE"
+				)
+			).to.throw(
+				/^Backend 'vela' does not support accelerator 'NPU_HE' on SoC 'ab1c1f4m51820ph0', Core 'M55_HP'\.$/
+			);
+		});
+	});
+
 	describe("readBackendJson", () => {
 		let tmpDir: string;
 		let sdkPath: string;
@@ -191,7 +306,7 @@ describe("AIToolsPlugin", () => {
 
 		it("GIVEN backend files in installed packages WHEN readBackendJson THEN include them", async () => {
 			await writeBackendFile(
-				path.join(pkgPath, "nested", "cfsai", "backends"),
+				path.join(pkgPath, "cfsai", "backends"),
 				"pkg.json",
 				{
 					properties: {},
@@ -309,7 +424,11 @@ describe("AIToolsPlugin", () => {
 				}
 			);
 
-			const plugin = new AIToolsPlugin(sdkPath, "2.3.0");
+			const plugin = new AIToolsPlugin(
+				sdkPath,
+				"2.3.0",
+				fakePkgMgr([])
+			);
 			const first = await plugin.readBackendJson();
 
 			await fs.rm(path.join(sdkPath, "backends"), {

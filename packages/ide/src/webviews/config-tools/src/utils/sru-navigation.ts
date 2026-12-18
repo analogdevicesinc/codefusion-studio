@@ -18,6 +18,7 @@ import type {
 } from '@common/types/soc';
 import type {SruInputSignal, SruOutputSignal} from 'cfs-types';
 import {getPeripheralList} from './soc-peripherals';
+import {getCollator} from '@common/utils/collation';
 
 /**
  * A single peripheral signal group in the SRU Connections side panel. Backed
@@ -73,10 +74,7 @@ export type SruNavigationSection = {
  * by their display label, consistent with the peripheral-name sort used
  * elsewhere (see `soc-peripherals.ts`).
  */
-const collator = new Intl.Collator(undefined, {
-	numeric: true,
-	sensitivity: 'base'
-});
+const collator = getCollator('natural');
 
 /**
  * Groups SRU peripherals for the Connections side panel into pin-buffer and

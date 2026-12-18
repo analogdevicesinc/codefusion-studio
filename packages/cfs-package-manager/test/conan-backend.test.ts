@@ -624,7 +624,7 @@ describe("ConanPkgManager", function () {
 
 				// Verify the error message contains our formatted output from error_handling.py
 				expect(errorMessage).to.match(
-					/Version conflict detected for package/i,
+					/Version conflict for package/i,
 					"Error message should indicate version conflict"
 				);
 				expect(errorMessage).to.match(
@@ -632,13 +632,14 @@ describe("ConanPkgManager", function () {
 					"Error message should mention the conflicting package name"
 				);
 				expect(errorMessage).to.match(
-					/To resolve this conflict:/i,
+					/To resolve this conflict, either:/i,
 					"Error message should provide resolution steps"
 				);
 
-				// Verify the source package is correctly identified
+				// Verify the source package and both versions are on the
+				// first line, which the IDE shows in its notification
 				expect(errorMessage).to.match(
-					/test_pkg_consumer1\/2\.0 requires version: 2\.0/,
+					/test_pkg_consumer1\/2\.0 requires version 2\.0, but version 1\.0 is already installed/,
 					"Error message should show which package requires the version"
 				);
 			}

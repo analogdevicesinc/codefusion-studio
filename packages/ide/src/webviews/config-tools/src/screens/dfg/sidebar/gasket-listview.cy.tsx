@@ -16,6 +16,8 @@
 import {type CfsConfig} from 'cfs-types';
 import {
 	addNewStream,
+	gasketsReducer,
+	setEditingStream,
 	setSearchQuery,
 	setStreamView
 } from '../../../state/slices/gaskets/gasket.reducer';
@@ -448,5 +450,118 @@ describe('StreamGroupListView Tests', () => {
 					'1'
 				);
 			});
+	});
+
+	it('should use destination-specific buffer sizes', function () {
+		const reduxStore = configurePreloadedStore(
+			this.soc,
+			{} as CfsConfig
+		);
+
+		const state = reduxStore.getState().gasketsReducer;
+
+		const initialState = {
+			...state,
+			GasketBufferSizes: {
+				...state.GasketBufferSizes,
+				GSS: {
+					...state.GasketBufferSizes.GSS,
+					InputBufferSizeChoices: [2048]
+				},
+				ESS: {
+					...state.GasketBufferSizes.ESS,
+					InputBufferSizeChoices: [4096]
+				}
+			}
+		};
+
+		const updatedState = gasketsReducer(
+			initialState,
+			setEditingStream({
+				Destinations: [
+					{
+						Gasket: 'GSS',
+						Index: 0,
+						BufferSize: 0,
+						BufferAddress: 0
+					},
+					{
+						Gasket: 'ESS',
+						Index: 0,
+						BufferSize: 0,
+						BufferAddress: 0
+					}
+				]
+			})
+		);
+
+		expect(
+			updatedState.editingStream?.Destinations.map(d => d.BufferSize)
+		).to.deep.equal([2048, 4096]);
+	});
+	it('should default invalid buffer sizes and preserve valid choices', function () {
+		const reduxStore = configurePreloadedStore(
+			this.soc,
+			{} as CfsConfig
+		);
+
+		const state = reduxStore.getState().gasketsReducer;
+		const initialState = {
+			...state,
+			GasketBufferSizes: {
+				...state.GasketBufferSizes,
+				ASS: {
+					...state.GasketBufferSizes.ASS,
+					OutputBufferSizeChoices: [32, 64, 128]
+				},
+				GSS: {
+					...state.GasketBufferSizes.GSS,
+					InputBufferSizeChoices: [32, 64, 128]
+				},
+				ESS: {
+					...state.GasketBufferSizes.ESS,
+					InputBufferSizeChoices: [32, 64, 128]
+				}
+			}
+		};
+
+		const updatedState = gasketsReducer(
+			initialState,
+			setEditingStream({
+				Source: {
+					Gasket: 'ASS',
+					Index: 0,
+					BufferSize: 0,
+					BufferAddress: 0
+				},
+				Destinations: [
+					{
+						Gasket: 'GSS',
+						Index: 0,
+						BufferSize: 0,
+						BufferAddress: 0
+					},
+					{
+						Gasket: 'ESS',
+						Index: 0,
+						BufferSize: 64,
+						BufferAddress: 0
+					},
+					{
+						Gasket: 'GSS',
+						Index: 0,
+						BufferSize: 256,
+						BufferAddress: 0
+					}
+				]
+			})
+		);
+
+		expect(updatedState.editingStream?.Source.BufferSize).to.equal(
+			32
+		);
+		expect(
+			updatedState.editingStream?.Destinations.map(d => d.BufferSize)
+		).to.deep.equal([32, 64, 32]);
 	});
 });

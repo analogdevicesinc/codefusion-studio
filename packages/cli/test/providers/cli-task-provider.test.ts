@@ -554,3 +554,177 @@ describe('CliTaskProvider getCfsEnvironmentVariables', () => {
     }
   });
 });
+
+/**
+ * Feature: Zephyr tool lookups for the shell environment
+ *   As a CLI user running a task in a non-Zephyr workspace
+ *   I want the zephyr tool not to be looked up
+ *   So that "No tool found" warnings for Zephyr do not appear on every task run
+ */
+describe('CliTaskProvider buildShellEnvOptions', () => {
+  const originalInstallDir = process.env.CFS_INSTALL_DIR;
+  let tmpWorkspace: string;
+
+  beforeEach(async () => {
+    process.env.CFS_INSTALL_DIR = '/mock/cfs-install';
+    tmpWorkspace = await fs.mkdtemp(
+      path.join(os.tmpdir(), 'cfs-shell-env-')
+    );
+    await fs.mkdir(path.join(tmpWorkspace, '.cfs'));
+    await fs.writeFile(
+      path.join(tmpWorkspace, '.cfs', '.cfsworkspace'),
+      '{}'
+    );
+  });
+
+  afterEach(async () => {
+    await fs.rm(tmpWorkspace, {recursive: true, force: true});
+
+    if (originalInstallDir === undefined) {
+      delete process.env.CFS_INSTALL_DIR;
+      return;
+    }
+
+    process.env.CFS_INSTALL_DIR = originalInstallDir;
+  });
+
+  /** Add a project folder with the given firmware platform to the temporary workspace. */
+  async function addProject(
+    name: string,
+    firmwarePlatform: string
+  ): Promise<void> {
+    const vscodeDir = path.join(tmpWorkspace, name, '.vscode');
+    await fs.mkdir(vscodeDir, {recursive: true});
+    await fs.writeFile(
+      path.join(vscodeDir, 'settings.json'),
+      JSON.stringify({
+        'cfs.project.firmwarePlatform': firmwarePlatform
+      })
+    );
+  }
+
+  /** Build shell env options with injected settings while capturing console output and looked-up tool ids. */
+  async function buildWithCapturedLogs(
+    settings: Record<string, string> = {}
+  ): Promise<{
+    logged: string[];
+    lookedUpIds: string[];
+    options: Awaited<
+      ReturnType<CliTaskProvider['buildShellEnvOptions']>
+    >;
+  }> {
+    const provider = new CliTaskProvider(tmpWorkspace);
+    Object.assign(
+      Reflect.get(
+        provider.getConfigResolver() as unknown as object,
+        'merged'
+      ),
+      settings
+    );
+
+    const toolManager = provider.getToolManager();
+    const originalGetToolPath =
+      toolManager.getToolPath.bind(toolManager);
+    const lookedUpIds: string[] = [];
+    toolManager.getToolPath = async (
+      id: string,
+      version?: string
+    ) => {
+      lookedUpIds.push(id);
+      return originalGetToolPath(id, version);
+    };
+
+    const logged: string[] = [];
+    const originalWarn = console.warn;
+    const originalError = console.error;
+    console.warn = (...args: unknown[]) =>
+      logged.push(args.join(' '));
+    console.error = (...args: unknown[]) =>
+      logged.push(args.join(' '));
+
+    try {
+      const options = await provider.buildShellEnvOptions();
+      return {logged, lookedUpIds, options};
+    } finally {
+      console.warn = originalWarn;
+      console.error = originalError;
+    }
+  }
+
+  it('does not look up the zephyr tool in a workspace without Zephyr projects', async () => {
+    await addProject('m4', 'MSDK');
+
+    const {logged, lookedUpIds, options} =
+      await buildWithCapturedLogs();
+
+    expect(lookedUpIds).to.not.include('zephyr');
+    expect(logged.join('\n')).to.not.include(
+      'No tool found with ID: zephyr'
+    );
+    expect(options.zephyrBase).to.be.undefined;
+  });
+
+  it('looks up the zephyr tool when a project uses the Zephyr firmware platform', async () => {
+    await addProject('m4', 'MSDK');
+    await addProject('riscv', 'Zephyr');
+
+    const {lookedUpIds} = await buildWithCapturedLogs();
+
+    expect(lookedUpIds).to.include('zephyr');
+  });
+
+  it('looks up the zephyr tool when the platform is inherited from the workspace settings', async () => {
+    await fs.mkdir(path.join(tmpWorkspace, 'app'));
+    await fs.writeFile(
+      path.join(
+        tmpWorkspace,
+        `${path.basename(tmpWorkspace)}.code-workspace`
+      ),
+      JSON.stringify({
+        folders: [],
+        settings: {'cfs.project.firmwarePlatform': 'Zephyr'}
+      })
+    );
+
+    const {lookedUpIds} = await buildWithCapturedLogs();
+
+    expect(lookedUpIds).to.include('zephyr');
+  });
+
+  it('looks up the zephyr tool for a project with Zephyr markers but no platform setting', async () => {
+    await fs.mkdir(path.join(tmpWorkspace, 'app'));
+    await fs.writeFile(
+      path.join(tmpWorkspace, 'app', 'prj.conf'),
+      ''
+    );
+
+    const {lookedUpIds} = await buildWithCapturedLogs();
+
+    expect(lookedUpIds).to.include('zephyr');
+  });
+
+  it('uses a custom Zephyr workspace without looking up the zephyr tool', async () => {
+    await addProject('riscv', 'Zephyr');
+
+    const {lookedUpIds, options} = await buildWithCapturedLogs({
+      'cfs.zephyr.workspace.path': '/custom/zephyr'
+    });
+
+    expect(lookedUpIds).to.not.include('zephyr');
+    expect(options.zephyrBase).to.equal('/custom/zephyr');
+  });
+
+  it('does not look up the Zephyr SDK host-tools for a SHARC-FX toolchain', async () => {
+    const {logged, lookedUpIds, options} =
+      await buildWithCapturedLogs({
+        'cfs.project.toolchain.id': 'xtensa-sharcfx'
+      });
+
+    expect(lookedUpIds).to.not.include('arm.zephyr.eabi.toolchain');
+    expect(logged.join('\n')).to.not.include(
+      'arm.zephyr.eabi.toolchain'
+    );
+    expect(options.zephyrSdkPath).to.be.undefined;
+    expect(options.cmakePrefixPath).to.be.undefined;
+  });
+});

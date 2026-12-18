@@ -40,6 +40,16 @@ describe("ZephyrTaskStrategy", function () {
 			expect(result).to.be.true;
 		});
 
+		it("should not detect Zephyr workspace with prj.conf and linker/memory.ld", function () {
+			const workspacePath = path.join(
+				fixturesPath,
+				"not-zephyr-project"
+			);
+			const result = strategy.detectsWorkspace(workspacePath);
+
+			expect(result).not.to.be.true;
+		});
+
 		it("should detect Zephyr workspace in multi-platform folder", function () {
 			const workspacePath = path.join(
 				fixturesPath,

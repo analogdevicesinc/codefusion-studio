@@ -39,6 +39,7 @@ export class Stm500 extends coresight.Component implements SoCTraceComponent {
   readonly type: string;
   public readonly eventsSourceSignal = "SWStimulusEvents";
   private SWsourceSignal: string[];
+  public readonly mastersID: Record<string, string> = {};
 
   // This is the maximum value for the synchronization counter of the stm-500.
   readonly SynchronizationCounterHardwareMaxValue = 4095;
@@ -71,6 +72,9 @@ export class Stm500 extends coresight.Component implements SoCTraceComponent {
     this.SWsourceSignal = [];
     if (sourceSignal) {
       this.SWsourceSignal = [sourceSignal];
+    }
+    if (socTraceInfo.MastersID) {
+      this.mastersID = socTraceInfo.MastersID as Record<string, string>;
     }
   }
 

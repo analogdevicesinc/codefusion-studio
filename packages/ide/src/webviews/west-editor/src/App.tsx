@@ -27,9 +27,12 @@ import RemotesSection from './components/RemotesSection';
 import ProjectsSection from './components/ProjectsSection';
 import ManifestsSection from './components/ManifestsSection';
 import GroupsSection from './components/GroupsSection';
+import {EMPTY_PROJECT_FILTERS} from './utils/project-filters';
+import {useProjectResolution} from './hooks/useProjectResolution';
 import SyncError from './components/SyncError';
 import {Modal} from '../../common/components/modal/Modal';
 import {LocalizedMessage} from '../../common/components/l10n/LocalizedMessage';
+import ReadOnlyBanner from './components/ReadOnlyBanner';
 import styles from './App.module.scss';
 import '@vscode/codicons/dist/codicon.css';
 
@@ -66,6 +69,13 @@ export function WestEditor() {
 		useState<WestEditorTab>('projects');
 	const [isHelpModalOpen, setIsHelpModalOpen] =
 		useState<boolean>(false);
+	// Held here rather than in ProjectsSection, which unmounts on a tab switch
+	const [projectSearch, setProjectSearch] = useState('');
+	const [projectFilters, setProjectFilters] = useState(
+		EMPTY_PROJECT_FILTERS
+	);
+	// Here too, so an update still running or failed survives a tab switch
+	const projectResolution = useProjectResolution();
 
 	if (loading && !manifest) {
 		return <div className={styles.status}>{l10n?.loading}</div>;
@@ -82,7 +92,15 @@ export function WestEditor() {
 	// compiler requires an entry for every key in TAB_KEYS - no tab can
 	// silently render an empty panel.
 	const tabContent: Record<WestEditorTab, ReactNode> = {
-		projects: <ProjectsSection />,
+		projects: (
+			<ProjectsSection
+				search={projectSearch}
+				filters={projectFilters}
+				resolution={projectResolution}
+				onSearchChange={setProjectSearch}
+				onFiltersChange={setProjectFilters}
+			/>
+		),
 		remotes: <RemotesSection />,
 		manifests: <ManifestsSection />,
 		groups: <GroupsSection />
@@ -100,6 +118,7 @@ export function WestEditor() {
 
 	return (
 		<div className={styles.appContainer}>
+			<ReadOnlyBanner />
 			<NavigationBar
 				tabs={tabs}
 				activeTab={activeTab}

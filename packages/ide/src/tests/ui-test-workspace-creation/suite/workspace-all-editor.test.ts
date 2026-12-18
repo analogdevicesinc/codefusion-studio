@@ -16,11 +16,11 @@ import {
   By,
   EditorView,
   ModalDialog,
+  until,
   VSBrowser,
   WebDriver,
   WebView,
   Workbench,
-  until,
 } from "vscode-extension-tester";
 import { expect } from "chai";
 import * as path from "path";

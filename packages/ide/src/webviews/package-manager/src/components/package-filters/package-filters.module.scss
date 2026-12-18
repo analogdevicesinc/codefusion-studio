@@ -60,6 +60,7 @@
 	gap: layout.$spacing-3;
 	padding: layout.$spacing-2 layout.$spacing-3;
 	border: 1px solid colors.$input-border;
+	border-radius: layout.$border-radius-1;
 	background: colors.$input-background;
 	cursor: text;
 
@@ -77,7 +78,7 @@
 	background: transparent;
 	color: colors.$input-foreground;
 	font-family: inherit;
-	font-size: inherit;
+	@include fonts.body-b1;
 
 	&::placeholder {
 		color: var(--vscode-input-placeholderForeground);

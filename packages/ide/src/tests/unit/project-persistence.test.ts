@@ -17,7 +17,6 @@
  */
 
 import { expect } from "chai";
-import { describe, it } from "mocha";
 import type { ConfiguredProject } from "cfs-types";
 import { mergePeripheralProjectUpdates } from "../../utils/project-persistence";
 

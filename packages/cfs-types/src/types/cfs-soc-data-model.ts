@@ -67,9 +67,8 @@ export interface SocPart {
  * The control value kinds a SoC data model may declare.
  *
  * Source of truth is `Controls.additionalProperties.items.properties.Type` in
- * [datamodel-schema.json](../../schemas/datamodel-schema.json), which
- * `validate-datamodel.js` enforces when a model is authored. Keep this union
- * in step with that enum.
+ * [datamodel-schema.json](../../schemas/datamodel-schema.json)
+ * Keep this union in step with that enum.
  *
  * `SocControl.Type` stays `string`: the schema is an authoring-time gate, not
  * a runtime one, and nothing revalidates a model at load. Use this union where
@@ -310,6 +309,8 @@ export interface SocClock {
 
 interface ClockInput {
 	Name: string;
+	MinimumValue?: number;
+	MaximumValue?: number;
 }
 
 export interface SocClockOutput {
@@ -357,6 +358,7 @@ export interface SocGasket {
 	OutputBufferSize: number;
 	OutputStreams: SocGasketOutputStream[];
 	MinOutputStreamBufferSize: number | undefined;
+	CanRouteToSelf?: boolean;
 	InputAndOutputBuffersTied?: boolean;
 	AssociatedCore?: string;
 	Config?: SocConfigFields;
@@ -387,8 +389,22 @@ export type SocMultiFormatInteger = string | number;
 
 /** Information about the firewalls on the part. */
 export interface SocFirewall {
-	Initiators: SocFirewallInitiator[];
+	AccessModes: SocFirewallAccessMode[];
+	InitiatorGroups: SocFirewallInitiatorGroup[];
 	ResponderGroups: SocFirewallResponderGroup[];
+}
+
+/** An access mode supported by the firewall. */
+export interface SocFirewallAccessMode {
+	Id: string;
+	Description: string;
+}
+
+/** A named collection of related initiators. */
+export interface SocFirewallInitiatorGroup {
+	Name: string;
+	Description: string;
+	Initiators: SocFirewallInitiator[];
 }
 
 /** An initiator that traffic can originate from. */
@@ -396,6 +412,8 @@ export interface SocFirewallInitiator {
 	Name: string;
 	Description: string;
 	BaseAddress: SocMultiFormatInteger;
+	/** Ids of the firewall `AccessModes` this initiator supports. */
+	SupportedAccessModes: string[];
 }
 
 /** A named collection of related responders. */

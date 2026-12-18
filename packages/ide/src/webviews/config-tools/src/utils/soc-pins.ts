@@ -107,6 +107,16 @@ export function getSocPinDictionary() {
 	return pinDictionary;
 }
 
+/**
+ * Determines whether the Pin Config screen should be available.
+ *
+ * @returns `true` when the SoC package has more than one pin.
+ */
+export function getIsPinConfigAvailable(): boolean {
+	// A single dummy pin may be present to satisfy the schema for unsupported packages.
+	return Object.keys(getSocPinDictionary()).length > 1;
+}
+
 // For Cypress Tests.
 // Should be called in tests to ensure clean state.
 export function resetPinDictionary() {

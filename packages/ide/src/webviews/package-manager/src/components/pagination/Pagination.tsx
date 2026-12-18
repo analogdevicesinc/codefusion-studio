@@ -13,16 +13,16 @@
  *
  */
 
-import {VSCodeTextField} from '@vscode/webview-ui-toolkit/react';
 import {
 	Button,
 	DropDown,
 	JumpFirstIcon,
 	JumpLastIcon,
 	NextItemIcon,
-	PreviousItemIcon
+	PreviousItemIcon,
+	TextField
 } from 'cfs-react-library';
-import {type ChangeEvent, useEffect, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {
 	setPage,
 	setPageSize
@@ -67,6 +67,7 @@ export default function Pagination() {
 	const goToPage = (next: number) => {
 		const clamped = Math.min(Math.max(1, next), pageCount);
 		dispatch(setPage(clamped));
+		setPageInput(String(clamped));
 	};
 
 	const handleItemsPerPageChange = (value: string) => {
@@ -93,6 +94,7 @@ export default function Pagination() {
 					currentControlValue={String(pageSize)}
 					controlId='itemsPerPage'
 					options={PAGE_SIZE_OPTIONS}
+					size='small'
 					onHandleDropdown={handleItemsPerPageChange}
 				/>
 			</div>
@@ -124,14 +126,11 @@ export default function Pagination() {
 					<PreviousItemIcon />
 				</Button>
 				<div className={styles.rowContainer}>
-					<VSCodeTextField
+					<TextField
 						className={styles.shortInput}
-						value={pageInput}
-						onInput={e => {
-							setPageInput(
-								(e as ChangeEvent<HTMLInputElement>).target.value
-							);
-						}}
+						inputVal={pageInput}
+						size='small'
+						onInputChange={setPageInput}
 						onKeyDown={e => {
 							if (e.key === 'Enter') {
 								commitPageInput();

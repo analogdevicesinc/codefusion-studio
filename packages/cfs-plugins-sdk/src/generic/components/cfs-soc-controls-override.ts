@@ -17,31 +17,13 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
 import { CfsFeatureScope } from "cfs-types";
 import type {
+	CfsControlDirective as ControlDirective,
+	CfsOverrideSocControl as OverrideSocControl,
 	CfsSocDataModel,
 	SocControl,
 	CfsPluginInfo,
 	SocControlValue
 } from "cfs-types";
-
-type OverrideSocControl = SocControl & { partRegexp?: string };
-interface SocControlId {
-	Id: string;
-	partRegexp?: string;
-}
-
-interface DefaultOverride {
-	Id: string;
-	Value: string | number;
-	partRegexp?: string;
-}
-
-interface ControlDirective {
-	supportedControls?: SocControlId[];
-	removedControls?: SocControlId[];
-	addedControls?: OverrideSocControl[];
-	modifiedControls?: OverrideSocControl[];
-	defaultOverrides?: DefaultOverride[];
-}
 
 /**
  * When computing the control overrides, for a modifiedControl:

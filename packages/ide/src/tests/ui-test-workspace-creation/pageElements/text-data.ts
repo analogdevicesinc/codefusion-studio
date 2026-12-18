@@ -24,6 +24,6 @@ export const TextData = {
   evkitName32690: "test690evkit/test690/m4",
   evkitname78XXX: "test8002evkit/test8002/m4",
   evkitname326XX: "test657evkit/test657",
-  cfsideversion: "2.4.0",
+  cfsideversion: "2.5.0",
   workspaceName: "TrustZone_SingleCore_Workspace",
 };

@@ -15,6 +15,7 @@
 
 import {Command, Flags, Interfaces} from '@oclif/core';
 
+import {isJsonRequestedInArgv} from './json-argv.js';
 import {
   deriveErrorCode,
   RecoverableError
@@ -57,8 +58,7 @@ export type Args<T extends typeof Command> = Interfaces.InferredArgs<
 >;
 
 // Shared JSON response envelope for commands that opt in via
-// `static useResponseEnvelope = true`. See packages/cli/AGENTS.md's
-// "JSON output contract" section for the full contract.
+// `static useResponseEnvelope = true`.
 export interface CfsJsonSuccess<T extends object = object> {
   ok: true;
   command: string;
@@ -195,32 +195,8 @@ export abstract class BaseCommand<
     // directly, mirroring oclif's own default jsonEnabled() implementation.
     // Non-enveloped commands keep the previous (false) behavior unchanged.
     return (
-      this.ctor.useResponseEnvelope && this.isJsonRequestedInArgv()
-    );
-  }
-
-  // Duplicates oclif's own flag parsing as a fallback for the pre-init()
-  // window; does not handle combined short-flag forms (e.g. `-fjson`).
-  private isJsonRequestedInArgv(): boolean {
-    const passThroughIndex = this.argv.indexOf('--');
-    const isBeforePassThrough = (index: number) =>
-      index !== -1 &&
-      (passThroughIndex === -1 || index < passThroughIndex);
-
-    const formatJsonIndex = this.argv.findIndex(
-      (arg, index) =>
-        (arg === '--format' || arg === '-f') &&
-        this.argv[index + 1] === 'json'
-    );
-    const formatEqualsJsonIndex = this.argv.findIndex(
-      (arg) => arg === '--format=json' || arg === '-f=json'
-    );
-
-    return (
-      isBeforePassThrough(formatJsonIndex) ||
-      isBeforePassThrough(formatEqualsJsonIndex) ||
-      isBeforePassThrough(this.argv.indexOf('--json')) ||
-      isBeforePassThrough(this.argv.indexOf('-j'))
+      this.ctor.useResponseEnvelope &&
+      isJsonRequestedInArgv(this.argv)
     );
   }
 

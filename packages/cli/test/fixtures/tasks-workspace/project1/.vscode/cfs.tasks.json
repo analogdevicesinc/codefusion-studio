@@ -148,6 +148,30 @@
           "args": ["task-runner.cjs"]
         }
       }
+    },
+    {
+      "type": "shell",
+      "command": "flash",
+      "label": "Flash_with_Args",
+      "group": "build",
+      "args": [
+        "--image",
+        "BASE_IMAGE2",
+        "--jlink-path",
+        "c:/Program Files/SEGGER/JLink_V928",
+        "--soc",
+        "ae822"
+      ],
+      "options": {
+        "env": {
+          "TASK_LABEL": "Flash_with_Args",
+          "ARG_OUTPUT_FILE": "arg-output.json"
+        },
+        "shell": {
+          "executable": "${env:CFS_TEST_NODE_PATH}",
+          "args": ["arg-runner.cjs"]
+        }
+      }
     }
   ]
 }

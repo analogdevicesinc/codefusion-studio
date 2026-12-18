@@ -14,9 +14,8 @@
  */
 
 import * as vscode from "vscode";
-import type { ValidateFunction } from "ajv";
-import { ajv } from "../../utils/ajv-wrapper";
 import { ViewProviderPanel } from "../../view-provider/view-provider-panel";
+import { CfsSchemaValidator, CfsSchemaValidationError } from "cfs-lib";
 import {
   v0_2,
   v0_3,
@@ -36,12 +35,38 @@ const SEV_UPDATE_INDEX = "sev-update-event-source-index";
 
 type SaveType = "export" | "save";
 
-// Let's use some lazy initialization for these since it is possible that
-// only one of the validators is used during the lifetime of the extension,
-// and we don't want to compile both schemas if not needed.
-let v0_2Validator: ValidateFunction<v0_2.CfsEventsFile> | undefined;
-let v0_3Validator: ValidateFunction<v0_3.CfsEventsFile> | undefined;
-let v1_0Validator: ValidateFunction<v1_0.CfsEventsFile> | undefined;
+const parseV0_2 = (parsedFile: v0_2.CfsEventsFile): CfsEventsData => {
+  return {
+    lastUpdate: parsedFile.lastUpdate,
+    tickFrequency: parsedFile.tickFrequency,
+    tickEpoch: parsedFile.ticksEpoch,
+    state: parsedFile.state,
+    eventSources: Object.fromEntries(
+      Object.entries(parsedFile.events).map(([eventSource, entry]) => [
+        eventSource,
+        {
+          events: entry.timestamps.map((ts) => ({ ts })),
+        },
+      ]),
+    ),
+  };
+};
+
+const parseV0_3 = ({
+  ticksEpoch,
+  schemaVersion: _,
+  ...data
+}: v0_3.CfsEventsFile) => {
+  return { ...data, tickEpoch: ticksEpoch };
+};
+
+const parseV1 = ({ schemaVersion: _, ...parsedFile }: v1_0.CfsEventsFile) =>
+  parsedFile;
+
+const schemaValidator = new CfsSchemaValidator<CfsEventsData>()
+  .addSchema(v0_2.cfsEventsSchema, "0.2", parseV0_2)
+  .addSchema(v0_3.cfsEventsSchema, "0.3", parseV0_3)
+  .addSchema(v1_0.cfsEventsSchema, "1.0", parseV1);
 
 interface SevWebviewMessage {
   id: number;
@@ -137,8 +162,7 @@ class EventEditor {
 
   set document(document: vscode.TextDocument) {
     try {
-      const parsed = parseCfsEventFile(document);
-      this.content = parsed;
+      this.content = schemaValidator.parseJson(document.getText());
 
       void this.postMessage({
         type: "sev-data",
@@ -156,15 +180,18 @@ class EventEditor {
         });
       });
     } catch (error) {
-      let errMessage;
-
-      if (error instanceof SevJsonValidationError) {
-        errMessage = error.validationErrors;
-      }
+      const errors =
+        error instanceof CfsSchemaValidationError && error.schemaErrors
+          ? error.schemaErrors.map((err) =>
+              `${err.instancePath} ${err.message ?? ""}`.trim(),
+            )
+          : error instanceof Error
+            ? [error.message]
+            : [String(error)];
 
       void this.postMessage({
         type: "sev-json-errors",
-        errors: errMessage ?? ["Unknown error"],
+        errors,
       });
       this.content = undefined;
     }
@@ -355,111 +382,6 @@ export class EventEditorProvider implements vscode.CustomTextEditorProvider {
     //
     // Not that this is a huge problem, but just in case someone wonders why not returning editor.isReady().
     return editor.webviewResolved;
-  }
-}
-
-/**
- * Parses the content of a CFS events file and validates it against the SEV schema.
- * Currently schemas 0.2, 0.3 and 1.0 are supported, but the method will always return a
- * CfsEventsData type as that is the type used on the rest of the file.
- *
- * @param content The content of the CFS events file as a string.
- * @returns The parsed and validated CFS events file.
- * @throws {SevJsonValidationError} If the content is not valid JSON or does not match the SEV schema.
- */
-function parseCfsEventFile(document: vscode.TextDocument): CfsEventsData {
-  let parsedFile;
-
-  try {
-    parsedFile = JSON.parse(document.getText());
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    // Throw an error if the JSON structure is incorrect
-    throw new SevJsonValidationError([`Invalid JSON: ${message}`]);
-  }
-
-  if (
-    typeof parsedFile !== "object" ||
-    parsedFile === null ||
-    Array.isArray(parsedFile)
-  ) {
-    throw new SevJsonValidationError([
-      "Invalid JSON: root value must be an object.",
-    ]);
-  }
-
-  switch (parsedFile.schemaVersion) {
-    case "0.2": {
-      if (!v0_2Validator) {
-        v0_2Validator = ajv.compile<v0_2.CfsEventsFile>(v0_2.cfsEventsSchema);
-      }
-      if (!v0_2Validator(parsedFile)) {
-        const errors = (v0_2Validator.errors ?? []).map((err) =>
-          `${err.instancePath} ${err.message ?? ""}`.trim(),
-        );
-        throw new SevJsonValidationError(errors);
-      }
-      return {
-        lastUpdate: parsedFile.lastUpdate,
-        tickFrequency: parsedFile.tickFrequency,
-        tickEpoch: parsedFile.ticksEpoch,
-        state: parsedFile.state,
-        eventSources: Object.fromEntries(
-          Object.entries(parsedFile.events).map(([eventSource, entry]) => [
-            eventSource,
-            {
-              events: entry.timestamps.map((ts) => ({ ts })),
-            },
-          ]),
-        ),
-      };
-    }
-    case "0.3": {
-      if (!v0_3Validator) {
-        v0_3Validator = ajv.compile<v0_3.CfsEventsFile>(v0_3.cfsEventsSchema);
-      }
-      if (!v0_3Validator(parsedFile)) {
-        const errors = (v0_3Validator.errors ?? []).map((err) =>
-          `${err.instancePath} ${err.message ?? ""}`.trim(),
-        );
-        throw new SevJsonValidationError(errors);
-      }
-
-      const { ticksEpoch, schemaVersion, ...data } = {
-        ...parsedFile,
-        tickEpoch: parsedFile.ticksEpoch,
-      };
-      void ticksEpoch;
-      void schemaVersion;
-
-      return data;
-    }
-    case "1.0": {
-      if (!v1_0Validator) {
-        v1_0Validator = ajv.compile<v1_0.CfsEventsFile>(v1_0.cfsEventsSchema);
-      }
-      if (!v1_0Validator(parsedFile)) {
-        const errors = (v1_0Validator.errors ?? []).map((err) =>
-          `${err.instancePath} ${err.message ?? ""}`.trim(),
-        );
-        throw new SevJsonValidationError(errors);
-      }
-      const { schemaVersion, ...data } = parsedFile;
-      void schemaVersion;
-
-      return data;
-    }
-    default:
-      throw new SevJsonValidationError([
-        `Unsupported schema version: ${parsedFile.schemaVersion}`,
-      ]);
-  }
-}
-
-class SevJsonValidationError extends Error {
-  constructor(public validationErrors: string[]) {
-    super("Error Validating SEV event file");
   }
 }
 

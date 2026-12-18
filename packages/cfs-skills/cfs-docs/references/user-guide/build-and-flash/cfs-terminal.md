@@ -1,20 +1,25 @@
 ---
 description: The CFS Terminal
 author: Analog Devices
-date: 2026-07-16
+date: 2026-12-10
 ---
 
 # CFS Terminal
 
 CodeFusion Studio (CFS) provides a custom terminal called the CFS Terminal.
 
-The CFS Terminal is the default terminal that opens when interacting with CodeFusion Studio and adds CodeFusion Studio tools to your `PATH` without any additional user configuration (for example, `cfsutil` and Zephyr's `west`). Most tasks available in the IDE (such as build, flash, and workspace management) have command-line equivalents in `cfsutil` that can be run from the CFS Terminal. See the [CFS Command Line Utility](../cfsutil/index.md) documentation for more information.
+The CFS Terminal is the default terminal in CodeFusion Studio. Most IDE tasks, such as building, flashing, and managing workspaces, have equivalent `cfsutil` (or `cfs`) commands that you can run in the CFS Terminal. For more information, see the [CFS Command Line Utility](../cfsutil/index.md) documentation.
+
+The CFS Terminal automatically adds CodeFusion Studio tools to your `PATH`, including `cfsutil`, Zephyr's `west`, and the bundled Python interpreter.
 
 The underlying shell depends on your host operating system:
 
 - `cmd` on Windows
-- `zsh` on Mac
+- `zsh` on macOS
 - `bash` on Linux
+
+!!! note "Installing Python packages"
+    The bundled Python environment doesn't support installing additional packages directly. Running `pip install` produces an `externally-managed-environment` error. To install additional Python packages, first create a virtual environment with `python -m venv <dir>` and activate it.
 
 ## Launch new terminal
 

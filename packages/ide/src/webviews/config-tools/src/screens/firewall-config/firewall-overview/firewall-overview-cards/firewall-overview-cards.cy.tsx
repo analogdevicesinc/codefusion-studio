@@ -17,7 +17,10 @@ import type {Soc} from '../../../../../../common/types/soc';
 import {configurePreloadedStore} from '../../../../state/store';
 import {LocalizationProvider} from '../../../../../../common/contexts/LocaleContext';
 import {getUnconfiguredFirewallCount} from '../../firewall-data';
-import {withFirewallTestData} from '../../firewall-test-data';
+import {
+	OPEN_TEST_ACCESS_MODES,
+	withFirewallTestData
+} from '../../firewall-test-data';
 import {addFirewallZone} from '../../../../state/slices/firewall/firewall.reducer';
 import type {
 	FirewallZone,
@@ -25,8 +28,11 @@ import type {
 } from '../../../../types/firewall';
 import FirewallOverviewCards from './firewall-overview-cards';
 
-const soc = (await import('@socs/max32690-wlp.json'))
-	.default as unknown as Soc;
+// Zone access modes are derived from the data-model modes, so the SoC needs
+// a firewall section.
+const soc = withFirewallTestData(
+	(await import('@socs/max32690-wlp.json')).default as unknown as Soc
+);
 
 const SECURE_ONLY: Record<FirewallZoneAccessModeId, boolean> = {
 	nonSecureNonPrivileged: false,
@@ -35,15 +41,11 @@ const SECURE_ONLY: Record<FirewallZoneAccessModeId, boolean> = {
 	securePrivileged: true
 };
 
-const OPEN_MODES: Record<FirewallZoneAccessModeId, boolean> = {
-	nonSecureNonPrivileged: true,
-	nonSecurePrivileged: true,
-	secureNonPrivileged: true,
-	securePrivileged: true
-};
+const OPEN_MODES: Record<FirewallZoneAccessModeId, boolean> =
+	OPEN_TEST_ACCESS_MODES;
 
 const sharedEntries = [
-	'initiators::Initiators::dma_dde_0',
+	'initiators::DMA::dma_dde_0',
 	'responders::M55_Itcm::m55_itcm_0'
 ];
 
@@ -92,9 +94,7 @@ describe('FirewallOverviewCards', () => {
 	});
 
 	it('should count firewalls selected in a zone as configured', () => {
-		const reduxStore = configurePreloadedStore(
-			withFirewallTestData(soc)
-		);
+		const reduxStore = configurePreloadedStore(soc);
 
 		reduxStore.dispatch(
 			addFirewallZone({
@@ -102,14 +102,9 @@ describe('FirewallOverviewCards', () => {
 				name: 'Zone 1',
 				description: '',
 				accessMode: 'open',
-				accessModes: {
-					nonSecureNonPrivileged: true,
-					nonSecurePrivileged: true,
-					secureNonPrivileged: true,
-					securePrivileged: true
-				},
+				accessModes: OPEN_MODES,
 				selectedFirewalls: [
-					'initiators::Initiators::dma_dde_0',
+					'initiators::DMA::dma_dde_0',
 					'responders::M55_Itcm::m55_itcm_0'
 				]
 			})

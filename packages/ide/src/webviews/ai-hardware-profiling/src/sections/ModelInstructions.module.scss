@@ -59,6 +59,12 @@
 			align-items: center;
 			gap: layout.$spacing-2;
 			margin-bottom: layout.$spacing-2;
+
+			// An inline icon sits on the text baseline, which adds the font's
+			// descender space below it and grows the tooltip wrapper to ~20px.
+			svg {
+				display: block;
+			}
 		}
 
 		vscode-dropdown {

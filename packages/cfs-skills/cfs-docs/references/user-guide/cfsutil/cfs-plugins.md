@@ -16,9 +16,9 @@ cfsutil cfsplugins list [-s <path>] [--soc <name>] [--board <name>] [--service <
 
 Lists all available CFS plugins installed with CodeFusion Studio or added through the Package Manager. You can also specify additional search paths to include locally built plugins. Results can be filtered by SoC, board, or service type.
 
-| Flag           | Description           |
-|----------------|-----------------------|
-| `-s=<path>`    | (Optional) Additional plugin search path. Can be used multiple times. |
+| Flag | Description |
+| --- | --- |
+| `-s=<path>` | (Optional) Additional plugin search path. Can be used multiple times. |
 | `--soc=<name>` | Filter results by supported SoC name |
 | `--board=<name>` | Filter results by supported board name |
 | `--config-options` | Include configuration options (properties.project) in output |

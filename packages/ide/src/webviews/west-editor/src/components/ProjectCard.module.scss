@@ -20,6 +20,7 @@
 	display: flex;
 	flex-direction: column;
 	width: 100%;
+	min-width: 0;
 	gap: layout.$spacing-4;
 	padding: layout.$spacing-5;
 
@@ -37,9 +38,44 @@
 		}
 
 		.name {
+			min-width: 0;
 			margin: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 			@include fonts.heading-h2;
 		}
+
+		.actions {
+			display: flex;
+			flex-shrink: 0;
+			align-items: center;
+			gap: layout.$spacing-2;
+		}
+
+		.spinner {
+			width: 16px;
+			height: 16px;
+		}
+	}
+
+	// Grows with the message: a west or git failure often spans several lines.
+	.resolveError {
+		height: auto;
+		min-height: 32px;
+	}
+
+	.resolveErrorContent {
+		display: flex;
+		align-items: center;
+		gap: layout.$spacing-3;
+	}
+
+	.resolveErrorText {
+		flex: 1;
+		min-width: 0;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
 	}
 
 	.divider {
@@ -88,8 +124,30 @@
 			}
 
 			.linkText {
-				flex: 1;
 				min-width: 0;
+				padding: 0;
+				border: 0;
+				background: none;
+				color: inherit;
+				font: inherit;
+				text-align: inherit;
+				text-decoration: none;
+			}
+
+			.clickable {
+				cursor: pointer;
+
+				&:focus:not(:focus-visible) {
+					outline: none;
+				}
+			}
+
+			.copyButton {
+				--button-icon-padding: 0;
+				display: inline-flex;
+				flex-shrink: 0;
+				align-items: center;
+				justify-content: center;
 			}
 		}
 	}

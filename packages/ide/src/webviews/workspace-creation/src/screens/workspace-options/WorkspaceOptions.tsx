@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024 Analog Devices, Inc.
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -29,10 +29,12 @@ import {useAppDispatch} from '../../state/store';
 import styles from './WorkspaceOptions.module.scss';
 import {Divider, ProgressRing, Radio} from 'cfs-react-library';
 import {Suspense, useMemo} from 'react';
+import {HOST_EXTENSION} from 'vscode-messenger-common';
+import {messenger} from '@common/contexts/MessengerContext';
 import {
-	generateMulticoreTemplatesPromise,
-	getHostPlatform
-} from '../../utils/api';
+	getHostPlatformRequest,
+	getMulticoreTemplatesRequest
+} from '@constants/messages/workspace-creation-messages';
 import TemplateSelectionContainer from '../template-selection/TemplateSelectionContainer';
 import NotificationError from '../../components/notification-error/NotificationError';
 import {configErrors} from '../../common/constants/validation-errors';
@@ -49,15 +51,24 @@ export default function WorkspaceOptions() {
 
 	const templateListPromise = useMemo(
 		async () =>
-			generateMulticoreTemplatesPromise(
-				selectedSoc,
-				packageId,
-				boardId
-			),
+			messenger
+				.sendRequest(getMulticoreTemplatesRequest, HOST_EXTENSION, {
+					socId: selectedSoc,
+					packageId,
+					boardId
+				})
+				.catch(error => {
+					console.error(error);
+					return [];
+				}),
 		[packageId, selectedSoc, boardId]
 	);
 
-	const hostPlatformPromise = getHostPlatform();
+	const hostPlatformPromise = useMemo(
+		async () =>
+			messenger.sendRequest(getHostPlatformRequest, HOST_EXTENSION),
+		[]
+	);
 
 	return (
 		<WorkspaceCreationLayout

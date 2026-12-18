@@ -160,7 +160,7 @@ export class CustomRemoteCatalogService {
         {
           location: vscode.ProgressLocation.Notification,
           title: vscode.l10n.t(
-            "CFS: Package Manager features are disabled while indexing custom remotes",
+            "CFS: Package Manager UI features are disabled while indexing custom remotes",
           ),
           cancellable: true,
         },

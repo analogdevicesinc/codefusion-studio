@@ -19,6 +19,9 @@ extra_css:
   - assets/templates/pdf_overrides.css
   - assets/stylesheets/custom.css
 
+hooks:
+  - hooks/version.py
+
 plugins:
   - glightbox
   - material/search
@@ -124,6 +127,7 @@ nav:
         - Model management: user-guide/cfsutil/ai/model.md
         - Profile: user-guide/cfsutil/ai/profile.md
         - Workspace: user-guide/cfsutil/ai/workspace.md
+      - Autocomplete: user-guide/cfsutil/autocomplete.md
       - Catalog: user-guide/cfsutil/catalog.md
       - CFS Plugins: user-guide/cfsutil/cfs-plugins.md
       - Convert: user-guide/cfsutil/convert.md
@@ -144,11 +148,12 @@ nav:
       - Workspace: user-guide/cfsutil/workspace.md
     - Debugging:
       - user-guide/debugging/index.md
-      - Install debug drivers:
+      - Install drivers:
         - user-guide/debugging/debug-drivers/index.md
         - Install Olimex JTAG drivers: user-guide/debugging/debug-drivers/install-olimex-drivers.md
         - Install Segger J-Link drivers: user-guide/debugging/debug-drivers/install-jlink-drivers.md
         - Install ICE drivers: user-guide/debugging/debug-drivers/install-ice-drivers.md
+        - Install CP210x USB to UART drivers: user-guide/debugging/debug-drivers/install-cp210x-drivers.md
       - Connect hardware: user-guide/debugging/connect-hardware.md
       - Debug an application: user-guide/debugging/debug-an-application.md
       - Debugging interface:  user-guide/debugging/debug-interface.md
@@ -201,6 +206,9 @@ nav:
       - tutorials/max32657-zephyr/index.md
       - Blinky: tutorials/max32657-zephyr/blinky.md
       - Low power mode: tutorials/max32657-zephyr/low-power-mode.md
+    - Alif Zephyr:
+      - tutorials/alif-zephyr/index.md
+      - Blinky: tutorials/alif-zephyr/blinky.md
   - Resources:
     - user-guide/resources/index.md
     - SDKs: user-guide/resources/sdk-resources.md
@@ -208,6 +216,7 @@ nav:
     - Third-party: user-guide/resources/third-party-resources.md
   - Release Notes:
     - release-notes/index.md
+    - 2.5.0: release-notes/2.5.0.md
     - 2.4.0: release-notes/2.4.0.md
     - 2.3.0: release-notes/2.3.0.md
     - 2.2.1: release-notes/2.2.1.md

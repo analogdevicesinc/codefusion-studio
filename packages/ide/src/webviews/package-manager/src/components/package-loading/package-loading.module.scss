@@ -45,7 +45,8 @@ $skeleton-highlight: colors.$editor-widget-background;
 	align-items: flex-start;
 	gap: layout.$spacing-3;
 	flex: 1 0 0;
-	border-left: layout.$border-width-1 solid colors.$default-border;
+	border-left: layout.$border-width-1 solid
+		var(--vscode-contrastBorder, #{colors.$default-border});
 }
 
 .contentHeader {

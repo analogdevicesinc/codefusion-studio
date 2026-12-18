@@ -30,6 +30,8 @@
 
 	.badges {
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		white-space: nowrap;
 		gap: layout.$spacing-2;
 	}

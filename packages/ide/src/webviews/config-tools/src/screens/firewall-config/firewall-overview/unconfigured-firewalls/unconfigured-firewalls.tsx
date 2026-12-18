@@ -33,8 +33,8 @@ import {useFirewallZones} from '../../../../state/slices/firewall/firewall.selec
 import {
 	getChildCount,
 	getConfiguredEntryKeys,
-	getFirewallInitiators,
-	getFirewallResponders,
+	getSortedFirewallInitiators,
+	getSortedFirewallResponders,
 	getUnconfiguredNodes
 } from '../../firewall-data';
 
@@ -55,12 +55,12 @@ export function UnconfiguredFirewalls() {
 	);
 
 	const initiators = getUnconfiguredNodes(
-		getFirewallInitiators(),
+		getSortedFirewallInitiators(),
 		'initiators',
 		configuredKeys
 	);
 	const responders = getUnconfiguredNodes(
-		getFirewallResponders(),
+		getSortedFirewallResponders(),
 		'responders',
 		configuredKeys
 	);

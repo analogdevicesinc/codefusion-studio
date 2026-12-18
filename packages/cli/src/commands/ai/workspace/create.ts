@@ -42,7 +42,8 @@ import {
   checkErrors,
   createWorkspaceConfig,
   getPackageNameFromTemplate,
-  getValidTemplate
+  getValidTemplate,
+  resolveTemplateCoreId
 } from '../../../utils/workspace-utils.js';
 import {BaseCommand} from '../../../utils/base-command.js';
 import {
@@ -229,13 +230,7 @@ export default class WorkspaceCreate extends BaseCommand<
     const catalogSocs = await catalog.getAll();
     const catalogSoc = findSocByName(catalogSocs, flags.soc);
 
-    // --core is matched case-insensitively, so store the data model's casing
-    const coreId =
-      catalogSoc?.cores.find(
-        (core) =>
-          core.dataModelCoreID.toLowerCase() ===
-          flags.core.toLowerCase()
-      )?.dataModelCoreID ?? flags.core;
+    const coreId = resolveTemplateCoreId(template, flags, catalogSoc);
 
     const workspaceConfig: AIModelCfsWorkspace = {
       ...createWorkspaceConfig({
@@ -245,11 +240,11 @@ export default class WorkspaceCreate extends BaseCommand<
         workspaceName: flags.name,
         location: flags.output,
         workspacePluginId: template?.pluginId as string,
-        workspacePluginVersion: template?.pluginVersion as string
+        workspacePluginVersion: template?.pluginVersion as string,
+        coreId
       }),
       modelFile: flags.model,
-      sampleData: flags.dataset,
-      coreId
+      sampleData: flags.dataset
     };
 
     const isKnownBoard =
@@ -287,7 +282,7 @@ export default class WorkspaceCreate extends BaseCommand<
     const zephyrTool =
       await toolManager.getInstalledToolById('zephyr');
     const zephyrBase = zephyrTool
-      ? path.join(zephyrTool.rootPath, 'zephyr')
+      ? path.join(zephyrTool.path, 'zephyr')
       : undefined;
 
     try {

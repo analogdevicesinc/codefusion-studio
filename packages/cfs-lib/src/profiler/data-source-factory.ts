@@ -17,6 +17,10 @@ import type { Device } from "usb";
 import type { IProfilerDataSource } from "./data-source.js";
 import { SerialDataSource } from "./serial-data-source.js";
 import type { SerialLineOptions } from "./serial-port-settings.js";
+import {
+	TcpDataSource,
+	type TcpConnectOptions
+} from "./tcp-data-source.js";
 import { UsbDataSource } from "./usb-data-source.js";
 
 /**
@@ -50,7 +54,30 @@ export class UsbSourceConfig {
 	constructor(public readonly device: Device) {}
 }
 
-export type DataSourceConfig = SerialSourceConfig | UsbSourceConfig;
+/**
+ * Configuration for a TCP data source, e.g. the RTT telnet port of a J-Link
+ * GDB server.
+ */
+export class TcpSourceConfig {
+	declare private readonly __tcpSourceConfigBrand: "TcpSourceConfig";
+
+	/**
+	 * @param host Host name or address of the TCP server
+	 * @param port Port of the TCP server
+	 * @param connectOptions Optional retry behaviour while the server is not
+	 * reachable yet
+	 */
+	constructor(
+		public readonly host: string,
+		public readonly port: number,
+		public readonly connectOptions: TcpConnectOptions = {}
+	) {}
+}
+
+export type DataSourceConfig =
+	| SerialSourceConfig
+	| UsbSourceConfig
+	| TcpSourceConfig;
 
 /**
  * Creates a data source instance based on the provided configuration.
@@ -68,6 +95,12 @@ export function createDataSource(
 		);
 	} else if (config instanceof UsbSourceConfig) {
 		return new UsbDataSource(config.device);
+	} else if (config instanceof TcpSourceConfig) {
+		return new TcpDataSource(
+			config.host,
+			config.port,
+			config.connectOptions
+		);
 	}
 
 	throw new Error(

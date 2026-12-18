@@ -1240,14 +1240,14 @@ export namespace cti {
   export const CTITRIGINSTATUS: RegisterDescription = {
     address: REG.CTITRIGINSTATUS,
     fields: {
-      TRIGINSTATUS: [0, 8],
+      TRIGINSTATUS: [0, 32],
     },
   };
 
   export const CTITRIGOUTSTATUS: RegisterDescription = {
     address: REG.CTITRIGOUTSTATUS,
     fields: {
-      TRIGOUTSTATUS: [0, 8],
+      TRIGOUTSTATUS: [0, 32],
     },
   };
 

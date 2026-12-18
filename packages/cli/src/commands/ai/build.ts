@@ -116,6 +116,13 @@ export default class Build extends BaseAiCommand<typeof Build> {
       summary: 'Name of backend to use',
       required: false
     }),
+    'input-tensor': Flags.string({
+      summary:
+        'Path to a .pt file with an example input. Required to compile a .pt model with the "executorch" backend. Equivalent to `-e InputTensor=PATH`',
+      required: false,
+      // Hidden while the ExecuTorch backend is disabled for 2.5.0.
+      hidden: true
+    }),
     extension: Flags.string({
       char: 'e',
       summary: 'Backend specific fields provided as key=value pairs',
@@ -170,9 +177,14 @@ export default class Build extends BaseAiCommand<typeof Build> {
 
     // Config file provided, read into structure
     if (flags.config) {
-      if (flags.soc || flags.core || flags.model) {
+      if (
+        flags.soc ||
+        flags.core ||
+        flags.model ||
+        flags['input-tensor']
+      ) {
         warnings.push(
-          '--soc, --core and --model are ignored if --config is provided.'
+          '--soc, --core, --model and --input-tensor are ignored if --config is provided.'
         );
       }
 
@@ -210,7 +222,12 @@ export default class Build extends BaseAiCommand<typeof Build> {
       const backend: AIModelBackend | undefined =
         await this.createAIModelBackend(
           aiPlugin,
-          flags.extension ?? [],
+          [
+            ...(flags.extension ?? []),
+            ...(flags['input-tensor']
+              ? [`InputTensor=${flags['input-tensor']}`]
+              : [])
+          ],
           await inferBackendFromFlags(aiPlugin, flags, dataModel)
         );
 

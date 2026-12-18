@@ -59,6 +59,8 @@ import { EtmM55 } from "./hardware/coresight/etm-m55";
 
 import { SoftwareEventComponent } from "./software/software-event-component";
 import { logger } from "../../utils/logger";
+import { getTelemetryManager } from "../../telemetry/telemetry";
+import { TELEMETRY_ACTIONS } from "../../telemetry/action-names";
 
 export { CtiNoCapacityError } from "./hardware/coresight/css600/cti";
 
@@ -72,18 +74,6 @@ interface EventSourceGroup {
   name: string;
   children: (EventSource | EventSourceGroup)[];
   isGroup: true;
-}
-
-export interface TraceEvent {
-  source: string;
-  timestamp: number;
-  data?: string;
-}
-
-export interface TraceEventInfo {
-  tsFrequency?: number;
-  tsEpoch?: Date;
-  events: TraceEvent[];
 }
 
 // Default size of the ETF Buffer.
@@ -109,7 +99,70 @@ const STM_TRACE_ID = 0x33;
  *
  * For the moment this API makes some assumptions such as the presence of a single ETF, STM
  * and TS generator in the system.
+ *
  */
+
+/**
+ * A single decoded hardware or software trace event.
+ */
+export interface TraceEvent {
+  source: string;
+  timestamp: number;
+  data?: string;
+}
+
+/**
+ * The result of one trace buffer read: decoded events and optional timestamp
+ * calibration data.
+ */
+export interface TraceInfo {
+  tsFrequency?: number;
+  tsEpoch?: Date;
+  events: TraceEvent[];
+}
+
+/**
+ * The aggregated state of all active debug sessions as seen by the trace layer.
+ *
+ * - `"no-session"`: no debug sessions are active.
+ * - `"running"`:   at least one session is active and the target is executing.
+ * - `"halted"`:    the target is halted.  Hardware is reachable and CTI connections
+ *                  have been (or are being) applied.
+ */
+export type TraceSessionState = "no-session" | "running" | "halted";
+
+/**
+ * Returns `true` when the debug session can serve trace, SEV and CTI
+ * operations: it is not a Core Dump Analysis session and its `servertype` is
+ * `jlink` or `external`.
+ * @param session The debug session to check.
+ */
+export function isTraceSupportedSession(session: CfsDebugSession): boolean {
+  const config = session.vscodeSession.configuration;
+  // TODO(CFSIO-30926): Replace this servertype/coreDump filter with server
+  // capability detection. Core Dump Analysis sessions are served by an
+  // external GDB server that does not support the trace/CTI monitor commands.
+  // Not every `external` server supports them, and `coreDump` is only a proxy.
+  return (
+    !config.coreDump &&
+    (config.servertype === "jlink" || config.servertype === "external")
+  );
+}
+
+/**
+ * Callback interface for receiving trace and debug-session lifecycle events from
+ * a {@link TraceManager}. All methods are optional; implement only the ones needed.
+ *
+ * Register a handler with {@link TraceManager.onTraceEvent} and dispose the
+ * returned `vscode.Disposable` to unregister.
+ */
+export interface TraceEventHandler {
+  onTraceReadComplete?(data: TraceInfo): void;
+  onTraceReadStart?(): void;
+  onTraceReadError?(error: Error): void;
+  onTraceStateChange?(state: TraceSessionState): void;
+}
+
 export class TraceManager {
   // These elements are promises because they are loaded asynchronously.
   // They will be replaced by other promises on the constructor via this.refreshDataModel
@@ -128,6 +181,16 @@ export class TraceManager {
   private router: Promise<TraceRouter> = Promise.resolve(new TraceRouter({}));
   private swComponent: Promise<SoftwareEventComponent | undefined> =
     Promise.resolve(undefined);
+
+  private cachedSessionDevices: { device: string; executablePath: string }[] =
+    [];
+
+  private traceEventHandlers: TraceEventHandler[] = [];
+  private traceSessionState: TraceSessionState = "no-session";
+  private haltToken: object | null = null;
+  private traceReadInProgress = false;
+  private pendingHalt: object | null = null;
+  private lastHaltReason: string | undefined;
 
   private disposables: vscode.Disposable[] = [];
   // Tracks the most recently halted session so that resolveSession() can
@@ -158,32 +221,190 @@ export class TraceManager {
           }
         },
       ),
-      debugManager.onStartSession((session) => {
-        const haltSub = session.onHalt(() => {
-          this.lastHaltedSession = session;
-        });
-        const stopSub = session.onStop(() => {
-          if (this.lastHaltedSession === session) {
-            this.lastHaltedSession = undefined;
+      this.debugManager.onStartSession((session) => {
+        // Ignore sessions that cannot serve trace/CTI. See
+        // isTraceSupportedSession() and getHardwareSessions().
+        if (!isTraceSupportedSession(session)) {
+          // Tell the user once per session start why CTI and SEV do nothing.
+          const config = session.vscodeSession.configuration;
+          if (config.servertype === "openocd" && !config.coreDump) {
+            void vscode.window.showWarningMessage(
+              vscode.l10n.t(
+                "CTI and SEV are currently not supported in OpenOCD or core dump analysis debug sessions.",
+              ),
+            );
           }
-          haltSub.dispose();
-          stopSub.dispose();
-        });
+          return;
+        }
+        const device = session.vscodeSession.configuration.device as
+          | string
+          | undefined;
+        const executablePath = session.getExecutablePath();
+        if (device !== undefined && executablePath !== undefined) {
+          this.cachedSessionDevices.push({ device, executablePath });
+        }
+
+        if (
+          this.getHardwareSessions().length === 1 ||
+          this.getHardwareSessions().some((s) => !s.isHalted())
+        ) {
+          this.setTraceState("running");
+        }
+
+        const sessionDisposables: vscode.Disposable[] = [];
+        // Wrapper that lets TraceManager.dispose() clean up session subs even
+        // when the session never fires onStop (e.g. extension teardown mid-run).
+        // It is removed from this.disposables when onStop fires to prevent the
+        // array from growing indefinitely across many debug restarts.
+        const sessionWrapper: vscode.Disposable = {
+          dispose: () => sessionDisposables.forEach((d) => d.dispose()),
+        };
+        this.disposables.push(sessionWrapper);
+        sessionDisposables.push(
+          session.onHalt((info) => {
+            this.lastHaltedSession = session;
+            if (!this.getHardwareSessions().some((s) => !s.isHalted())) {
+              this.setTraceState("halted", info.reason);
+              if (info.reason !== "entry") {
+                const haltToken = this.haltToken as object;
+                if (!this.traceReadInProgress) {
+                  // onHalt is a synchronous VS Code event callback whose return
+                  // value is never awaited by the caller. Using void here makes
+                  // the fire-and-forget intent explicit rather than relying on
+                  // VS Code to silently discard the promise.
+                  this.startHaltRead(haltToken);
+                } else {
+                  this.pendingHalt = haltToken;
+                }
+              }
+            }
+          }),
+          session.onContinue(() => {
+            if (this.traceSessionState === "halted") {
+              this.setTraceState("running");
+            }
+          }),
+          session.onStop(() => {
+            sessionDisposables.forEach((d) => d.dispose());
+            const idx = this.disposables.indexOf(sessionWrapper);
+            if (idx !== -1) {
+              this.disposables.splice(idx, 1);
+            }
+            const wasLastHalted = this.lastHaltedSession === session;
+            if (wasLastHalted) {
+              this.lastHaltedSession = undefined;
+            }
+            const remaining = this.getHardwareSessions();
+            if (remaining.length === 0) {
+              this.cachedSessionDevices = [];
+              this.setTraceState("no-session");
+            } else if (remaining.every((s) => s.isHalted())) {
+              // Refresh halt identity when the session that was serving hardware
+              // operations terminates — surviving sessions are still halted but
+              // any in-flight read through the stopped session will fail.  A new
+              // token lets reconciliation retry through the surviving session.
+              if (this.traceSessionState !== "halted" || wasLastHalted) {
+                this.setTraceState("halted");
+                const haltToken = this.haltToken as object;
+                if (!this.traceReadInProgress) {
+                  this.startHaltRead(haltToken);
+                } else {
+                  this.pendingHalt = haltToken;
+                }
+              }
+            } else {
+              this.setTraceState("running");
+            }
+          }),
+        );
       }),
     );
   }
 
   /**
-   * Returns the preferred halted session for hardware guard checks, matching
-   * the session that internal hardware operations are routed through.
-   * Returns `undefined` if every session is currently running.
+   * Live debug sessions that can serve hardware operations. See
+   * {@link isTraceSupportedSession}.
    */
-  public getDebugSession(): CfsDebugSession | undefined {
-    const sessions = this.debugManager.getAllSessions();
-    if (sessions.some((s) => !s.isHalted())) return undefined;
-    return this.lastHaltedSession?.isHalted()
-      ? this.lastHaltedSession
-      : sessions.find((s) => s.isHalted());
+  private getHardwareSessions(): CfsDebugSession[] {
+    return this.debugManager.getAllSessions().filter(isTraceSupportedSession);
+  }
+
+  /**
+   * Returns the current halt token, which is an object when the trace session is halted, and `null` otherwise.
+   */
+  public get currentHaltToken(): object | null {
+    return this.haltToken;
+  }
+
+  /**
+   * Registers a {@link TraceEventHandler} to receive trace and debug-session
+   * lifecycle events. Dispose the returned handle to unregister.
+   * @param handler The handler to register.
+   * @returns A `vscode.Disposable` that unregisters the handler when disposed.
+   */
+  public onTraceEvent(handler: TraceEventHandler): vscode.Disposable {
+    this.traceEventHandlers.push(handler);
+    return vscode.Disposable.from({
+      dispose: () => {
+        const index = this.traceEventHandlers.indexOf(handler);
+        if (index !== -1) {
+          this.traceEventHandlers.splice(index, 1);
+        }
+      },
+    });
+  }
+
+  /**
+   * Sets the current trace session state and updates the halt token accordingly.
+   *
+   * @param state The new trace session state to set.
+   */
+  private setTraceState(state: TraceSessionState, reason?: string): void {
+    if (state === "halted") {
+      this.haltToken = {};
+      this.lastHaltReason = reason;
+    } else {
+      this.haltToken = null;
+      this.lastHaltReason = undefined;
+    }
+    this.traceSessionState = state;
+    this.traceEventHandlers.forEach((h) => h.onTraceStateChange?.(state));
+  }
+
+  public get traceState(): TraceSessionState {
+    return this.traceSessionState;
+  }
+
+  /**
+   * The DAP stop reason of the current halt (e.g. `"entry"`, `"breakpoint"`,
+   * `"step"`). Readable synchronously inside `onTraceStateChange` callbacks.
+   * `undefined` when not halted or when the adapter did not supply a reason.
+   */
+  public get haltReason(): string | undefined {
+    return this.lastHaltReason;
+  }
+
+  /**
+   * Starts a fire-and-forget trace buffer read tied to `haltToken`. On
+   * completion checks `pendingHalt`; if a newer halt arrived while the read
+   * was in flight and is still current, starts a follow-up read immediately.
+   */
+  private startHaltRead(haltToken: object): void {
+    this.traceReadInProgress = true;
+    void this.readTraceBuffer()
+      .catch((err: Error) => {
+        if (this.haltToken === haltToken) {
+          this.traceEventHandlers.forEach((h) => h.onTraceReadError?.(err));
+        }
+      })
+      .finally(() => {
+        this.traceReadInProgress = false;
+        const pending = this.pendingHalt;
+        this.pendingHalt = null;
+        if (pending !== null && this.haltToken === pending) {
+          this.startHaltRead(pending);
+        }
+      });
   }
 
   /**
@@ -211,7 +432,7 @@ export class TraceManager {
     // This case is not yet handled and may lead to undefined behavior when
     // trying to allow AP access to devices behind those sessions. Reason is the
     // lack of one shot function like ReadMemAP to write into a device behind the AP.
-    const sessions = this.debugManager.getAllSessions();
+    const sessions = this.getHardwareSessions();
     const notHalted = sessions.find((s) => !s.isHalted());
     if (notHalted) {
       return notHalted;
@@ -235,6 +456,7 @@ export class TraceManager {
     // Reset data — clear SW source signals before releasing the stm500 instance
     // so that no stale signal names from the previous SoftwareEventComponent
     // survive into the next session's topology traversal.
+    this.cachedSessionDevices = [];
 
     const clearState = this.stm500
       .then((stm500) => stm500?.clearSWStimulusEventsSourceSignals())
@@ -620,20 +842,77 @@ export class TraceManager {
     const swComponent = await this.swComponent;
 
     const hwEventMasterId = await stm500?.getHwEventStpMasterId();
-    const executablePath = this.debugManager
-      .getActiveSession()
-      ?.getExecutablePath();
-    for (const [majorSource, items] of Array.from(mapMajorSource.entries())) {
+    const executablePaths = await this.getCoresSessionExecutablePath();
+
+    for (const [majorSource, items] of mapMajorSource) {
       if (Number(majorSource) === hwEventMasterId) {
         totalEvents.push(...(await this.parseHWEvents(items)));
       } else {
+        const numericMajorSource = Number(majorSource);
+        const matchedEntry = Object.entries(executablePaths).find(
+          ([id]) => parseInt(id, 16) === numericMajorSource,
+        );
+        const path = matchedEntry?.[1] ?? executablePaths["default"];
+        const coreName =
+          Object.entries(stm500?.mastersID ?? {}).find(
+            ([id]) => Number.parseInt(id, 16) === numericMajorSource,
+          )?.[1] ?? `MasterID_${numericMajorSource}`;
+
         const swEvents =
-          (await swComponent?.decodeEvents(items, executablePath)) ?? [];
+          (await swComponent?.decodeEvents(items, path, coreName)) ?? [];
         totalEvents.push(...swEvents);
       }
     }
     totalEvents.sort((a, b) => a.timestamp - b.timestamp);
     return totalEvents;
+  }
+
+  /**
+   * Get the executable paths for all cores' sessions.
+   * If not MastersID field on DataModel, only current session core logs will be decoded.
+   * @returns An array of executable paths for all cores' sessions. If no cores are found, returns the executable path of the current session.
+   */
+  async getCoresSessionExecutablePath(): Promise<
+    Record<string, string | undefined>
+  > {
+    const mastersID = (await this.stm500)?.mastersID;
+    if (mastersID == undefined || Object.keys(mastersID).length === 0) {
+      // TODO(CFSIO-30926): the active session may be a Core Dump one; skip it.
+      const active = this.debugManager.getActiveSession();
+      const hardwareActive = this.getHardwareSessions().find(
+        (s) => s === active,
+      );
+      return {
+        default: (hardwareActive ?? this.resolveSession())?.getExecutablePath(),
+      };
+    }
+
+    const activeSessions = this.getHardwareSessions();
+    const sessionEntries = [
+      ...this.cachedSessionDevices,
+      ...activeSessions
+        .map((session) => ({
+          device: session.vscodeSession.configuration.device as
+            | string
+            | undefined,
+          executablePath: session.getExecutablePath(),
+        }))
+        .filter(
+          (e): e is { device: string; executablePath: string } =>
+            e.device !== undefined && e.executablePath !== undefined,
+        ),
+    ];
+    const listPaths: Record<string, string | undefined> = {};
+    for (const { device, executablePath } of sessionEntries) {
+      const masterId = Object.keys(mastersID).find((id) =>
+        device.toLowerCase().includes(mastersID[id].toLowerCase()),
+      );
+      if (masterId != undefined) {
+        listPaths[masterId] = executablePath;
+      }
+    }
+
+    return listPaths;
   }
 
   /**
@@ -925,16 +1204,13 @@ export class TraceManager {
   }
 
   /**
-   * This method reads the full trace buffer from ETF and parses the STM events from it,
-   * returning the list of events with their timestamp (+ some extra info).
-   *
-   * Note that this method will read all the trace buffer, discarding any data that is not
-   * processed.
-   *
-   * @returns A promise that resolves to a TraceEventInfo object containing the list of events
-   *          and timestamp information.
+   * Reads the ETF trace buffer, decodes ATB/STP frames, and broadcasts the
+   * decoded events to all registered {@link TraceEventHandler}s via
+   * `onTraceReadComplete`. When no STM is present or trace capture is
+   * disabled, `events` will be empty.
    */
-  public async readEvents(): Promise<TraceEventInfo> {
+  private async readTraceBuffer(): Promise<void> {
+    const haltToken = this.haltToken;
     const stm500 = await this.stm500;
     const etf = await this.etf;
     const tsGen = await this.tsGen;
@@ -943,28 +1219,34 @@ export class TraceManager {
     let tsFrequency: number | undefined = undefined;
     let tsEpoch: Date | undefined = undefined;
 
-    if (etf === undefined || stm500 === undefined) {
-      throw new Error("ETF or STM500 component not found.");
+    if (etf === undefined) {
+      return;
     }
+    const readStartTime = Date.now();
+    let bufferSize = 0;
+    this.traceEventHandlers.forEach((h) => h.onTraceReadStart?.());
     if (await etf.isTraceCaptureEnabled()) {
-      const stmTraceId = await stm500.getTraceId();
+      const stmTraceId = stm500 ? await stm500.getTraceId() : undefined;
 
       // Stop trace buffer for its readout
       await etf.flush();
       await etf.waitForStop();
-
       const traceBuffer = await etf.readTraceBuffer();
-      // Re-enable trace capture and force a sync event on STM
+      bufferSize = traceBuffer.length;
+
+      // Re-enable trace capture and force a sync event on STM (if present)
       await etf.disableTraceCapture();
       await etf.enableTraceCapture();
-      await stm500.forceSync();
+      if (stm500) {
+        await stm500.forceSync();
+      }
 
       const atbBuffer = parseATB(traceBuffer);
-      if (stmTraceId in atbBuffer) {
+      if (stmTraceId !== undefined && stmTraceId in atbBuffer) {
         const stpData = parseSTP(atbBuffer[stmTraceId]);
         if (stpData !== undefined) {
-          events = await this.stpToEventSources(stpData.items);
           tsFrequency = stpData.tsFrequency;
+          events = await this.stpToEventSources(stpData.items);
         } else {
           logger.warn("Could not decode STP from ATB buffer");
         }
@@ -974,8 +1256,7 @@ export class TraceManager {
         const tsCount = await tsGen.getCounterValue();
         const tsFreq = await tsGen.getFrequency();
         if (tsFreq === 0) {
-          // Just in case something goes wrong with the TS generator and we get a zero frequency,
-          // avoid a division by zero
+          // Avoid division by zero if TS generator reports an unexpected zero frequency
           tsEpoch = undefined;
         } else {
           const tsCountMilliseconds = Number(
@@ -986,7 +1267,25 @@ export class TraceManager {
       }
     }
 
-    return { tsFrequency, tsEpoch, events };
+    if (this.haltToken !== haltToken) {
+      return;
+    }
+
+    const readDurationMs = Date.now() - readStartTime;
+    this.traceEventHandlers.forEach((h) =>
+      h.onTraceReadComplete?.({
+        events,
+        tsFrequency,
+        tsEpoch,
+      }),
+    );
+
+    void getTelemetryManager().then((telemetryManager) => {
+      telemetryManager.logAction(TELEMETRY_ACTIONS.TRACE_READ_BUFFER, {
+        bufferSize: bufferSize,
+        durationMs: readDurationMs,
+      });
+    });
   }
 
   /**

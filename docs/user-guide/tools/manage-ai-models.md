@@ -1,7 +1,7 @@
 ---
 description: How to use the Manage AI Models tab in System Planner
 author: Analog Devices
-date: 2026-09-30
+date: 2026-12-09
 ---
 
 # Manage AI Models
@@ -33,6 +33,7 @@ To add a new model:
 5. (Optional) Configure backend-specific settings:
     - For TensorFlow Lite Micro models, see [Configure TFLM settings](#configure-tensorflow-lite-micro-tflm-model-settings)
     - For izer backend models, see [Configure izer backend settings](#configure-izer-backend-settings)
+    - For Vela backend models, see [Configure Vela backend settings](#configure-vela-backend-settings)
 6. Click **Add** to add the model to the list.
 
 !!! note "Identifier collisions"
@@ -90,6 +91,11 @@ For TFLM models, you can optionally configure the following settings:
 
 ### Configure izer backend settings
 
+!!! note
+    The izer backend isn't installed with CodeFusion Studio. Before you add an izer model, [install the Izer backend](../cfsutil/ai/build.md#install-the-izer-backend).
+
+To use the izer backend, select **ARM Cortex-M4 + CNN Accelerator** as the **Target**.
+
 For izer backend models on the MAX78002 CNN accelerator, you can configure the following settings:
 
 - **Enable softmax layer generation**: Enable or disable softmax layer generation. Default: enabled.
@@ -111,29 +117,38 @@ For izer backend models on the MAX78002 CNN accelerator, you can configure the f
 !!! note
     For reference on how to train PyTorch models compatible with MAX78002, see the open source [:octicons-link-external-24: ai8x-synthesis repository](https://github.com/analogdevicesinc/ai8x-synthesis).
 
+### Configure Vela backend settings
+
+The Vela backend compiles TensorFlow Lite models for the Arm Ethos-U neural processing units (NPUs) on [supported Alif processors](../about/supported-ai-model-formats.md). To use it, select a **Target** that includes an NPU accelerator, such as **ARM Cortex-M55-HP + NPU_HP Accelerator**.
+
+**Optimization strategy**: Select **Maximize inference speed** or **Minimize memory footprint**. Default: **Maximize inference speed**.
+
+For the equivalent command-line workflow, see [Ethos NPU (Vela backend)](../cfsutil/ai/build.md#ethos-npu-vela-backend).
+
 ### Field descriptions
 
-| Field                       | Backend  | Description                                                                                                                 |
-|-----------------------------|----------|-----------------------------------------------------------------------------------------------------------------------------|
-| **Target**                  | All      | The processing core that will run the model. For example, ARM Cortex-M4.                                                    |
-| **Model Name**              | All      | Name used to identify the model configuration. Maximum 64 characters.                                                       |
-| **Model File**              | All      | The model to deploy. Select a model from the [Model Zoo](#select-a-model-from-the-model-zoo) or a local file, or enter a path or URL. The path can be absolute or relative to the workspace. |
-| **Memory section for data** | TFLM     | The memory section used to map the model data.                                                                              |
-| **Symbol for data**         | TFLM     | C symbol name used for the model data array. Appears in the generated code.                                                 |
-| **Arena size for model**    | TFLM     | Arena size in bytes for the model. If omitted, the size will be estimated automatically.                                    |
-| **Memory section for arena**| TFLM     | The memory section used to map the arena buffer.                                                                            |
-| **Memory section for dataset** | TFLM  | The memory section used to map the dataset.                                                                                 |
-| **Dataset File**            | TFLM     | Path or URL to a file containing model input dataset for testing in binary format.                                          |
-| **Enable softmax layer generation** | izer | Enable or disable softmax layer generation.                                                                      |
-| **Inference timer**         | izer  | Timer (0-3) to use to measure the inference timing.                                                                         |
-| **Test name prefix**        | izer  | The prefix used for the test name.                                                                                          |
-| **Round average pooling results** | izer | Enable or disable rounding of average pooling results.                                                             |
-| **CNN Clock divider**       | izer  | Clock divider for the CNN accelerator (1 or 4).                                                                             |
-| **Input shape**             | izer  | Tuple describing the input shape (e.g., 256,256,256).                                                                       |
-| **Use FIFO**                | izer  | Use a FIFO when reading layer data. Useful for larger models.                                                               |
-| **Network configuration file** | izer | Path to the YAML file describing the network configuration. Required for izer backend models.                                  |
-| **Compatibility**           | TFLM     | Indicates whether the model can fit and run on the selected target.                                                         |
-| **Include toggle**          | All      | Enables or disables file generation for the model. Toggling a model off keeps the configuration but does not generate code. |
+| Field | Backend | Description |
+| --- | --- | --- |
+| **Target** | All | The processing core that will run the model. For example, ARM Cortex-M4. |
+| **Model Name** | All | Name used to identify the model configuration. Maximum 64 characters. |
+| **Model File** | All | The model to deploy. Select a model from the [Model Zoo](#select-a-model-from-the-model-zoo) or a local file, or enter a path or URL. The path can be absolute or relative to the workspace. |
+| **Memory section for data** | TFLM, Vela | The memory section used to map the model data. |
+| **Symbol for data** | TFLM, Vela | C symbol name used for the model data array. Appears in the generated code. |
+| **Arena size for model** | TFLM, Vela | Arena size in bytes for the model. If omitted, the size will be estimated automatically. |
+| **Memory section for arena** | TFLM, Vela | The memory section used to map the arena buffer. |
+| **Memory section for dataset** | TFLM, Vela | The memory section used to map the dataset. |
+| **Dataset File** | TFLM, Vela | Path or URL to a file containing model input dataset for testing in binary format. |
+| **Enable softmax layer generation** | izer | Enable or disable softmax layer generation. |
+| **Inference timer** | izer | Timer (0-3) to use to measure the inference timing. |
+| **Test name prefix** | izer | The prefix used for the test name. |
+| **Round average pooling results** | izer | Enable or disable rounding of average pooling results. |
+| **CNN Clock divider** | izer | Clock divider for the CNN accelerator (1 or 4). |
+| **Input shape** | izer | Tuple describing the input shape (e.g., 256,256,256). |
+| **Use FIFO** | izer | Use a FIFO when reading layer data. Useful for larger models. |
+| **Network configuration file** | izer | Path to the YAML file describing the network configuration. Required for izer backend models. |
+| **Optimization strategy** | Vela | Optimize for inference speed or for memory footprint. |
+| **Compatibility** | TFLM | Indicates whether the model can fit and run on the selected target. |
+| **Include toggle** | All | Enables or disables file generation for the model. Toggling a model off keeps the configuration but does not generate code. |
 
 !!! note
     Disabling the **Include** toggle does not remove any previously generated files. These will remain in your project unless overwritten by a subsequent generation, or deleted manually.
@@ -156,7 +171,7 @@ To reopen the report at a later time, select **AI Tools** > **Open Report** from
 
 !!! important
     These reports are for guidance only and do not prevent code generation.
-    Please note that this is an early version of the reporting feature, and it may evolve in future releases. Currently, only TFLM models are supported. CNN accelerator models on MAX78002, which use PyTorch (izer backend), are not supported by the analysis tools. These options are disabled in the UI when such a model is selected.
+    Please note that this is an early version of the reporting feature, and it may evolve in future releases. Only TFLM backend models are supported. Vela and izer backend models aren't supported by the analysis tools, so the report options aren't available for them.
 
 ## Modify a model configuration
 

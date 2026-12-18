@@ -21,7 +21,8 @@ import {tmpdir} from 'node:os';
 import {
   findWorkspaceDependencyManifests,
   findWorkspaceRoot,
-  getValidTemplate
+  getValidTemplate,
+  resolveTemplateCoreId
 } from '../../src/utils/workspace-utils.js';
 import {getCfsConfig} from '../../src/utils/utils.js';
 
@@ -361,6 +362,163 @@ describe('workspace-utils', () => {
 
       expect(result).to.be.undefined;
       expect(errors).to.have.lengthOf(1);
+    });
+
+    it('requires --core when the template supports multiple cores', async () => {
+      const mockPluginManager = {
+        getPluginsInfoList: async () => [
+          {
+            pluginId: 'com.test.plugin',
+            pluginName: 'Test Plugin',
+            pluginVersion: '1.0.0',
+            supportedSocs: [
+              {
+                name: 'MAX32690',
+                board: 'EvKit_V1',
+                package: 'TQFN',
+                cores: ['CM4', 'RV']
+              }
+            ],
+            features: {}
+          }
+        ]
+      } as any;
+
+      const errors: string[] = [];
+      const result = await getValidTemplate(
+        {
+          soc: 'MAX32690',
+          board: 'EvKit_V1',
+          package: 'TQFN',
+          'template-id': 'com.test.plugin'
+        },
+        mockPluginManager,
+        errors
+      );
+
+      expect(result).to.be.undefined;
+      expect(errors).to.have.lengthOf(1);
+      expect(errors[0]).to.include('--core: CM4, RV');
+    });
+
+    describe('with a model file', () => {
+      const aiPlugin = (
+        pluginId: string,
+        supportedModelTypes?: string[]
+      ) => ({
+        pluginId,
+        pluginName: pluginId,
+        pluginVersion: '1.0.0',
+        supportedSocs: [
+          {
+            name: 'MAX32690',
+            board: 'EvKit_V1',
+            package: 'TQFN',
+            cores: ['CM4']
+          }
+        ],
+        features: {aiprof: {supportedModelTypes}}
+      });
+
+      const flags = {
+        soc: 'MAX32690',
+        board: 'EvKit_V1',
+        core: 'CM4',
+        model: '/models/model.tflite'
+      };
+
+      it('skips templates whose supportedModelTypes exclude the model', async () => {
+        const mockPluginManager = {
+          getPluginsInfoList: async () => [
+            aiPlugin('com.test.onnx', ['.onnx']),
+            aiPlugin('com.test.tflite', ['.tflite'])
+          ]
+        } as any;
+
+        const errors: string[] = [];
+        const result = await getValidTemplate(
+          flags,
+          mockPluginManager,
+          errors
+        );
+
+        expect(errors).to.be.empty;
+        expect(result?.pluginId).to.equal('com.test.tflite');
+      });
+
+      it('accepts templates without supportedModelTypes', async () => {
+        const mockPluginManager = {
+          getPluginsInfoList: async () => [
+            aiPlugin('com.test.onnx', ['.onnx']),
+            aiPlugin('com.test.any')
+          ]
+        } as any;
+
+        const errors: string[] = [];
+        const result = await getValidTemplate(
+          flags,
+          mockPluginManager,
+          errors
+        );
+
+        expect(errors).to.be.empty;
+        expect(result?.pluginId).to.equal('com.test.any');
+      });
+
+      it('reports an error when no template supports the model', async () => {
+        const mockPluginManager = {
+          getPluginsInfoList: async () => [
+            aiPlugin('com.test.onnx', ['.onnx'])
+          ]
+        } as any;
+
+        const errors: string[] = [];
+        const result = await getValidTemplate(
+          flags,
+          mockPluginManager,
+          errors
+        );
+
+        expect(result).to.be.undefined;
+        expect(errors).to.have.lengthOf(1);
+        expect(errors[0]).to.include("Model: '/models/model.tflite'");
+      });
+    });
+  });
+
+  describe('resolveTemplateCoreId', () => {
+    const flags = {
+      soc: 'MAX32690',
+      board: 'EvKit_V1',
+      package: 'TQFN'
+    };
+
+    const templateWith = (cores: string[]) =>
+      ({
+        supportedSocs: [
+          {
+            name: 'MAX32690',
+            board: 'EvKit_V1',
+            package: 'TQFN',
+            cores
+          }
+        ]
+      }) as any;
+
+    it('infers the core when the template lists only one', () => {
+      expect(
+        resolveTemplateCoreId(templateWith(['RV']), flags, undefined)
+      ).to.equal('RV');
+    });
+
+    it('does not infer a core when the template lists several', () => {
+      expect(
+        resolveTemplateCoreId(
+          templateWith(['CM4', 'RV']),
+          flags,
+          undefined
+        )
+      ).to.be.undefined;
     });
   });
 });

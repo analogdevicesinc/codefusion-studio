@@ -23,6 +23,9 @@ from cfsai_types.config.aiconfig import ConfigBackend
 from cfsai_types.config.targets import UserTarget
 from cfsai_types.config.verified import ProjectInfo, VerifiedConfig, VerifiedBackendConfig
 
+# izer lives in its own Python environment, not in the base cfsai one
+pytest.importorskip("cfsai_backend_izer")
+
 _models = { 
     ("tests/data/models/ai85-catsdogs-qat8-q.pth.tar", "tests/data/models/cats-dogs-hwc-no-fifo.yaml")
 }

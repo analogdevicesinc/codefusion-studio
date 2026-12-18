@@ -23,6 +23,13 @@ export type ProjectState = {
   manifestRev?: string;
   /** The commit west.yml names; absent when it cannot be resolved offline, such as a branch. */
   manifestTarget?: string;
+  /** HEAD is the tip of a local or remote-tracking branch named as west.yml's revision. */
+  onManifestBranch?: boolean;
+  /**
+   * Nothing offline shows manifest-rev is west.yml's revision, which names no
+   * commit offline: west did not record fetching it under that name.
+   */
+  revisionUnconfirmed?: boolean;
   modified: boolean;
   untracked: boolean;
 };
@@ -36,8 +43,17 @@ export function classifyProjectStatus(state: ProjectState): WestProjectStatus {
 
   if (!state.cloned) return "not-cloned";
 
-  // No manifest-rev means west update never completed for the project.
-  if (!state.manifestRev || state.head !== state.manifestRev) {
+  // No manifest-rev means west update never completed for the project, and
+  // one not confirmed as west.yml's revision means it changed, or the last
+  // west update of it failed.
+  // On the branch west.yml names, the checkout matches wherever manifest-rev
+  // was last left: west only learns the branch's tip by fetching it.
+  if (
+    !state.onManifestBranch &&
+    (!state.manifestRev ||
+      state.head !== state.manifestRev ||
+      state.revisionUnconfirmed)
+  ) {
     return "different-revision";
   }
 

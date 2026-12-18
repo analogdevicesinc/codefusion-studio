@@ -33,7 +33,7 @@ The AI Debug Assistant bridges that gap. It enables **agentic debugging workflow
 The AI Debug Assistant provides a comprehensive set of debug tools, contextual resources, and pre-built diagnostic prompts.
 
 | Capability | Description |
-|---|---|
+| --- | --- |
 | **Session control** | Start, stop, restart, continue, pause, and step through debug sessions |
 | **Hardware state inspection** | Read registers, memory, variables, stack traces, and thread lists directly from the target |
 | **Breakpoints and watchpoints** | Set, list, and remove breakpoints — including conditional breakpoints — and hardware watchpoints |
@@ -47,7 +47,7 @@ The AI Debug Assistant provides a comprehensive set of debug tools, contextual r
 The AI Debug Assistant is available through the CFS MCP debug server. Start the server, then connect any MCP-compatible AI client.
 
 | Client | Connection Method |
-|---|---|
+| --- | --- |
 | **GitHub Copilot (Agent Mode)** | Requires MCP server started with `(CFS) MCP: Start Debug Server` command. See [Getting started](getting-started.md#example-github-copilot-agent-mode). |
 | **Claude Code** | Register the server with `claude mcp add --transport http cfs-debug http://localhost:<port>/mcp`. See [Getting started](getting-started.md#example-claude-code). |
 | **Any MCP-compatible client** | The MCP server is open by design. Any AI client that supports the Model Context Protocol can connect. See [Getting started](getting-started.md#other-mcp-compatible-clients). |

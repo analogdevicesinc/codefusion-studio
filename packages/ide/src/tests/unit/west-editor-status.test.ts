@@ -13,7 +13,6 @@
  *
  */
 
-import { describe, it } from "mocha";
 import { expect } from "chai";
 import {
   classifyProjectStatus,
@@ -123,5 +122,47 @@ describe("classifyProjectStatus against west.yml", () => {
     expect(
       classifyProjectStatus({ ...IN_SYNC, manifestTarget: undefined }),
     ).to.equal("in-sync");
+  });
+
+  describe("on the branch west.yml names", () => {
+    const MOVED = { ...IN_SYNC, head: OTHER_COMMIT, onManifestBranch: true };
+
+    it("matches wherever manifest-rev is", () => {
+      expect(classifyProjectStatus(MOVED)).to.equal("in-sync");
+    });
+
+    it("matches without a manifest-rev", () => {
+      expect(
+        classifyProjectStatus({ ...MOVED, manifestRev: undefined }),
+      ).to.equal("in-sync");
+    });
+
+    it("still reports local changes", () => {
+      expect(classifyProjectStatus({ ...MOVED, modified: true })).to.equal(
+        "modified-files",
+      );
+    });
+
+    it("matches even when west did not confirm the revision", () => {
+      expect(
+        classifyProjectStatus({
+          ...IN_SYNC,
+          onManifestBranch: true,
+          revisionUnconfirmed: true,
+        }),
+      ).to.equal("in-sync");
+    });
+
+    it("is a different revision off that branch", () => {
+      expect(
+        classifyProjectStatus({ ...MOVED, onManifestBranch: false }),
+      ).to.equal("different-revision");
+    });
+  });
+
+  it("gives different-revision when manifest-rev is not confirmed as west.yml's revision", () => {
+    expect(
+      classifyProjectStatus({ ...IN_SYNC, revisionUnconfirmed: true }),
+    ).to.equal("different-revision");
   });
 });

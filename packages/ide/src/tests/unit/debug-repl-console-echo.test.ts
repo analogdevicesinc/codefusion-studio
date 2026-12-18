@@ -13,7 +13,6 @@
  *
  */
 
-import { describe, it } from "mocha";
 import { expect } from "chai";
 import type * as vscode from "vscode";
 import {

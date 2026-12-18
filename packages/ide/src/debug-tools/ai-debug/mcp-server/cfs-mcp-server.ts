@@ -41,6 +41,9 @@ export class CfsMcpServer extends McpServer {
           tools: {},
           prompts: {},
         },
+        // Bound array elements/object keys validated per tool call so an
+        // oversized request cannot exhaust the extension host's heap.
+        maxToolInputElements: 10_000,
       },
     );
 

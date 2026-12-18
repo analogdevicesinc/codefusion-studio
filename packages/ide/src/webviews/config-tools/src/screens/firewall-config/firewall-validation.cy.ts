@@ -13,13 +13,25 @@
  *
  */
 
+import type {SocFirewall} from 'cfs-types';
 import type {
 	FirewallZone,
 	FirewallZoneAccessModeId,
 	ResponderConfig
 } from '../../types/firewall';
-import {INITIATOR_GROUP_NAME} from './firewall-data';
-import {initializeFirewallTestData} from './firewall-test-data';
+import {initializeFirewall} from '../../utils/firewall';
+import {
+	FIREWALL_TEST_DATA,
+	initializeFirewallTestData,
+	OPEN_TEST_ACCESS_MODES
+} from './firewall-test-data';
+import {
+	getEntryKey,
+	getInitiatorBadgeModeIds,
+	groupEntriesByParent,
+	parseEntryKey,
+	sortFirewallNodes
+} from './firewall-data';
 import {
 	getConflictingZoneIds,
 	getFirewallErrorCount,
@@ -41,17 +53,12 @@ const PROGRAMMABLE_1 = 'responders::D2D_Dd_Mem::d2d_dd_mem_1';
 const PROGRAMMABLE_2 = 'responders::D2D_Dd_Mem::d2d_dd_mem_2';
 const ADDRESSABLE_RESPONDER = 'responders::M55_Itcm::m55_itcm_0';
 
-const INITIATOR_A = `initiators::${INITIATOR_GROUP_NAME}::dma_dde_0`;
-const INITIATOR_B = `initiators::${INITIATOR_GROUP_NAME}::dma_dde_1`;
+const INITIATOR_A = 'initiators::DMA::dma_dde_0';
+const INITIATOR_B = 'initiators::DMA::dma_dde_1';
 
 type AccessModes = Record<FirewallZoneAccessModeId, boolean>;
 
-const ALL_MODES: AccessModes = {
-	nonSecureNonPrivileged: true,
-	nonSecurePrivileged: true,
-	secureNonPrivileged: true,
-	securePrivileged: true
-};
+const ALL_MODES: AccessModes = OPEN_TEST_ACCESS_MODES;
 
 const NON_SECURE_ONLY: AccessModes = {
 	nonSecureNonPrivileged: true,
@@ -462,11 +469,36 @@ describe('getConflictingZoneIds', () => {
 			)
 		).to.deep.equal(['c', 'd']);
 	});
+
+	it('should return the id of a zone with an unresolved entry', () => {
+		const zoneA = createZone('a', [PROGRAMMABLE_0]);
+		const zoneB: FirewallZone = {
+			...createZone('b', []),
+			unresolvedInitiators: [{group: 'Removed', name: 'dma_dde_0'}]
+		};
+
+		expect(getConflictingZoneIds([zoneA, zoneB], {})).to.deep.equal([
+			'b'
+		]);
+	});
 });
 
 describe('getFirewallErrorCount', () => {
 	it('should return 0 when there are no zones', () => {
 		expect(getFirewallErrorCount([], {})).to.equal(0);
+	});
+
+	it('should count each unresolved initiator and responder', () => {
+		const zone: FirewallZone = {
+			...createZone('a', [INITIATOR_A]),
+			unresolvedInitiators: [{group: 'Removed', name: 'dma_dde_0'}],
+			unresolvedResponders: [
+				{group: 'Removed', name: 'm55_itcm_0'},
+				{group: 'Removed', name: 'm55_itcm_1'}
+			]
+		};
+
+		expect(getFirewallErrorCount([zone], {})).to.equal(3);
 	});
 
 	it('should return 0 when every zone is valid', () => {
@@ -570,5 +602,194 @@ describe('getFirewallErrorCount', () => {
 				})
 			)
 		).to.equal(4);
+	});
+});
+
+describe('getInitiatorBadgeModeIds', () => {
+	const ZONE_PERMISSION_IDS = ['NS NP', 'NS P', 'S NP', 'S P'];
+
+	it('should expand ALLOW into every zone permission', () => {
+		expect(getInitiatorBadgeModeIds(['ALLOW'])).to.deep.equal(
+			ZONE_PERMISSION_IDS
+		);
+	});
+
+	it('should not repeat a permission listed alongside ALLOW', () => {
+		expect(
+			getInitiatorBadgeModeIds(['S P', 'ALLOW', 'NP'])
+		).to.deep.equal(['S P', 'NS NP', 'NS P', 'S NP', 'NP']);
+	});
+
+	it('should keep other modes as defined', () => {
+		expect(getInitiatorBadgeModeIds(['NP', 'P'])).to.deep.equal([
+			'NP',
+			'P'
+		]);
+		expect(getInitiatorBadgeModeIds([])).to.deep.equal([]);
+	});
+});
+
+describe('entry names containing the key separator', () => {
+	const COLON_INITIATOR = getEntryKey(
+		'initiators',
+		'Colon_Dma',
+		'dma::0'
+	);
+	const COLON_RESPONDER = getEntryKey(
+		'responders',
+		'Colon_Mem',
+		'mem::0'
+	);
+
+	const COLON_FIREWALL: SocFirewall = {
+		...FIREWALL_TEST_DATA,
+		InitiatorGroups: [
+			...FIREWALL_TEST_DATA.InitiatorGroups,
+			{
+				Name: 'Colon_Dma',
+				Description: 'Colon DMA',
+				Initiators: [
+					{
+						Name: 'dma::0',
+						Description: 'DMA 0',
+						BaseAddress: '0x42d40000',
+						SupportedAccessModes: ['ALLOW']
+					}
+				]
+			}
+		],
+		ResponderGroups: [
+			...FIREWALL_TEST_DATA.ResponderGroups,
+			{
+				Name: 'Colon_Mem',
+				Description: 'Colon memory',
+				Responders: [
+					{
+						Name: 'mem::0',
+						Description: 'Memory 0',
+						Id: 900,
+						Type: 'Memory',
+						AddressStart: '0x30000000',
+						AddressEnd: '0x30000fff'
+					}
+				]
+			}
+		]
+	};
+
+	beforeEach(() => {
+		initializeFirewall(COLON_FIREWALL);
+	});
+
+	afterEach(() => {
+		initializeFirewallTestData();
+	});
+
+	it('should round trip names containing the separator through an entry key', () => {
+		expect(parseEntryKey(COLON_INITIATOR)).to.deep.equal({
+			column: 'initiators',
+			parent: 'Colon_Dma',
+			child: 'dma::0'
+		});
+		expect(
+			parseEntryKey(getEntryKey('initiators', 'DMA::secure', 'cpu'))
+		).to.deep.equal({
+			column: 'initiators',
+			parent: 'DMA::secure',
+			child: 'cpu'
+		});
+		expect(
+			parseEntryKey(getEntryKey('responders', 'a%3A:', '%25::b'))
+		).to.deep.equal({
+			column: 'responders',
+			parent: 'a%3A:',
+			child: '%25::b'
+		});
+	});
+
+	it('should keep a group and child split differently as distinct keys', () => {
+		expect(
+			getEntryKey('initiators', 'DMA::secure', 'cpu')
+		).to.not.equal(getEntryKey('initiators', 'DMA', 'secure::cpu'));
+	});
+
+	it('should leave names without separator characters unchanged', () => {
+		expect(getEntryKey('initiators', 'DMA', 'dma_dde_0')).to.equal(
+			'initiators::DMA::dma_dde_0'
+		);
+	});
+
+	it('should reject malformed entry keys', () => {
+		expect(parseEntryKey('initiators::Colon_Dma')).to.equal(
+			undefined
+		);
+		expect(parseEntryKey('initiators::DMA::secure::cpu')).to.equal(
+			undefined
+		);
+		expect(parseEntryKey('other::Colon_Dma::dma')).to.equal(
+			undefined
+		);
+	});
+
+	it('should report the full initiator and responder names in a conflict', () => {
+		const zoneC = createZone(
+			'c',
+			[COLON_INITIATOR, COLON_RESPONDER],
+			NON_SECURE_ONLY
+		);
+		const zoneD = createZone(
+			'd',
+			[COLON_INITIATOR, COLON_RESPONDER],
+			SECURE_ONLY
+		);
+
+		const conflicts = getZoneAccessModeConflicts(zoneC, [
+			zoneC,
+			zoneD
+		]);
+
+		expect(conflicts).to.have.length(1);
+		expect(conflicts[0].initiatorName).to.equal('dma::0');
+		expect(conflicts[0].responderName).to.equal('mem::0');
+	});
+
+	it('should group entries under their parent with the full child name', () => {
+		expect(
+			groupEntriesByParent(
+				[COLON_INITIATOR, COLON_RESPONDER],
+				'initiators'
+			)
+		).to.deep.equal([{parent: 'Colon_Dma', children: ['dma::0']}]);
+	});
+});
+
+describe('sortFirewallNodes', () => {
+	it('should sort groups and their children alphabetically', () => {
+		const nodes = [
+			{name: 'beta', children: [{name: 'y'}, {name: 'x'}]},
+			{name: 'Alpha', children: [{name: 'b'}, {name: 'A'}]}
+		];
+
+		expect(sortFirewallNodes(nodes)).to.deep.equal([
+			{name: 'Alpha', children: [{name: 'A'}, {name: 'b'}]},
+			{name: 'beta', children: [{name: 'x'}, {name: 'y'}]}
+		]);
+		expect(nodes[0].name).to.equal('beta');
+		expect(nodes[0].children[0].name).to.equal('y');
+	});
+
+	it('should order numbered names naturally', () => {
+		const sorted = sortFirewallNodes([
+			{name: 'DMA10', children: [{name: 'ch10'}, {name: 'ch2'}]},
+			{name: 'DMA2', children: []}
+		]);
+
+		expect(sorted.map(node => node.name)).to.deep.equal([
+			'DMA2',
+			'DMA10'
+		]);
+		expect(sorted[1].children.map(child => child.name)).to.deep.equal(
+			['ch2', 'ch10']
+		);
 	});
 });

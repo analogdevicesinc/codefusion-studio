@@ -1,7 +1,7 @@
 ---
 description: Debugging in CodeFusion Studio
 author: Analog Devices
-date: 2026-05-14
+date: 2026-12-02
 ---
 
 # Debugging
@@ -10,7 +10,7 @@ This section provides information on debugging in CodeFusion Studio.
 
 Before debugging applications on hardware, install the drivers relevant to your setup:
 
-- [Install debug drivers](debug-drivers/index.md) - Driver installation for Olimex, J-Link, and ICE debuggers
+- [Install drivers](debug-drivers/index.md) - Driver installation for Olimex, J-Link, and ICE debuggers, and CP210x USB to UART drivers for SHARC-FX serial output
 
 After installing drivers, connect your hardware:
 

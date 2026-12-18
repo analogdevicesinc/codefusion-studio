@@ -31,6 +31,7 @@ import {
 } from '../../../../../../common/contexts/LocaleContext';
 import {localizeMessage} from '../../../../../../common/utils/localization';
 import {formatAccessModeConflictMessage} from '../../firewall-conflict-messages';
+import {getZoneUnresolvedEntries} from '../../firewall-validation';
 import {
 	useActiveFirewallZone,
 	useActiveZoneAccessModeConflicts,
@@ -138,6 +139,17 @@ function FirewallZoneDetails() {
 	}, []);
 
 	if (!activeZone) return null;
+
+	const unresolvedEntries = getZoneUnresolvedEntries(activeZone);
+
+	const handleRemoveUnresolved = () => {
+		dispatch(
+			updateFirewallZone({
+				id: activeZone.id,
+				updates: {unresolvedInitiators: [], unresolvedResponders: []}
+			})
+		);
+	};
 
 	const handleDelete = (isDismissed: boolean) => {
 		if (!activeZone) return;
@@ -266,6 +278,32 @@ function FirewallZoneDetails() {
 							</span>
 						</div>
 					))}
+					{unresolvedEntries.length > 0 ? (
+						<div
+							className={styles.conflictBanner}
+							data-test='firewall-zones:details:unresolved-banner'
+						>
+							<span className={styles.conflictBannerIcon}>
+								<ConflictIcon width={16} height={16} />
+							</span>
+							<span className={styles.conflictBannerMessage}>
+								{localizeMessage(l10n, 'unresolvedEntriesBanner', {
+									entries: unresolvedEntries
+										.map(entry => `${entry.group}/${entry.name}`)
+										.join(', ')
+								})}
+							</span>
+							<span className={styles.conflictBannerAction}>
+								<Button
+									appearance='secondary'
+									dataTest='firewall-zones:details:unresolved-banner:remove'
+									onClick={handleRemoveUnresolved}
+								>
+									{l10n?.removeUnresolvedEntries}
+								</Button>
+							</span>
+						</div>
+					) : null}
 				</div>
 				<ManageAccessModes />
 				<ManageFirewallTable />

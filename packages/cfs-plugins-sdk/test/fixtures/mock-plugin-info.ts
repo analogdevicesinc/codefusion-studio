@@ -1,34 +1,5 @@
-import type {
-	CfsFeature,
-	CfsFeatureScope,
-	CfsPluginInfo,
-	CfsSocInfo
-} from "cfs-types";
+import type { CfsPluginInfo, CfsSocInfo } from "cfs-types";
 import { resolveFixturePath } from "../utilities/test-helpers.js";
-
-function createFeature(): CfsFeature {
-	return {
-		files: [],
-		templates: []
-	};
-}
-
-export function createFullFeatureSet(): Record<
-	CfsFeatureScope,
-	CfsFeature
-> {
-	return {
-		workspace: createFeature(),
-		project: createFeature(),
-		codegen: createFeature(),
-		memory: createFeature(),
-		peripheral: createFeature(),
-		pinConfig: createFeature(),
-		clockConfig: createFeature(),
-		dfg: createFeature(),
-		aiprof: createFeature()
-	};
-}
 
 export function createMockPluginInfo(
 	overrides: Partial<CfsPluginInfo> = {}
@@ -55,9 +26,7 @@ export function createMockPluginInfo(
 		supportedSocs,
 		firmwarePlatform: "test-platform",
 		extends: { pluginId: "", pluginVersion: "" },
-		features:
-			overrides.features ??
-			({} as unknown as Record<CfsFeatureScope, CfsFeature>),
+		features: overrides.features ?? {},
 		configOverrides: [],
 		...overrides
 	};

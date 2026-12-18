@@ -130,7 +130,7 @@ def get_arguments():
         description="Test for creating projects using cfsutil and testing them",
         epilog="It should be run from cfs terminal, which uses double quotes.\n"
         + "All regexps use fullmatch, so valid example for cfs terminal is:\n"
-        + 'python packages\\cfsconfig-template-check\\scripts\\run-cfsconfig-template-tests.py --chips "MAX32650" --datamodel-path packages\\cfs-data-models\\socs '
+        + 'python packages\\cfsconfig-template-check\\scripts\\run-cfsconfig-template-tests.py --chips "MAX32650" --datamodel-path cfs-datamodel\\socs '
         + "--plugin-path C:\\my\\v\\cfs-plugins\\plugins --validation-config C:\\my\\v\\cfs-plugins\\tests\\unit-tests\\python\\validation_config.json\n"
         + "--datamodel-path is mandatory.",
         formatter_class=argparse.RawDescriptionHelpFormatter,

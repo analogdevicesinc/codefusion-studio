@@ -213,20 +213,33 @@ export function registerCoreDumpCommands(
 
   // Command: Retrieve core dump
   context.subscriptions.push(
-    vscode.commands.registerCommand(CORE_DUMP_RETRIEVE_COMMAND_ID, async () => {
-      try {
-        const coreDumpTask = await findTaskByName(CORE_DUMP_RETRIEVE_TASK_NAME);
-        if (coreDumpTask) {
-          vscode.tasks.executeTask(coreDumpTask);
-        } else {
-          Utils.displayAndLogError("Core dump task not found.");
+    vscode.commands.registerCommand(
+      CORE_DUMP_RETRIEVE_COMMAND_ID,
+      async (folder?: vscode.WorkspaceFolder) => {
+        try {
+          // When invoked directly (e.g. from the view title button) no
+          // folder is supplied, so let the user pick which core/project
+          // to retrieve the dump for, same as the other core dump commands.
+          const projectFolder = folder ?? (await selectProjectFolder());
+          if (!projectFolder) return;
+          const coreDumpTask = await findTaskByName(
+            CORE_DUMP_RETRIEVE_TASK_NAME,
+            projectFolder,
+          );
+          if (coreDumpTask) {
+            vscode.tasks.executeTask(coreDumpTask);
+          } else {
+            Utils.displayAndLogError(
+              `Core dump task "${CORE_DUMP_RETRIEVE_TASK_NAME}" not found for project ${projectFolder.name}.`,
+            );
+          }
+        } catch (err) {
+          Utils.displayAndLogError(
+            "Failed to start core dump task: " + getErrorMessage(err),
+          );
         }
-      } catch (err) {
-        Utils.displayAndLogError(
-          "Failed to start core dump task: " + getErrorMessage(err),
-        );
-      }
-    }),
+      },
+    ),
   );
 
   context.subscriptions.push(

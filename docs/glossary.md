@@ -50,6 +50,9 @@
 
 *[ELF]: Executable and Linkable Format. A standard file format commonly used by embedded compilers to store object code and libraries. These files can be executed natively on some systems, or parsed to program the flash member on an embedded device.
 
+*[Ethos]: Arm Ethos-U, a family of Arm neural processing units (NPUs) for embedded devices. Alif Ensemble and Balletto processors include Ethos-U NPUs to accelerate machine learning inference.
+
+
 *[FastDSP]: A digital signal processing core developed by Analog Devices. The path from the analog input through the DSP core to the analog output is optimized for low-latency audio processing, critical for applications such as noise cancellation, voice communication, and speech recognition.
 
 *[FFT]: Fast Fourier Transform
@@ -102,7 +105,11 @@
 
 *[Model Zoo]: A library of AI models hosted by Analog Devices that you can browse, search, and filter from CodeFusion Studio.
 
+*[NPUs]: Neural Processing Units. Hardware accelerators that run neural network operations, such as convolutions and matrix multiplications, faster and with less power than a CPU.
+
 *[NSS]: Neural Subsystem
+
+*[NPU]: Neural Processing Unit. A hardware accelerator that runs neural network operations, such as convolutions and matrix multiplications, faster and with less power than a CPU.
 
 *[Network configuration file]: A YAML file that describes the neural network architecture, layer parameters, and hardware mapping for PyTorch models deployed on the MAX78002 CNN accelerator. Required for the izer backend.
 
@@ -132,9 +139,13 @@
 
 *[RTOS]: Real-Time Operating System
 
+*[RTT]: Real-Time Transfer. A SEGGER technology that sends console output from the target through a J-Link debug probe instead of a UART.
+
 *[RX]: The receive signal of a UART peripheral.
 
 *[SDK]: Software Development Kit
+
+*[SETOOLS]: Alif Security Toolkit. Tools from Alif Semiconductor that communicate with the Secure Enclave on Alif processors to query device status and program application images into MRAM.
 
 *[SigmaStudio+]: A graphical development tool from Analog Devices for configuring, tuning, and debugging DSP algorithms. 
 
@@ -154,6 +165,8 @@
 
 *[SWD]: Serial Wire Debug. A 2-pin debug interface from Arm. An alternative to JTAG.
 
+*[TCP]: Transmission Control Protocol
+
 *[TEF]: Trace Event Format. A JSON-based, timestamped trace data representation that can be converted from CTF.
 
 *[tensor lifecycle optimization]: A memory optimization technique that reduces peak RAM usage by shortening the lifetime of intermediate tensors and reusing memory buffers during model execution.
@@ -171,6 +184,8 @@
 *[UCL]: Universal Crypto Library.
 
 *[USS]: Unified Security Software. ADI’s software security stack that provides APIs and services such as Secure Boot, Secure Storage, and Cryptographic Toolbox. USS forms the core software layer of TESA.
+
+*[Vela]: An Arm compiler that optimizes quantized TensorFlow Lite models to run on Arm Ethos-U NPUs.
 
 *[VS Code]: Visual Studio Code
 

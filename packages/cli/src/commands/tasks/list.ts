@@ -13,12 +13,14 @@
  *
  */
 import {Flags} from '@oclif/core';
+import {normalizeTaskArgs} from 'cfs-lib';
 
 import {BaseCommand} from '../../utils/base-command.js';
 
 import type {CliConfig} from '../../types/cli-config.js';
 
 import {CliTaskProvider} from '../../providers/cli-task-provider.js';
+import {resolvePlatformCommand} from '../../utils/task-platform.js';
 import {readUserConfig} from '../../utils/utils.js';
 
 interface TaskItem {
@@ -99,12 +101,23 @@ export default class List extends BaseCommand<typeof List> {
         for (const task of tasksForProject) {
           const taskName = task.userFriendlyName ?? 'Unnamed Task';
           this.log(taskName);
+          const args = normalizeTaskArgs(task.args);
+
+          // The command is usually "task.command", but a task may override
+          // it per OS via "task.<os>.command".
+          let {command} = resolvePlatformCommand(task);
+
+          // Append the arguments to the command
+          if (args && command) {
+            command += ' ' + args.join(' ');
+          }
+
           if (flags.verbose) {
-            this.log(`  Command: ${task.command ?? 'N/A'}`);
+            this.log(`  Command: ${command ?? 'N/A'}`);
           }
           projectTasks.push({
             name: task.userFriendlyName,
-            command: task.command
+            command
           });
         }
         groupedTasks.push({

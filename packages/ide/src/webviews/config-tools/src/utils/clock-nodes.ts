@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024 Analog Devices, Inc.
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,6 +18,10 @@ import type {
 	ControlCfg
 } from '@common/types/soc';
 import {getControlsFromCache} from './api';
+import {getCfsConfigDict, getProjectInfoList} from './config';
+import {getCollator} from '@common/utils/collation';
+
+const collator = getCollator('natural', 'en-US');
 
 let clockNodes: ClockNode[] | undefined;
 const clockDictionary: ClockDictionary = {};
@@ -61,6 +65,34 @@ export function getClockNodeDictionary() {
 	}
 
 	return clockNodeDictionary;
+}
+
+/**
+ * Determines whether the Clock Configuration screen should be available.
+ *
+ * Requires clock nodes in the data model. For ADSP parts, at least one
+ * project must also enable `PlatformConfig.ClockConfig`.
+ *
+ * @returns `true` when the Clock Configuration screen should be shown.
+ */
+export function getIsClockConfigAvailable(): boolean {
+	if (Object.keys(getClockNodeDictionary()).length === 0) {
+		return false;
+	}
+
+	const isAdsp =
+		getCfsConfigDict()?.Soc?.toLowerCase().startsWith('adsp') ??
+		false;
+
+	if (isAdsp) {
+		return (
+			getProjectInfoList()?.some(
+				project => project.PlatformConfig?.ClockConfig === true
+			) ?? false
+		);
+	}
+
+	return true;
 }
 
 export function getClockTypeDictionary() {
@@ -123,12 +155,7 @@ export function getSortedClockTypeList(): Array<
 function sortClockNodeTypes() {
 	const sortedClockNodeType = Object.entries(
 		clockTypeDictionary
-	).sort(([a, _], [b, __]) =>
-		a.localeCompare(b, 'en-US', {
-			numeric: true,
-			sensitivity: 'base'
-		})
-	);
+	).sort(([a, _], [b, __]) => collator.compare(a, b));
 
 	sortedClockTypeList = sortedClockNodeType;
 }
@@ -138,12 +165,7 @@ function sortClockNodes() {
 	Object.keys(clockTypeDictionary).forEach(clockType => {
 		clockTypeDictionary[clockType] = Object.values(
 			clockTypeDictionary[clockType]
-		).sort((a, b) =>
-			a.Name.localeCompare(b.Name, 'en-US', {
-				numeric: true,
-				sensitivity: 'base'
-			})
-		);
+		).sort((a, b) => collator.compare(a.Name, b.Name));
 	});
 }
 

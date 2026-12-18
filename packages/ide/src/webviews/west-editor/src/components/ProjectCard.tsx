@@ -15,17 +15,24 @@
 import {
 	Button,
 	Card,
+	CloseIcon,
+	CopyIcon,
 	DeleteIcon,
 	Divider,
+	InlineMessage,
 	LinkIcon,
+	ProgressRing,
 	TextField,
+	Tooltip,
 	TruncatedText
 } from 'cfs-react-library';
 import type {WestProject} from '@west-editor/types';
 import {useLocaleContext} from '@common/contexts/LocaleContext';
+import {localizeWithArgs} from '@common/utils/string';
 import HighlightedText from './HighlightedText';
 import ProjectGroups from './ProjectGroups';
 import StatusBadge, {type BadgeStatus} from './StatusBadge';
+import {projectCardId} from '../utils/project-card-id';
 import styles from './ProjectCard.module.scss';
 
 type ProjectCardProps = Readonly<{
@@ -45,9 +52,20 @@ type ProjectCardProps = Readonly<{
 	availableGroups: string[];
 	/** How the project on disk compares with the manifest, or `loading`; no badge without one. */
 	status?: BadgeStatus;
+	/** Disables every control that changes the manifest, for a read-only one. */
+	disabled?: boolean;
+	/** An update of the manifest or the project is running: a spinner replaces its buttons. */
+	resolving?: boolean;
+	/** Why the last update failed, shown under the name until dismissed. */
+	resolveError?: string;
+	onUpdateManifest: () => void;
+	onUpdateProject: () => void;
+	onDismissResolveError: () => void;
 	onRevisionChange: (revision: string) => void;
 	onGroupsChange: (groups: string[]) => void;
 	onDelete: () => void;
+	onRevealPath?: () => void;
+	onCopy: (text: string) => void;
 }>;
 
 /**
@@ -66,15 +84,40 @@ export default function ProjectCard({
 	searchTerm = '',
 	availableGroups,
 	status,
+	disabled = false,
+	resolving = false,
+	resolveError,
+	onUpdateManifest,
+	onUpdateProject,
+	onDismissResolveError,
 	onRevisionChange,
 	onGroupsChange,
-	onDelete
+	onDelete,
+	onRevealPath,
+	onCopy
 }: ProjectCardProps) {
 	const l10n = useLocaleContext();
+	const pathText = (
+		<TruncatedText
+			title={effectivePath}
+			dataTest={`west-editor:project-path-${index}`}
+		>
+			{effectivePath}
+		</TruncatedText>
+	);
+	const urlText = resolvedUrl && (
+		<TruncatedText
+			title={resolvedUrl}
+			dataTest={`west-editor:project-url-${index}`}
+		>
+			{resolvedUrl}
+		</TruncatedText>
+	);
 
 	return (
 		<Card
 			disableHoverEffects
+			id={projectCardId(index)}
 			testId={`west-editor:project-card-${index}`}
 		>
 			<div className={styles.card}>
@@ -82,6 +125,7 @@ export default function ProjectCard({
 					<div className={styles.title}>
 						<h2
 							className={styles.name}
+							title={project.name}
 							data-test={`west-editor:project-name-${index}`}
 						>
 							<HighlightedText
@@ -96,15 +140,77 @@ export default function ProjectCard({
 							/>
 						)}
 					</div>
-					<Button
-						appearance='icon'
-						ariaLabel={l10n?.projects.remove}
-						dataTest={`west-editor:project-remove-${index}`}
-						onClick={onDelete}
-					>
-						<DeleteIcon />
-					</Button>
+					<div className={styles.actions}>
+						{resolving && (
+							<ProgressRing
+								className={styles.spinner}
+								aria-label={l10n?.projects.updating}
+								dataTest={`west-editor:project-resolving-${index}`}
+							/>
+						)}
+						{!resolving && status === 'different-revision' && (
+							<>
+								<Button
+									appearance='secondary'
+									disabled={disabled}
+									dataTest={`west-editor:project-update-manifest-${index}`}
+									onClick={onUpdateManifest}
+								>
+									<span
+										slot='start'
+										className='codicon codicon-arrow-up'
+										aria-hidden
+									/>
+									{l10n?.projects.updateManifest}
+								</Button>
+								<Button
+									appearance='secondary'
+									dataTest={`west-editor:project-update-project-${index}`}
+									onClick={onUpdateProject}
+								>
+									<span
+										slot='start'
+										className='codicon codicon-arrow-down'
+										aria-hidden
+									/>
+									{l10n?.projects.updateProject}
+								</Button>
+							</>
+						)}
+						<Button
+							appearance='icon'
+							ariaLabel={l10n?.projects.remove}
+							disabled={disabled}
+							dataTest={`west-editor:project-remove-${index}`}
+							onClick={onDelete}
+						>
+							<DeleteIcon />
+						</Button>
+					</div>
 				</div>
+				{resolveError && (
+					<InlineMessage
+						type='error'
+						className={styles.resolveError}
+						dataTest={`west-editor:project-resolve-error-${index}`}
+					>
+						<div className={styles.resolveErrorContent}>
+							<span className={styles.resolveErrorText}>
+								{localizeWithArgs(l10n, 'projects.updateFailed', {
+									message: resolveError
+								})}
+							</span>
+							<Button
+								appearance='icon'
+								ariaLabel={l10n?.projects.dismissError}
+								dataTest={`west-editor:project-resolve-error-dismiss-${index}`}
+								onClick={onDismissResolveError}
+							>
+								<CloseIcon />
+							</Button>
+						</div>
+					</InlineMessage>
+				)}
 				<Divider className={styles.divider} />
 				<div className={styles.row}>
 					<div className={styles.revision}>
@@ -118,6 +224,7 @@ export default function ProjectCard({
 							}
 							placeholder={inheritedRevision}
 							inputVal={project.revision ?? ''}
+							isDisabled={disabled}
 							dataTest={`west-editor:project-revision-${index}`}
 							onInputChange={onRevisionChange}
 						/>
@@ -130,6 +237,7 @@ export default function ProjectCard({
 							groups={project.groups ?? []}
 							availableGroups={availableGroups}
 							index={index}
+							disabled={disabled}
 							onChange={onGroupsChange}
 						/>
 					</div>
@@ -142,26 +250,57 @@ export default function ProjectCard({
 								className={`codicon codicon-folder ${styles.icon}`}
 								aria-hidden
 							/>
-							<TruncatedText
-								side='left'
-								className={styles.linkText}
-								title={effectivePath}
-								dataTest={`west-editor:project-path-${index}`}
-							>
-								{effectivePath}
-							</TruncatedText>
+							{onRevealPath ? (
+								<button
+									type='button'
+									className={`${styles.linkText} ${styles.clickable}`}
+									onClick={onRevealPath}
+								>
+									{pathText}
+								</button>
+							) : (
+								<span className={styles.linkText}>{pathText}</span>
+							)}
+							<Tooltip title={l10n?.projects.copyPath} type='short'>
+								<Button
+									appearance='icon'
+									className={styles.copyButton}
+									ariaLabel={l10n?.projects.copyPath}
+									dataTest={`west-editor:project-copy-path-${index}`}
+									onClick={() => {
+										onCopy(effectivePath);
+									}}
+								>
+									<CopyIcon />
+								</Button>
+							</Tooltip>
 						</div>
 						{resolvedUrl && (
 							<div className={styles.link}>
 								<LinkIcon className={styles.icon} aria-hidden />
-								<TruncatedText
-									side='left'
-									className={styles.linkText}
-									title={resolvedUrl}
-									dataTest={`west-editor:project-url-${index}`}
-								>
-									{resolvedUrl}
-								</TruncatedText>
+								{/^https?:\/\//i.test(resolvedUrl) ? (
+									<a
+										href={resolvedUrl}
+										className={`${styles.linkText} ${styles.clickable}`}
+									>
+										{urlText}
+									</a>
+								) : (
+									<span className={styles.linkText}>{urlText}</span>
+								)}
+								<Tooltip title={l10n?.projects.copyUrl} type='short'>
+									<Button
+										appearance='icon'
+										className={styles.copyButton}
+										ariaLabel={l10n?.projects.copyUrl}
+										dataTest={`west-editor:project-copy-url-${index}`}
+										onClick={() => {
+											onCopy(resolvedUrl);
+										}}
+									>
+										<CopyIcon />
+									</Button>
+								</Tooltip>
 							</div>
 						)}
 					</div>

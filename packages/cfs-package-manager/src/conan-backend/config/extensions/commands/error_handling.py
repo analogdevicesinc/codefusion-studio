@@ -172,6 +172,8 @@ ERROR_PATTERNS = [
         )
     ),
 
+    # The first line states the whole conflict on its own: the IDE shows only
+    # the first line of an error in its notification, and the rest on demand.
     ErrorPattern(
         name="version_conflict",
         pattern=re.compile(
@@ -180,20 +182,22 @@ ERROR_PATTERNS = [
         ),
         extractor=lambda matches: {
             'package_name': matches[0][0] if matches else None,
-            'required_version': matches[0][1].strip('[]') if (matches and matches[0][1]) else None,  # Strip brackets if present
+            # Strip the brackets of a version range, and its options after the
+            # comma (e.g. "[^2.3.0-b.1, include_prerelease]" -> "^2.3.0-b.1")
+            'required_version': matches[0][1].strip('[]').split(',')[0].strip() if (matches and matches[0][1]) else None,
             'conflicting_version': matches[0][3] if matches else None,
             # Strip both actual CR bytes and escaped \r sequences from source package
             'source_package': matches[0][4].rstrip('\r').replace('\\r', '') if (matches and len(matches[0]) > 4 and matches[0][4]) else None
         },
         formatter=lambda data: (
-            f"Version conflict detected for package '{data['package_name']}':\n"
-            + (f"  - {data['source_package']} requires version: {data['required_version']}\n" if data.get('source_package') else f"  - A package requires version: {data['required_version']}\n")
-            + f"  - But version {data['conflicting_version']} is already installed or explicitly requested\n"
-            + f"\nTo resolve this conflict:\n"
-            f"  1. Update '{data['package_name']}' to version {data['required_version']}, or\n"
-            f"  2. Uninstall the conflicting version and let the package manager choose compatible versions\n"
-            f"\nFor automatic resolution, try uninstalling '{data['package_name']}' first, "
-            f"then reinstall your desired packages."
+            f"Version conflict for package '{data['package_name']}': "
+            f"{data.get('source_package') or 'a package'} requires version {data['required_version']}, "
+            f"but version {data['conflicting_version']} is already installed or explicitly requested.\n"
+            "\n"
+            "To resolve this conflict, either:\n"
+            f"  - Update '{data['package_name']}' to version {data['required_version']}, or\n"
+            f"  - Uninstall '{data['package_name']}' and reinstall your packages, "
+            "so the package manager can choose compatible versions."
         )
     ),
 ]

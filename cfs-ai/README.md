@@ -115,10 +115,22 @@ It takes the following flags:
 
 | Flag       | Purpose                                                 |
 | ---------- | ------------------------------------------------------- |
-| --package  | Name of the package to build: `cfsai`                   |
+| --package  | Name of the package to build: `cfsai` or `cfsai-izer`   |
 | --no-tar   | Don't create tar.xz file. Faster for local development. |
 | --verbose  | Verbose output.                                         |
 
 ```bash
 uv run python scripts/package.py --package cfsai
+```
+
+### Building izer
+
+The izer backend is not part of the `cfsai` package or the uv workspace. To use it, build it
+separately and copy it into a CFS install (`${cfs}`) as `Tools/cfsai-izer`:
+
+```bash
+cd cfs-ai
+rm -rf dist/workspace   # the staging directory must be empty
+uv run python scripts/package.py --package cfsai-izer --no-tar
+cp -r dist/workspace ${cfs}/Tools/cfsai-izer
 ```

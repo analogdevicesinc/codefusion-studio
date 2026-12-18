@@ -29,16 +29,28 @@ import { UIUtils } from "../../../ui-test-utils/ui-utils";
 import {
   accordion,
   backButton,
+  clockConfig,
+  clockFrequencyEXT_CLKn,
+  clockNodeEXT_CLKn,
+  clockNodeLPTMR0,
+  clockSourceDropdown,
+  clockSourceOption,
   muxType,
   option,
   pinInputBox,
   toggle,
 } from "../../page-objects/clock-config-section/clock-config-screen";
-import { clockTab } from "../../page-objects/main-menu";
+import { clockTab, peripheralTab, pinTab } from "../../page-objects/main-menu";
 import {
   getConfigPathForFile,
   parseJSONFile,
 } from "../../config-tools-utility/cfsconfig-utils";
+import {
+  pinAssignmentToggle,
+  signalAccordion,
+  signalAssignChevron,
+} from "../../page-objects/peripheral-allocation-section/peripheral-allocation-screen";
+import { clearAndSearch } from "../../page-objects/pin-config-section/pin-config-screen";
 
 /*
   *
@@ -235,4 +247,221 @@ describe("System Planner clock configuration for already loaded pins", () => {
       "DMA peripheral is not present in config",
     ).to.be.empty;
   }).timeout(120000);
+});
+
+/*
+ *
+ * Feature: System Planner clock configuration persistence for external clock sources
+ *     As a CodeFusion Studio user
+ *     I want the EXT_CLKn clock node state to be saved correctly in the cfsconfig file
+ *     So that clock sources chosen for LPTMR0 are restored on reload
+ *
+ * Background:
+ *     Given VS Code is open with the CodeFusion Studio extension loaded
+ *     And all editors are closed
+ *     And all notifications are dismissed
+ *     And the "max32670-tqfn.cfsconfig" file is opened
+ *     And the webview has loaded and the test has switched to its frame
+ */
+
+describe("System Planner clock configuration persistence", () => {
+  // === Given the existing cfsconfig file with LPTMR0 with external clock configured which further configures Pin Input frequency for external clock is opened===
+  const configFile = "max32670-tqfn.cfsconfig";
+  const configPath = getConfigPathForFile(configFile);
+
+  // ===Test Setup===
+  let workbench: Workbench;
+  let browser: VSBrowser;
+  let view: WebView;
+  browser = VSBrowser.instance;
+
+  before(async () => {
+    browser = VSBrowser.instance;
+    await new Workbench().executeCommand("workbench.action.closeAllEditors");
+    await UIUtils.sleep(3000);
+  });
+
+  after(async () => {
+    // Teardown - reset cfsconfig file
+    await UIUtils.restoreFixtureFileFromGit(configPath);
+  });
+
+  /* Scenario: User selects EXT_CLK2 as the LPTMR0 clock source and the EXT_CLKn node is persisted as enabled
+   *     Given the "Peripheral" tab is visible
+   *     When I click on the "Peripheral" tab
+   *     And I expand the "LPTMR0" signal assignment
+   *     And I switch on the "IA" and "OA" signals for "LPTMR0"
+   *     And I click on the "Pin" tab
+   *     And I expand the "MISC" signal accordion
+   *     And I switch on the "EXT_CLK2" signal
+   *     And I click on the "Clock Config" tab
+   *     And I click on the LPTMR0 node in the clock diagram
+   *     And I switch on the "ENABLE" toggle for "LPTMR0"
+   *     And I select "EXT_CLK2" in the clock source MUX dropdown
+   *     And I click on the EXT_CLKn node in the clock diagram
+   *     And I enter the frequency "1" for the EXT_CLKn input
+   *     And I close all editors and click "Save"
+   *     Then the saved config contains a ClockNodes entry named "EXT_CLKn" with control "P0_12_FREQ_EXT2"
+   *     And that entry has Enabled set to true
+   */
+
+  it("Verify the clock configuration persistence @regression", async () => {
+    await browser.openResources(configPath);
+    workbench = new Workbench();
+    view = new WebView();
+    await view.wait(4000);
+
+    // === Then dismiss all notifications ,wait for the webview to load===
+    await UIUtils.dismissAllNotifications(workbench, browser);
+
+    // ===Then switch to frame===
+    console.log("Switched to the WebView frame");
+    await view.switchToFrame(5000);
+    expect(
+      await (await UIUtils.waitForElement(view, peripheralTab)).isDisplayed(),
+      "Peripheral tab should be visible after loading the WebView",
+    ).to.be.true;
+
+    // ===And I click on the "clock" navigation tab===
+    await UIUtils.clickElement(view, peripheralTab);
+    await UIUtils.clickElement(view, await signalAssignChevron("LPTMR0"));
+    await UIUtils.clickElement(
+      view,
+      await pinAssignmentToggle("LPTMR0", "IA"),
+      5000,
+    );
+    await UIUtils.clickElement(
+      view,
+      await pinAssignmentToggle("LPTMR0", "OA"),
+      5000,
+    );
+
+    // Move to the Pin config tab
+    await UIUtils.clickElement(view, pinTab);
+    await UIUtils.clickElement(view, await signalAccordion("MISC"));
+    await UIUtils.clickElement(
+      view,
+      await pinAssignmentToggle("MISC", "EXT_CLK2"),
+    );
+
+    // Move to clock config tab
+    await UIUtils.clickElement(view, clockConfig);
+    await UIUtils.clickElement(view, clockNodeLPTMR0);
+    await UIUtils.clickElement(
+      view,
+      await pinAssignmentToggle("ENABLE", "LPTMR0"),
+    );
+
+    await UIUtils.selectOptionFromDropdown(
+      view,
+      clockSourceDropdown,
+      await clockSourceOption("EXT_CLK2"),
+    );
+
+    await UIUtils.clickElement(view, clockNodeEXT_CLKn);
+    const clockFreqInput = await UIUtils.findWebElement(
+      view,
+      clockFrequencyEXT_CLKn,
+    );
+    await clearAndSearch(clockFreqInput, "1");
+
+    // === AND: I save the configuration file ===
+    await view.switchBack();
+    await workbench.executeCommand("view: close all editors");
+    const dialog = new ModalDialog();
+    await dialog.pushButton("Save");
+
+    console.log("Saved the configuration file");
+
+    await UIUtils.sleep(300);
+    const config = await parseJSONFile(configPath);
+
+    const extClknNode = config.ClockNodes.find(
+      (node: any) =>
+        node.Name === "EXT_CLKn" && node.Control === "P0_12_FREQ_EXT2",
+    );
+
+    expect(
+      extClknNode,
+      "EXT_CLKn P0_12_FREQ_EXT2 entry should exist in ClockNodes",
+    ).to.exist;
+
+    expect(
+      extClknNode.Enabled,
+      "EXT_CLKn P0_12_FREQ_EXT2 should be disabled after switching LPTMR0 MUX away from EXT_CLK2",
+    ).to.equal(true);
+  });
+
+  /* Scenario: User changes the LPTMR0 clock source away from EXT_CLK2 and the EXT_CLKn node is persisted as disabled
+   *     Given the config file saved in the previous scenario is reopened
+   *     And the "Pin" tab is visible
+   *     When I click on the "Pin" tab
+   *     And I expand the "MISC" signal accordion
+   *     And I toggle the "EXT_CLK2" signal
+   *     And I click on the "Clock Config" tab
+   *     And I click on the LPTMR0 node in the clock diagram
+   *     And I select "INRO" in the clock source MUX dropdown
+   *     And I close all editors and click "Save"
+   *     Then the saved config contains a ClockNodes entry named "EXT_CLKn" with control "P0_12_FREQ_EXT2"
+   *     And that entry has Enabled set to false
+   *
+   */
+
+  it("Verify the persistence afer clearing the clock nodes @regression", async () => {
+    await browser.openResources(configPath);
+    workbench = new Workbench();
+    view = new WebView();
+    await view.wait(4000);
+
+    // === Then dismiss all notifications ,wait for the webview to load===
+    await UIUtils.dismissAllNotifications(workbench, browser);
+
+    // ===Then switch to frame===
+    console.log("Switched to the WebView frame");
+    await view.switchToFrame(5000);
+    expect(
+      await (await UIUtils.waitForElement(view, pinTab)).isDisplayed(),
+      "Pin tab should be visible after loading the WebView",
+    ).to.be.true;
+    await UIUtils.clickElement(view, pinTab);
+    await UIUtils.clickElement(view, await signalAccordion("MISC"));
+    await UIUtils.clickElement(
+      view,
+      await pinAssignmentToggle("MISC", "EXT_CLK2"),
+    );
+
+    await UIUtils.clickElement(view, clockConfig);
+    await UIUtils.clickElement(view, clockNodeLPTMR0);
+    await UIUtils.selectOptionFromDropdown(
+      view,
+      clockSourceDropdown,
+      await clockSourceOption("INRO"),
+    );
+
+    // === AND: I save the configuration file ===
+    await view.switchBack();
+    await workbench.executeCommand("view: close all editors");
+    const dialog = new ModalDialog();
+    await dialog.pushButton("Save");
+
+    console.log("Saved the configuration file");
+
+    await UIUtils.sleep(300);
+
+    const config = await parseJSONFile(configPath);
+    const extClknNode = config.ClockNodes.find(
+      (node: any) =>
+        node.Name === "EXT_CLKn" && node.Control === "P0_12_FREQ_EXT2",
+    );
+
+    expect(
+      extClknNode,
+      "EXT_CLKn P0_12_FREQ_EXT2 entry should exist in ClockNodes",
+    ).to.exist;
+
+    expect(
+      extClknNode.Enabled,
+      "EXT_CLKn P0_12_FREQ_EXT2 should be disabled after clearing the clock nodes",
+    ).to.equal(false);
+  });
 });

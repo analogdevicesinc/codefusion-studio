@@ -18,9 +18,11 @@ import debounce from 'lodash.debounce';
 import {CheckBox, TextField} from 'cfs-react-library';
 import WorkspaceCreationLayout from '../../common/components/WorkspaceCreationLayout';
 import BrowseFile from '../core-config/core-config-components/browse-file/BrowseFile';
+import NotificationError from '../../components/notification-error/NotificationError';
 import {
 	useConfigurationErrors,
 	useEnabledCores,
+	useIsExistingWorkspace,
 	useSelectedBoardPackage,
 	useSelectedSoc,
 	useWorkspaceName,
@@ -31,14 +33,19 @@ import {
 import {useAppDispatch} from '../../state/store';
 import {
 	setConfigErrors,
+	setExistingWorkspacePath,
 	setWorkspaceName,
 	setWorkspacePath
 } from '../../state/slices/workspace-config/workspace-config.reducer';
 import {configErrors} from '../../common/constants/validation-errors';
 import {getDefaultLocation} from '../../utils/user-default-path';
+import {checkDirectoryExists} from '@common/api';
+import {useLocaleContext} from '@common/contexts/LocaleContext';
+import {localizeMessage} from '@common/utils/localization';
 
 import styles from './PathSelection.module.scss';
 import {
+	getWorkspaceDirectory,
 	isPathInvalid,
 	isWorkspaceNameInvalid
 } from '../../utils/workspace-config';
@@ -56,8 +63,14 @@ function PathSelectionScreen() {
 	const {boardId, packageId} = useSelectedBoardPackage();
 	const userDefaultLocation = getDefaultLocation();
 
+	const l10n = useLocaleContext()?.['path-selection'];
+	const workspaceDetailsErrors = useConfigurationErrors(
+		'workspaceDetails'
+	);
 	const {isEmptyName, isEmptyPath, isInvalidName, isInvalidPath} =
-		useConfigurationErrors('workspaceDetails').form ?? {};
+		workspaceDetailsErrors.form ?? {};
+	// Kept outside of the form errors, which are replaced as a whole by other updates.
+	const isExistingWorkspace = useIsExistingWorkspace();
 	const enabledCores = useEnabledCores();
 
 	const configuredCores = useMemo(
@@ -145,6 +158,53 @@ function PathSelectionScreen() {
 	);
 
 	useEffect(() => {
+		// Warn about a workspace that already exists as soon as name and path are valid,
+		// so that the user does not find out only when creating the workspace.
+		if (
+			!workspaceName ||
+			!workspacePath ||
+			isWorkspaceNameInvalid(workspaceName) ||
+			isPathInvalid(workspacePath)
+		) {
+			dispatch(setExistingWorkspacePath(undefined));
+
+			return undefined;
+		}
+
+		let isOutdated = false;
+
+		const workspaceDirectory = getWorkspaceDirectory(
+			workspacePath,
+			workspaceName
+		);
+
+		checkDirectoryExists(workspaceDirectory)
+			.then(exists => {
+				if (!isOutdated) {
+					dispatch(
+						setExistingWorkspacePath({
+							directory: workspaceDirectory,
+							exists
+						})
+					);
+				}
+			})
+			.catch(() => {
+				if (!isOutdated)
+					dispatch(
+						setExistingWorkspacePath({
+							directory: workspaceDirectory,
+							exists: false
+						})
+					);
+			});
+
+		return () => {
+			isOutdated = true;
+		};
+	}, [dispatch, workspaceName, workspacePath]);
+
+	useEffect(() => {
 		// If the workspace path is empty on mount, set the default path as the workspace path in the document.
 		if (!workspacePath) {
 			dispatch(setWorkspacePath(userDefaultLocation));
@@ -167,15 +227,17 @@ function PathSelectionScreen() {
 
 	return (
 		<WorkspaceCreationLayout
-			title='Workspace Location'
-			description='Review your choices and select a workspace name and location.'
+			title={l10n?.layout?.title}
+			description={l10n?.layout?.description}
 		>
 			<div className={styles.pathSelectionContainer}>
 				<section>
-					<h2>Summary</h2>
+					<h2>{l10n?.summary?.title}</h2>
 					<div className={styles.summaryContainer}>
 						<p className={styles.summaryItem}>
-							<span className={styles.summaryLabel}>SoC:</span>
+							<span className={styles.summaryLabel}>
+								{l10n?.summary?.soc}
+							</span>
 							<span
 								data-test='confirmation-screen:summary:soc'
 								className={styles.summaryValue}
@@ -185,7 +247,7 @@ function PathSelectionScreen() {
 						</p>
 						<p className={styles.summaryItem}>
 							<span className={styles.summaryLabel}>
-								Board and Package:
+								{l10n?.summary?.boardAndPackage}
 							</span>
 							<span
 								data-test='confirmation-screen:summary:board-package'
@@ -196,18 +258,24 @@ function PathSelectionScreen() {
 						</p>
 						{configuredCores.length > 0 ? (
 							<p className={styles.summaryItem}>
-								<span className={styles.summaryLabel}>Cores:</span>
+								<span className={styles.summaryLabel}>
+									{l10n?.summary?.cores}
+								</span>
 								<span
 									data-test='confirmation-screen:summary:cores'
 									className={styles.summaryValue}
 								>
-									{configuredCores.join(' and ')}
+									{configuredCores.join(
+										l10n?.summary?.coresSeparator
+									)}
 								</span>
 							</p>
 						) : null}
 						{workspaceTemplate ? (
 							<p className={styles.summaryItem}>
-								<span className={styles.summaryLabel}>Template:</span>
+								<span className={styles.summaryLabel}>
+									{l10n?.summary?.template}
+								</span>
 								<span
 									data-test='confirmation-screen:summary:template'
 									className={styles.summaryValue}
@@ -220,24 +288,36 @@ function PathSelectionScreen() {
 					</div>
 				</section>
 				<section>
-					<h2>Workspace Details</h2>
+					<h2>{l10n?.details?.title}</h2>
+					<NotificationError
+						error={workspaceDetailsErrors}
+						testId='workspace-details:notification-error'
+					/>
 					<div className={styles.pathSelectionContainer}>
 						<TextField
 							dataTest='confirmation-screen:workspace-name:text-field'
-							label='Name'
-							placeholder='Start typing...'
+							label={l10n?.details?.name}
+							placeholder={l10n?.details?.namePlaceholder}
 							inputVal={workspaceName}
 							error={
 								isEmptyName
-									? 'Name is required'
+									? l10n?.details?.nameRequired
 									: isInvalidName
-										? 'Spaces and special characters (except "_", "-" and ".") are not allowed'
-										: undefined
+										? l10n?.details?.nameInvalid
+										: isExistingWorkspace
+											? localizeMessage(
+													l10n,
+													'details.workspaceExists',
+													{
+														workspaceName
+													}
+												)
+											: undefined
 							}
 							onInputChange={handleNameChange}
 						/>
 						<div className={styles.locationInputGroup}>
-							<label>Location</label>
+							<label>{l10n?.details?.location}</label>
 							<div className={styles.defaultLocationGroup}>
 								<div className={styles.defaultLocationCheckbox}>
 									<CheckBox
@@ -274,7 +354,7 @@ function PathSelectionScreen() {
 											setIsDefaultPath(!isDefaultPath);
 										}}
 									/>
-									<span>Use default location</span>
+									<span>{l10n?.details?.useDefaultLocation}</span>
 								</div>
 							</div>
 							<BrowseFile
@@ -284,9 +364,9 @@ function PathSelectionScreen() {
 								isDisabled={isDefaultPath}
 								error={
 									isEmptyPath && !isDefaultPath
-										? 'Path is required'
+										? l10n?.details?.pathRequired
 										: !isDefaultPath && isInvalidPath
-											? 'Path is invalid'
+											? l10n?.details?.pathInvalid
 											: undefined
 								}
 								onPathChange={handlePathChange}

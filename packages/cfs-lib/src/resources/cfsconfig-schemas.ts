@@ -21,6 +21,7 @@ import type {
 import { findLatestVersion } from "../utils/semantic-versioning.js";
 import { cfsConfigSchema as schema_2_1_0 } from "./schemas/cfsconfig-schema-2.1.0.js";
 import { cfsConfigSchema as schema_2_2_0 } from "./schemas/cfsconfig-schema-2.2.0.js";
+import { cfsConfigSchema as schema_2_3_0 } from "./schemas/cfsconfig-schema-2.3.0.js";
 
 /** A `SchemaVersion` that has a registered schema. */
 export type { CfsConfigSchemaVersion };
@@ -42,7 +43,8 @@ export const cfsConfigSchemas: Record<
 	Record<string, unknown>
 > = {
 	"2.1.0": schema_2_1_0,
-	"2.2.0": schema_2_2_0
+	"2.2.0": schema_2_2_0,
+	"2.3.0": schema_2_3_0
 };
 
 /**

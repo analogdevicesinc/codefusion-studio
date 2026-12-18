@@ -183,6 +183,59 @@ export class DtParser {
 		);
 	}
 
+	/**
+	 * Textually expands `#include` directives (recursively), as the C
+	 * preprocessor does. Used for includes nested inside a node body.
+	 * `.h` includes are dropped.
+	 */
+	private async expandIncludes(
+		text: string,
+		currentFolder: string,
+		origin: string
+	): Promise<string> {
+		// Comments and strings are matched whole so directives inside them are skipped
+		const tokens =
+			/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|^[ \t]*#include[ \t]*([<"])([^>"\r\n]+)[>"]/gm;
+		let out = "";
+		let last = 0;
+
+		for (const match of text.matchAll(tokens)) {
+			const [directive, includePathOp, filePath] = match;
+			if (!includePathOp) continue;
+
+			out += text.slice(last, match.index);
+			last = match.index + directive.length;
+
+			if (path.extname(filePath) === ".h") {
+				this.log(
+					`${origin}: INCLUDE: Skip include file "${filePath}"`
+				);
+				this.includedFiles.add({ relPath: filePath, skipped: true });
+				continue;
+			}
+
+			const [includeFullPath, includeContent] =
+				await this.readIncludeFile(
+					filePath,
+					includePathOp,
+					currentFolder,
+					origin
+				);
+			this.includedFiles.add({
+				relPath: filePath,
+				includedFullPath: includeFullPath
+			});
+			const includePathOpEnd = includePathOp === "<" ? ">" : '"';
+			out += await this.expandIncludes(
+				includeContent,
+				path.dirname(includeFullPath),
+				`${includePathOp}${path.basename(filePath)}${includePathOpEnd}`
+			);
+		}
+
+		return out + text.slice(last);
+	}
+
 	/* eslint-disable complexity */
 	private async parse(
 		content: string,
@@ -458,6 +511,38 @@ export class DtParser {
 				continue;
 			}
 
+			// #include inside a node body: splice the file contents in place
+			if (
+				c === "#" &&
+				depth > 0 &&
+				!id &&
+				!inList &&
+				!inValue &&
+				content.startsWith("#include", i)
+			) {
+				let lineEnd = content.indexOf("\n", i);
+				if (lineEnd === -1) lineEnd = content.length;
+				const expanded = await this.expandIncludes(
+					content.slice(i, lineEnd),
+					currentFolder,
+					origin
+				);
+				log(
+					`${origin}: NESTED INCLUDE "${content.slice(i, lineEnd)}"`
+				);
+				if (expanded === content.slice(i, lineEnd)) {
+					const logStr = `${origin}: Cannot expand include directive in ${origin}: ${content.slice(i, lineEnd)}`;
+					this.log(logStr);
+					console.warn(logStr);
+					content = content.slice(0, i) + content.slice(lineEnd);
+				} else {
+					content =
+						content.slice(0, i) + expanded + content.slice(lineEnd);
+				}
+				i--;
+				continue;
+			}
+
 			switch (c) {
 				case "{":
 					// Node
@@ -490,6 +575,11 @@ export class DtParser {
 
 					break;
 				case "}":
+					// Don't let an unterminated list leak into the next node
+					inList = false;
+					inListCode = false;
+					inListCodeLevels = 0;
+					listItems = [];
 					popComma();
 					txt += c;
 					log(`${origin}: END node depth ${depth}`);
@@ -692,15 +782,15 @@ export class DtParser {
 					// this.log(`FIND_NODE: Found node "${node.name}" in merged!`);
 					deepMerge(found, node.json);
 				} else {
-					// Otherwise search over all nodes?
-					for (const nodeAgain of nodes) {
-						if (nodeAgain != node) {
-							found = findNode(name, nodeAgain.json);
-							if (found) {
-								//this.log(`FIND_NODE: Found node "${node.name}" in not merged nodes!`);
-								deepMerge(found, node.json);
-								break;
-							}
+					// Only pending nodes: earlier ones were already copied into merged
+					for (let j = i + 1; j < nodes.length; ++j) {
+						const nodeAgain = nodes[j];
+						if (nodeAgain.deleted) continue;
+						found = findNode(name, nodeAgain.json);
+						if (found) {
+							//this.log(`FIND_NODE: Found node "${node.name}" in not merged nodes!`);
+							deepMerge(found, node.json);
+							break;
 						}
 					}
 					if (!found) {

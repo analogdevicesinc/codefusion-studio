@@ -1,7 +1,7 @@
 ---
 description: CFSUtil - Package Manager
 author: Analog Devices
-date: 2026-10-14
+date: 2026-12-14
 ---
 
 # Package Manager
@@ -21,13 +21,13 @@ Managed remotes cannot be deleted or edited, but you can enable or disable them.
 
 Registers a new custom package server to retrieve packages from.
 
-| Argument        | Description                                                                                                                                           |
-|-----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Argument | Description |
+| --- | --- |
 | `<remote-name>` | The name used to identify the remote, such as `myserver`. This name is required to use other commands such as `auth-remote`, `disable-remote`, and `delete-remote`. |
-| `<url>`         | The URL of the package server.                                                                                                                        |
+| `<url>` | The URL of the package server. |
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -52,11 +52,11 @@ This command can only be used with custom remotes. Managed remotes authenticate 
 | --------------- | ------------------------------------------------------------------------------------------ |
 | `<remote-name>` | The name of the remote to authenticate. This must match a remote added using `add-remote`. |
 
-| Flag                    | Description                                                            |
-| ----------------------- | ---------------------------------------------------------------------- |
-| `--user <username>`     | Authenticate using a username. Prompts for a password if not provided. |
-| `--password <password>` | Password, API key, or token for authentication.                        |
-| `--none`                | Disable authentication for the remote.                                 |
+| Flag | Description |
+| --- | --- |
+| `--user <username>` | Authenticate using a username. Prompts for a password if not provided. |
+| `--password <password>` | Password, API key, or token for authentication. |
+| `--none` | Disable authentication for the remote. |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). When you use `--user` with JSON output, also provide `--password`. |
 
 !!! example
@@ -82,7 +82,7 @@ Deletes packages from the local cache.
 | `<pattern>`   | A package pattern in the form `<pkg_name>/<version>`. Wildcards (*) allowed.  |
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example "Delete all unused packages"
@@ -104,7 +104,7 @@ Unregisters a custom package server so it is no longer considered for package re
 | `<remote-name>` | The name of the remote to delete. The `<remote-name>` should match the name provided using the `add-remote` command. |
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -126,7 +126,7 @@ Enables a previously disabled remote package server.
 | `<remote-name>` | The name of the remote to enable.            |
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -145,7 +145,7 @@ Disables a remote package server.
 | `<remote-name>` | The name of the remote to disable.           |
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -155,16 +155,18 @@ Disables a remote package server.
 
 ## View dependencies
 
-`cfsutil pkg dependencies <package-reference> [--format text|json]`
+`cfsutil pkg dependencies <package-reference> [-u] [--local] [--format text|json]`
 
 Retrieves a list of all the dependencies of a given package, including transitive dependencies. The package does not need to be installed.
 
-| Argument              | Description                                         |
-| --------------------- | --------------------------------------------------- |
-| `<package-reference>` | Package reference in the format `pkg_name/version`.  |
+| Argument | Description |
+| --- | --- |
+| `<package-reference>` | Package reference in the format `pkg_name/version`. |
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
+| `-u, --unresolved` | Show the unresolved dependency requirements instead of the resolved versions. |
+| `--local` | Resolve dependencies only from the local cache and installed packages. |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -178,12 +180,12 @@ Retrieves a list of all the dependencies of a given package, including transitiv
 
 Retrieves metadata for a given package. The package does not need to be installed.
 
-| Argument             | Description                                         |
-|----------------------|-----------------------------------------------------|
+| Argument | Description |
+| --- | --- |
 | `<package-reference>` | Package reference in the format `pkg_name/version`. |
 
-| Flag           | Description               |
-|----------------|---------------------------|
+| Flag | Description |
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -192,21 +194,55 @@ Retrieves metadata for a given package. The package does not need to be installe
     cfsutil pkg info zephyr/4.3.0 -f=json
     ```
 
+## Set up the Git remote helper
+
+`cfsutil pkg git-remote setup [--bash | --zsh | --powershell]`
+
+Prints the location of the `git-remote-cfspkg` helper, or a script that adds it to your `PATH`. Git needs this helper to resolve `cfspkg://<name>/<version>` URLs in a `west.yml` manifest.
+
+You don't need this command in the CFS Terminal or for tasks run with `cfsutil tasks run`, because CFS sets up their environment automatically. Use it when you run Git or `west` directly in another terminal, including a non-CFS terminal in VS Code. For more information, see [Add an installed package to a west workspace](../build-and-flash/zephyr.md#add-an-installed-package-to-a-west-workspace).
+
+| Flag           | Description                                                                 |
+|----------------|-----------------------------------------------------------------------------|
+| `--bash`       | Print a configuration script for bash.                                      |
+| `--zsh`        | Print a configuration script for zsh.                                       |
+| `--powershell` | Print a configuration script for PowerShell.                                |
+
+The shell flags are mutually exclusive. Without a flag, the command prints the path of the directory that contains the helper. For Windows Command Prompt, add that path to your `PATH` manually.
+
+!!! example
+    ```sh
+    # Print the directory that contains the helper
+    cfsutil pkg git-remote setup
+
+    # Bash: add the helper to PATH for the current session only
+    source <(cfsutil pkg git-remote setup --bash)
+
+    # Bash: add the helper to PATH for future interactive non-login sessions
+    cfsutil pkg git-remote setup --bash >> ~/.bashrc
+
+    # Zsh: add the helper to PATH for the current session only
+    source <(cfsutil pkg git-remote setup --zsh)
+
+    # PowerShell: add the helper to PATH for the current session only
+    cfsutil pkg git-remote setup --powershell | Out-String | Invoke-Expression
+    ```
+
 ## Install
 
 `cfsutil pkg install [<reference>] [-l|--local] [-t|--tar <path>] [--acceptLicense] [--format text|json]`
 
 Install a CFS package, including all its dependencies.
 
-| Argument             | Description                                         |
-|----------------------|-----------------------------------------------------|
-| `<reference>` | Package reference (`pkg_name/version`) or path to a manifest file (for example, `C:\Users\<username>\cfs\2.4.0\my-sample-workspace\.cfs\.cfsdependencies`). Required unless you use `--tar`. |
+| Argument | Description |
+| --- | --- |
+| `<reference>` | Package reference (`pkg_name/version`) or path to a manifest file (for example, `C:\Users\<username>\cfs\2.5.0\my-sample-workspace\.cfs\.cfsdependencies`). Required unless you use `--tar`. |
 
-| Flag                | Description                            |
-|---------------------|----------------------------------------|
-| `-l, --local`       | Install packages from local cache only |
+| Flag | Description |
+| --- | --- |
+| `-l, --local` | Install packages from local cache only |
 | `-t, --tar <path>` | Install a package from a local tarball. Can't be combined with `<reference>`. |
-| `--acceptLicense`   | Accept package license(s). Required for packages that include a license agreement. If not provided, you will be prompted interactively. Has no effect with `--tar`. |
+| `--acceptLicense` | Accept package license(s). Required for packages that include a license agreement. If not provided, you will be prompted interactively. Has no effect with `--tar`. |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). For packages that require license acceptance, also use `--acceptLicense`. |
 
 !!! example
@@ -244,7 +280,7 @@ Allows updates that do not change the major version (minor and patch updates are
     cfsutil pkg install "cfs_base_plugins/^2.0.0"
     ```
 
-**Result:** Installs `cfs_base_plugins/2.4.0` (highest available version within major version 2).
+**Result:** Installs `cfs_base_plugins/2.5.0` (highest available version within major version 2).
 
 #### Tilde ranges (`~`)
 
@@ -255,7 +291,7 @@ Allows only patch-level updates within the specified minor version.
     cfsutil pkg install "cfs_base_data_models/~2.0.0"
     ```
 
-**Result:** Installs `cfs_base_data_models/2.0.1` (highest 2.0.x version, does not include 2.1.0 or 2.4.0)
+**Result:** Installs `cfs_base_data_models/2.0.1` (highest 2.0.x version, does not include 2.1.0 or 2.5.0)
 
 #### Comparison operators (`>=`, `<=`, `>`, `<`, `=`)
 
@@ -265,7 +301,7 @@ Allows explicit version constraints using comparison operators.
     ```sh
     cfsutil pkg install "cfs_base_plugins/>=2.0.0"
     ```
-**Result:** Installs `cfs_base_plugins/2.4.0` (highest available version greater than or equal to 2.0.0).
+**Result:** Installs `cfs_base_plugins/2.5.0` (highest available version greater than or equal to 2.0.0).
 
 !!! example "Less than (<)"
     ```sh
@@ -279,7 +315,7 @@ Allows explicit version constraints using comparison operators.
     cfsutil pkg install "cfs_base_data_models/>2.0.1"
     ```
 
-**Result:** Installs `cfs_base_data_models/2.4.0` (highest available version greater than 2.0.1).
+**Result:** Installs `cfs_base_data_models/2.5.0` (highest available version greater than 2.0.1).
 
 !!! note
     Version ranges must be enclosed in quotes to prevent shell interpretation of special characters.
@@ -294,7 +330,7 @@ Allows explicit version constraints using comparison operators.
 
 In addition to installing individual packages, you can install multiple packages using a manifest file. Manifest files also support more advanced version expressions, such as compound constraints, which are not supported in the `<packageName>/<version>` format.
 
-In CodeFusion Studio, you can find an example manifest file (called `.cfsdependencies`) in the workspace `.cfs` directory. For example: `C:\Users\<username>\cfs\2.4.0\my-sample-workspace\.cfs\.cfsdependencies`. The `.cfsdependencies` file is the standard workspace manifest used by CodeFusion Studio. You can also install packages from any manifest file that follows the same JSON format by providing its path to `cfsutil pkg install`.
+In CodeFusion Studio, you can find an example manifest file (called `.cfsdependencies`) in the workspace `.cfs` directory. For example: `C:\Users\<username>\cfs\2.5.0\my-sample-workspace\.cfs\.cfsdependencies`. The `.cfsdependencies` file is the standard workspace manifest used by CodeFusion Studio. You can also install packages from any manifest file that follows the same JSON format by providing its path to `cfsutil pkg install`.
 
 This file specifies the packages and versions required by the workspace.
 
@@ -310,11 +346,11 @@ Example manifest file:
     },
     {
       "name": "cfs_base_data_models",
-      "version": "2.4.0"
+      "version": "2.5.0"
     },
     {
       "name": "cfs_base_plugins",
-      "version": "2.4.0"
+      "version": "2.5.0"
     }
   ]
 }
@@ -341,7 +377,7 @@ Example:
     cfsutil pkg install /path/to/workspace/.cfs/.cfsdependencies
     ```
 
-**Result:** Installs the newest available version that satisfies the version constraint specified in the manifest file (for example, `cfs_base_plugins/2.4.0`).
+**Result:** Installs the newest available version that satisfies the version constraint specified in the manifest file (for example, `cfs_base_plugins/2.5.0`).
 
 ### Install from a local tarball
 
@@ -475,13 +511,13 @@ This installs all required workspace packages from the local cache.
 
 List installed packages.
 
-| Argument     | Description                                                                 |
-| ------------ | --------------------------------------------------------------------------- |
-| `<pattern>`  | Optional pattern to match package names and versions. Supports wildcards `*`. |
+| Argument | Description |
+| --- | --- |
+| `<pattern>` | Optional pattern to match package names and versions. Supports wildcards `*`. |
 
-| Flag                     | Description                                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `--filter=KEY=VALUE` | Optional filter on package metadata. If used multiple times, all conditions must be satisfied.          |
+| Flag | Description |
+| --- | --- |
+| `--filter=KEY=VALUE` | Optional filter on package metadata. If used multiple times, all conditions must be satisfied. |
 | `--format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -505,12 +541,12 @@ List installed packages.
 
 Lists all packages stored in the local cache, including those that are not currently installed.
 
-| Argument     | Description                                                                 |
-| ------------ | --------------------------------------------------------------------------- |
-| `<pattern>`  | Optional pattern to match package names and versions. Supports wildcards `*`. |
+| Argument | Description |
+| --- | --- |
+| `<pattern>` | Optional pattern to match package names and versions. Supports wildcards `*`. |
 
-| Flag                     | Description                                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Flag | Description |
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -535,7 +571,7 @@ Lists all packages stored in the local cache, including those that are not curre
 Lists all remote servers that have been registered for package retrieval.
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -553,11 +589,11 @@ Lists all remote servers that have been registered for package retrieval.
 
 ### Output fields
 
-| Column    | Description |
-|-----------|-------------|
-| **Name**  | The name of the remote. |
-| **URL**   | The URL of the package server. |
-| **Auth**  | Shows the configured authentication method for the remote. This may be `None`, `myAnalog session`, `username: <username>`, or `N/A` for disabled custom remotes. |
+| Column | Description |
+| --- | --- |
+| **Name** | The name of the remote. |
+| **URL** | The URL of the package server. |
+| **Auth** | Shows the configured authentication method for the remote. This may be `None`, `myAnalog session`, `username: <username>`, or `N/A` for disabled custom remotes. |
 | **Custom** | Indicates whether the remote is user-defined (`Yes`) or managed by CodeFusion Studio (`No`). |
 | **Status** | The remote status. This may be `OK`, `Disabled`, or an error status if remote configuration fails. |
 
@@ -574,7 +610,7 @@ This command is useful when attempting to uninstall a package, as it helps ident
 | `<name>` | Name of the installed package. |
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -593,12 +629,12 @@ This command is useful when attempting to uninstall a package, as it helps ident
 
 Retrieves the absolute filesystem path of an installed package.
 
-| Argument | Description                          |
-|----------|---------------------------------------|
+| Argument | Description |
+| --- | --- |
 | `<name>` | Name of the package, without version. |
 
-| Flag       | Description                                          |
-|------------|-------------------------------------------------------|
+| Flag | Description |
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! note
@@ -615,12 +651,12 @@ Retrieves the absolute filesystem path of an installed package.
 
 Retrieve packages available for install.
 
-| Argument    | Description                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------- |
-| `<pattern>` | Search pattern in the format `pkg_name/version`. Use * as a wildcard.|
+| Argument | Description |
+| --- | --- |
+| `<pattern>` | Search pattern in the format `pkg_name/version`. Use * as a wildcard. |
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example
@@ -645,7 +681,7 @@ Uninstalls a package. It remains in the local cache for reuse without re-downloa
 | `<name>` | Name of the installed package. |
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! example

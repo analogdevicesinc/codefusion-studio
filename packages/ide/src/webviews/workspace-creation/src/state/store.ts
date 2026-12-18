@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024-2025 Analog Devices, Inc.
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -71,7 +71,8 @@ const {
 	WorkspaceName = '',
 	Location = '',
 	WorkspacePluginId = '',
-	WorkspacePluginVersion = ''
+	WorkspacePluginVersion = '',
+	CoreId
 } = persistedConfig;
 
 const initialState = {
@@ -80,6 +81,7 @@ const initialState = {
 		pluginId: WorkspacePluginId,
 		pluginVersion: WorkspacePluginVersion
 	},
+	workspaceTemplateCoreId: CoreId || undefined,
 	socId: Soc,
 	boardPackage: {
 		boardId: Board,

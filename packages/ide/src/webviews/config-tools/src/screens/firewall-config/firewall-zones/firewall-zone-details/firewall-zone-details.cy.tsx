@@ -27,9 +27,10 @@ import type {
 	FirewallZone,
 	FirewallZoneAccessModeId
 } from '../../../../types/firewall';
-import {getEntryKey, INITIATOR_GROUP_NAME} from '../../firewall-data';
+import {getEntryKey} from '../../firewall-data';
 import {
 	initializeFirewallTestData,
+	OPEN_TEST_ACCESS_MODES,
 	withFirewallTestData
 } from '../../firewall-test-data';
 import FirewallZoneDetails from './firewall-zone-details';
@@ -47,11 +48,7 @@ const SECURE_ONLY: Record<FirewallZoneAccessModeId, boolean> = {
 	securePrivileged: true
 };
 
-const initiatorKey = getEntryKey(
-	'initiators',
-	INITIATOR_GROUP_NAME,
-	'dma_dde_0'
-);
+const initiatorKey = getEntryKey('initiators', 'DMA', 'dma_dde_0');
 
 const programmableKeys = [
 	getEntryKey('responders', 'D2D_Dd_Mem', 'd2d_dd_mem_0'),
@@ -63,12 +60,7 @@ const testZone: FirewallZone = {
 	name: 'Test Zone',
 	description: '',
 	accessMode: 'open',
-	accessModes: {
-		nonSecureNonPrivileged: true,
-		nonSecurePrivileged: true,
-		secureNonPrivileged: true,
-		securePrivileged: true
-	}
+	accessModes: OPEN_TEST_ACCESS_MODES
 };
 
 const responderKey = getEntryKey(
@@ -296,6 +288,41 @@ describe('FirewallZoneDetails', () => {
 			cy.get(
 				'[data-test^="firewall-zones:details:access-mode-conflict"]'
 			).should('not.exist');
+		});
+
+		it('should report unresolved entries and remove them on request', () => {
+			const reduxStore = configurePreloadedStore(soc);
+			reduxStore.dispatch(
+				addFirewallZone({
+					...populatedZone,
+					unresolvedInitiators: [
+						{group: 'Group_B', name: 'initiator_0'}
+					]
+				})
+			);
+			reduxStore.dispatch(setActiveZoneId('zone-1'));
+
+			cy.mount(<TestFirewallZoneDetails />, reduxStore);
+
+			cy.dataTest('firewall-zones:details:unresolved-banner').should(
+				'exist'
+			);
+
+			cy.dataTest('firewall-zones:details:unresolved-banner:remove')
+				.click()
+				.then(() => {
+					const [zone] =
+						reduxStore.getState().firewallReducer.firewallZones;
+
+					expect(zone.unresolvedInitiators).to.deep.equal([]);
+					expect(zone.selectedFirewalls).to.deep.equal([
+						responderKey
+					]);
+				});
+
+			cy.dataTest('firewall-zones:details:unresolved-banner').should(
+				'not.exist'
+			);
 		});
 	});
 

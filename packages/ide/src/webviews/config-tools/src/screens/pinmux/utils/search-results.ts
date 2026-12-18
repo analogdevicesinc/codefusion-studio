@@ -18,11 +18,9 @@ import type {
 	PinSearchResult,
 	SignalSearchResult
 } from '../../../hooks/use-pinmux-search-results';
+import {getCollator} from '@common/utils/collation';
 
-const collator = new Intl.Collator(undefined, {
-	numeric: true,
-	sensitivity: 'base'
-});
+const collator = getCollator('natural');
 
 const sortByDisplayName = <T extends {displayName: string}>(
 	items: readonly T[]

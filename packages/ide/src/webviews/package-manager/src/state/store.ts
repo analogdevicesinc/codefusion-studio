@@ -29,12 +29,14 @@ import {messenger} from '@common/contexts/MessengerContext';
 import {
 	customRemoteIndexingType,
 	isLoggedInStatusType,
+	packageListRefreshingType,
 	packageManagerRemotesUpdatedType
 } from '@constants/messages/package-manager-messages';
 import {
 	fetchPackageList,
 	fetchSocList,
 	setIsLoggedIn,
+	setIsRefreshingSession,
 	packagesReducer
 } from './slices/packages/packages.reducer';
 import {
@@ -62,8 +64,9 @@ export const resetStore = createAction('store/reset');
  * Wraps the combined reducer so that {@link resetStore} clears all slice state:
  * passing `undefined` state makes each slice reducer return its own initial
  * state. Remote changes still in flight survive, so their remotes stay
- * locked, and so does the extension's indexing state. Every other action is
- * delegated unchanged.
+ * locked, and so do the extension's indexing state and a refresh after
+ * login or logout, which ends once the new list loads. Every other action
+ * is delegated unchanged.
  */
 const rootReducer = (
 	state: RootState | undefined,
@@ -83,6 +86,10 @@ const rootReducer = (
 
 		return {
 			...cleared,
+			packagesReducer: {
+				...cleared.packagesReducer,
+				isRefreshingSession: state.packagesReducer.isRefreshingSession
+			},
 			remotesReducer: {
 				...cleared.remotesReducer,
 				busyRemotes,
@@ -125,6 +132,10 @@ export const useAppDispatch = () => useDispatch<AppDispatch>();
  * right packages.
  */
 function subscribeToAuthChanges() {
+	// The login or logout the refresh in progress waits for; an earlier one's status does not end it.
+	let refreshingGeneration: number | undefined;
+	// Set once that status has arrived: the refresh ends when the list next finishes loading.
+	let refreshListing = false;
 	// Last reconciled identity, seeded from initial state so the first notification counts as a change.
 	let lastAuthKey = store.getState().packagesReducer.isLoggedIn
 		? 'logged-in'
@@ -132,7 +143,7 @@ function subscribeToAuthChanges() {
 
 	messenger.onNotification(
 		isLoggedInStatusType,
-		({loggedIn, authSignature}) => {
+		({loggedIn, authSignature, generation}) => {
 			const authKey =
 				authSignature ?? (loggedIn ? 'logged-in' : 'logged-out');
 
@@ -144,8 +155,36 @@ function subscribeToAuthChanges() {
 			store.dispatch(setIsLoggedIn(loggedIn));
 			void store.dispatch(fetchPackageList());
 			void store.dispatch(fetchSocList());
+
+			if (
+				refreshingGeneration !== undefined &&
+				generation !== undefined &&
+				generation >= refreshingGeneration
+			) {
+				refreshingGeneration = undefined;
+				refreshListing = true;
+			}
 		}
 	);
+	messenger.onNotification(
+		packageListRefreshingType,
+		({generation}) => {
+			refreshingGeneration = generation;
+			refreshListing = false;
+			store.dispatch(setIsRefreshingSession(true));
+		}
+	);
+	// Loading ends only for the latest request (stale responses are dropped),
+	// so a list fetched again in the meantime ends the refresh, not the old one
+	store.subscribe(() => {
+		if (
+			refreshListing &&
+			!store.getState().packagesReducer.packageListLoading
+		) {
+			refreshListing = false;
+			store.dispatch(setIsRefreshingSession(false));
+		}
+	});
 }
 
 /**

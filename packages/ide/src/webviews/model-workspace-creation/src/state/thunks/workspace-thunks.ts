@@ -13,11 +13,11 @@
  *
  */
 
-import {createAsyncThunk} from '@reduxjs/toolkit';
+import {createAsyncThunk, type Dispatch} from '@reduxjs/toolkit';
 import type {RootState} from '../store';
 import {
-	validateWorkspace,
-	type SocCatalog
+	setZooModelFallback,
+	validateWorkspace
 } from '../slices/workspace-reducer';
 import {messenger} from '@common/contexts/MessengerContext';
 import {
@@ -25,7 +25,11 @@ import {
 	runCompatibilityCheck
 } from '@constants/messages/model-to-workspace';
 import type {ModelZooSelectionData} from '../../../../common/components/cfs-model-zoo/CfsModelZoo';
-import {resolveZooModelUrl} from '../../../../common/components/cfs-model-zoo/model-zoo-utils';
+import {
+	getZooModelPlatformUrls,
+	resolveZooModelPlatform
+} from '../../../../common/components/cfs-model-zoo/model-zoo-utils';
+import type {ModelSupportedPlatform} from '../../../../common/types/model-zoo-data';
 import type {AIModelCfsWorkspace} from 'cfs-types';
 
 /**
@@ -76,20 +80,49 @@ export function getCompatibilityWarning(
 	return undefined;
 }
 
+/**
+ * Resolves the platform of a zoo model for the selected soc/board/core.
+ * If the model does not support the selection, the first supported platform
+ * of the model is used instead and stored so the user can be warned.
+ */
+function resolveZooModelPlatformWithFallback(
+	dispatch: Dispatch,
+	zooModel: ModelZooSelectionData,
+	soc: string,
+	board: string,
+	core?: string
+): ModelSupportedPlatform | undefined {
+	let platform = resolveZooModelPlatform(zooModel, soc, board, core);
+
+	if (platform) {
+		dispatch(setZooModelFallback(undefined));
+	} else {
+		platform = zooModel.model.supportedPlatforms[0];
+		dispatch(
+			setZooModelFallback(
+				platform && {
+					soc: platform.soc,
+					board: platform.board,
+					core: platform.core
+				}
+			)
+		);
+	}
+
+	return platform;
+}
+
 export type GenerateWorkspaceResult =
 	| {success: true}
 	| {success: false; compatibilityWarning: CompatibilityWarning};
 
 export const validateAndGenerateWorkspace = createAsyncThunk<
 	GenerateWorkspaceResult,
-	{catalog: SocCatalog; ignoreCompatibilityWarning?: boolean}
+	{ignoreCompatibilityWarning?: boolean}
 >(
 	'workspace/validateAndGenerate',
-	async (
-		{catalog, ignoreCompatibilityWarning},
-		{getState, dispatch}
-	) => {
-		dispatch(validateWorkspace(catalog));
+	async ({ignoreCompatibilityWarning}, {getState, dispatch}) => {
+		dispatch(validateWorkspace());
 
 		const state = getState() as RootState;
 		const errors = state.workspaceConfigReducer.errors ?? {};
@@ -119,23 +152,29 @@ export const validateAndGenerateWorkspace = createAsyncThunk<
 		// Resolve zoo model selection to a URL string before generating
 		if (typeof modelFile !== 'string') {
 			const zooModel = modelFile as ModelZooSelectionData;
-			const resolvedUrls = resolveZooModelUrl(
+			const platform = resolveZooModelPlatformWithFallback(
+				dispatch,
 				zooModel,
 				soc!,
 				board!,
-				coreId!
+				coreId
 			);
 
-			if (!resolvedUrls) {
+			if (!platform) {
 				throw new Error(
-					'Could not resolve model URL for the selected platform'
+					'The selected model has no supported platform'
 				);
 			}
 
+			const {modelUrl, datasetUrl} = getZooModelPlatformUrls(
+				zooModel,
+				platform
+			);
+
 			generateWorkspaceUpdate = {
 				...generateWorkspaceUpdate,
-				modelFile: resolvedUrls.modelUrl ?? '',
-				sampleData: resolvedUrls.datasetUrl ?? ''
+				modelFile: modelUrl,
+				sampleData: datasetUrl
 			};
 		}
 
@@ -153,13 +192,15 @@ export const validateAndGenerateWorkspace = createAsyncThunk<
 
 export const checkCompatibility = createAsyncThunk(
 	'workspaceConfig/checkCompatibility',
-	async (_, {getState, rejectWithValue}) => {
+	async (_, {getState, dispatch, rejectWithValue}) => {
 		const state = getState() as RootState;
 		const {soc, board, modelFile, sampleData, runModelOn} =
 			state.workspaceConfigReducer;
 
 		// Check if all required values exist
 		if (!soc || !board || !modelFile) {
+			dispatch(setZooModelFallback(undefined));
+
 			return undefined;
 		}
 
@@ -168,25 +209,29 @@ export const checkCompatibility = createAsyncThunk(
 		let resolvedDatasetFile: string | undefined;
 
 		if (typeof modelFile === 'string') {
+			dispatch(setZooModelFallback(undefined));
 			resolvedModelFile = modelFile;
 			resolvedDatasetFile = sampleData;
 		} else {
 			const zooModel = modelFile as ModelZooSelectionData;
-			const resolvedUrls = resolveZooModelUrl(
+			const platform = resolveZooModelPlatformWithFallback(
+				dispatch,
 				zooModel,
 				soc,
 				board,
 				runModelOn[0]
 			);
 
-			if (!resolvedUrls) {
+			if (!platform) {
 				return rejectWithValue(
-					'Could not resolve model URL for the selected platform'
+					'The selected model has no supported platform'
 				);
 			}
 
-			resolvedModelFile = resolvedUrls.modelUrl ?? '';
-			resolvedDatasetFile = resolvedUrls.datasetUrl;
+			({
+				modelUrl: resolvedModelFile,
+				datasetUrl: resolvedDatasetFile
+			} = getZooModelPlatformUrls(zooModel, platform));
 		}
 
 		try {

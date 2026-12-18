@@ -55,7 +55,9 @@ export function resolveZephyrSdkRoot(toolPath: string): string {
  * Zephyr toolchain id (containing "zephyr", case-insensitive) maps to itself.
  * For Xtensa projects (id containing "xtensa", case-insensitive) the compiler
  * (xt-clang) ships separately and the host-tools come from the
- * arm.zephyr.eabi.toolchain package. Non-Zephyr toolchains return an empty
+ * arm.zephyr.eabi.toolchain package. SHARC-FX toolchains (id containing
+ * "sharcfx") are also Xtensa-based but are used for bare-metal projects, so
+ * they are excluded from that mapping. Non-Zephyr toolchains return an empty
  * string, indicating that no host-tools package applies.
  *
  * @param toolchainId - The project's configured toolchain id
@@ -66,6 +68,11 @@ export function resolveZephyrHostToolsId(
 	toolchainId: string
 ): string {
 	const normalizedId = toolchainId.trim().toLowerCase();
+
+	// SHARC-FX is bare-metal, so it needs no Zephyr SDK host-tools.
+	if (normalizedId.includes("sharcfx")) {
+		return "";
+	}
 
 	if (normalizedId.includes("xtensa")) {
 		return ZEPHYR_ARM_TOOLCHAIN_TOOL_ID;

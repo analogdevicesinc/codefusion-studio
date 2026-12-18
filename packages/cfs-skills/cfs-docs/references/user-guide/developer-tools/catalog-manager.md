@@ -33,7 +33,7 @@ The Catalog Manager has the following user and workspace CFS settings:
 
 Refer to the following table for Catalog Manager errors and their resolutions.
 
-| **Error Message**                                                  | **Possible Cause**                                      | **Resolution**                                                                                           |
-| ------------------------------------------------------------------ | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Error Message** | **Possible Cause** | **Resolution** |
+| --- | --- | --- |
 | Catalog Manager failed to initialize with error: [error message] | There is an issue with the catalog zip, or the CFS settings need to be reviewed. | Verify that `<install_dir>/Data/Soc/catalog.zip` exists. Check if any `cfs.catalogManager` settings have changed, including `catalogLocation`. If needed, restore correct settings and restart CodeFusion Studio. |
-| Failed to get catalog: [error details]                           | The Catalog Manager was unable to fetch the catalog from the cloud. | Check your internet connection. If the cloud service is unavailable, enable **Offline Mode**.  If needed delete the `.catalog` folder and restart CodeFusion Studio. |
+| Failed to get catalog: [error details] | The Catalog Manager was unable to fetch the catalog from the cloud. | Check your internet connection. If the cloud service is unavailable, enable **Offline Mode**.  If needed delete the `.catalog` folder and restart CodeFusion Studio. |

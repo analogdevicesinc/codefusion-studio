@@ -17,7 +17,9 @@ import {Suspense, useMemo} from 'react';
 import CoreConfigContainer from './CoreConfigContainer';
 import WorkspaceCreationLayout from '../../common/components/WorkspaceCreationLayout';
 import {ProgressRing} from 'cfs-react-library';
-import {fetchPlugins} from '../../utils/api';
+import {HOST_EXTENSION} from 'vscode-messenger-common';
+import {messenger} from '@common/contexts/MessengerContext';
+import {getPluginsRequest} from '@constants/messages/workspace-creation-messages';
 import CoreConfigHeader from './core-config-header/CoreConfigHeader';
 import {
 	useConfiguredCore,
@@ -35,7 +37,17 @@ export default function CoreConfig() {
 	const socId = useSelectedSoc();
 	const {packageId, boardId} = useSelectedBoardPackage();
 	const pluginsPromise = useMemo(
-		async () => fetchPlugins(socId, packageId, boardId),
+		async () =>
+			messenger
+				.sendRequest(getPluginsRequest, HOST_EXTENSION, {
+					socId,
+					packageId,
+					boardId
+				})
+				.catch(error => {
+					console.error(error);
+					return [];
+				}),
 		[socId, packageId, boardId]
 	);
 	const coreId = useSelectedCoreToConfigId();

@@ -1,6 +1,6 @@
 [project]
 name = "cfsai-resource-profiler"
-version = "2.4.0"
+version = "2.5.0"
 description = "Thin wrapper — delegates to cfsai-model-explorer"
 readme = "README.md"
 requires-python = ">=3.11.9"

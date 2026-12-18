@@ -1,7 +1,7 @@
 ---
 description: Debugging an application using CodeFusion Studio
 author: Analog Devices
-date: 2026-01-16
+date: 2026-12-02
 ---
 
 # Debug an application
@@ -28,6 +28,16 @@ CodeFusion Studio automatically generates a default debug configuration for each
   
 !!! note
     When using the **CFS: Debug with GDB and OpenOCD (Arm Embedded)** configuration, CFS automatically locates and loads the appropriate SVD file from the CMSIS Pack directory. For other targets, you may be prompted to select an SVD file manually.
+
+### Start a debug session from the Actions view
+
+You can also start a debug session from the CodeFusion Studio **Actions** view.
+
+1. Select the **CFS icon** ![cfs-icon](../about/images/cfs-icon-light.png#only-light) ![cfs-icon](../about/images/cfs-icon-dark.png#only-dark) in the **Activity Bar**.
+2. Expand **Actions > Debug**.
+3. Hover over a debug configuration, then click **(CFS) Start Debugging** (play icon) next to it.
+
+The **Debug** list shows the debug configurations defined in your project's `.vscode/launch.json` file. If you edit `launch.json`, click **Refresh** in the **Actions** view title bar to update the list.
 
 ### Controls
 

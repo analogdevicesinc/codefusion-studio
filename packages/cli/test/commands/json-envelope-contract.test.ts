@@ -62,7 +62,8 @@ const PENDING_MIGRATION = new Set([
 
 // Commands that intentionally never opt in, with the reason.
 const DOCUMENTED_EXCEPTIONS = new Set([
-  'ai/e2e.ts' // interactive/streaming hardware workflow, not scriptable JSON output
+  'ai/e2e.ts', // interactive/streaming hardware workflow, not scriptable JSON output
+  'pkg/git-remote/setup.ts' // The output of this script is intended to be sourced by the shell, not consumed as JSON
 ]);
 
 function allCommandFiles(

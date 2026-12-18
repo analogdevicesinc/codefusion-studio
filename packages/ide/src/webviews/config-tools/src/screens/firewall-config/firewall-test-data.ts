@@ -15,6 +15,7 @@
 
 import type {SocFirewall} from 'cfs-types';
 import type {Soc} from '../../../../common/types/soc';
+import type {FirewallZoneAccessModeId} from '../../types/firewall';
 import {initializeFirewall} from '../../utils/firewall';
 
 /**
@@ -22,47 +23,95 @@ import {initializeFirewall} from '../../utils/firewall';
  * `Firewall` section of a SoC data model.
  */
 export const FIREWALL_TEST_DATA: SocFirewall = {
-	Initiators: [
+	AccessModes: [
+		{Id: 'ALLOW', Description: 'Allow'},
+		{Id: 'NS', Description: 'Non-Secure'},
+		{Id: 'S', Description: 'Secure'},
+		{Id: 'NS NP', Description: 'Non-Secure, Non-Privileged'},
+		{Id: 'NS P', Description: 'Non-Secure, Privileged'},
+		{Id: 'S NP', Description: 'Secure, Non-Privileged'},
+		{Id: 'S P', Description: 'Secure, Privileged'},
+		{Id: 'NP', Description: 'Non-Privileged'},
+		{Id: 'P', Description: 'Privileged'}
+	],
+	InitiatorGroups: [
 		{
-			Name: 'dma_dde_0',
-			Description: 'DMA DDE 0',
-			BaseAddress: '0x42d04000'
+			Name: 'DMA',
+			Description: 'DMA',
+			Initiators: [
+				{
+					Name: 'dma_dde_0',
+					Description: 'DMA DDE 0',
+					BaseAddress: '0x42d04000',
+					SupportedAccessModes: ['ALLOW']
+				},
+				{
+					Name: 'dma_dde_1',
+					Description: 'DMA DDE 1',
+					BaseAddress: '0x42d08000',
+					SupportedAccessModes: ['ALLOW']
+				},
+				{
+					Name: 'dma_dde_2',
+					Description: 'DMA DDE 2',
+					BaseAddress: '0x42d0c000',
+					SupportedAccessModes: ['ALLOW']
+				},
+				{
+					Name: 'dma_dde_3',
+					Description: 'DMA DDE 3',
+					BaseAddress: '0x42d10000',
+					SupportedAccessModes: ['ALLOW']
+				},
+				{
+					Name: 'dma_dde_4',
+					Description: 'DMA DDE 4',
+					BaseAddress: '0x42d14000',
+					SupportedAccessModes: ['ALLOW']
+				},
+				{
+					Name: 'nss_hifi_dma',
+					Description: 'NSS HiFi DMA',
+					BaseAddress: '0x42de4000',
+					SupportedAccessModes: ['NP', 'P']
+				}
+			]
 		},
 		{
-			Name: 'dma_dde_1',
-			Description: 'DMA DDE 1',
-			BaseAddress: '0x42d08000'
+			Name: 'Misc',
+			Description: 'MISC',
+			Initiators: [
+				{
+					Name: 'd2d',
+					Description: 'D2D',
+					BaseAddress: '0x42d88000',
+					SupportedAccessModes: ['NS NP', 'NS P', 'S NP', 'S P']
+				}
+			]
 		},
 		{
-			Name: 'dma_dde_2',
-			Description: 'DMA DDE 2',
-			BaseAddress: '0x42d0c000'
+			Name: 'Core',
+			Description: 'Core',
+			Initiators: [
+				{
+					Name: 'nss_hifi_core',
+					Description: 'NSS HiFi Core',
+					BaseAddress: '0x42dec000',
+					SupportedAccessModes: ['NP', 'P']
+				}
+			]
 		},
 		{
-			Name: 'dma_dde_3',
-			Description: 'DMA DDE 3',
-			BaseAddress: '0x42d10000'
-		},
-		{
-			Name: 'dma_dde_4',
-			Description: 'DMA DDE 4',
-			BaseAddress: '0x42d14000'
-		},
-		{Name: 'd2d', Description: 'D2D', BaseAddress: '0x42d88000'},
-		{
-			Name: 'nss_hifi_dma',
-			Description: 'NSS HiFi DMA',
-			BaseAddress: '0x42de4000'
-		},
-		{
-			Name: 'nss_nne',
-			Description: 'NSS NNE',
-			BaseAddress: '0x42de8000'
-		},
-		{
-			Name: 'nss_hifi_core',
-			Description: 'NSS HiFi Core',
-			BaseAddress: '0x42dec000'
+			Name: 'Peripheral',
+			Description: 'Peripheral',
+			Initiators: [
+				{
+					Name: 'nss_nne',
+					Description: 'NSS NNE',
+					BaseAddress: '0x42de8000',
+					SupportedAccessModes: ['ALLOW']
+				}
+			]
 		}
 	],
 	ResponderGroups: [
@@ -135,6 +184,17 @@ export const FIREWALL_TEST_DATA: SocFirewall = {
 			]
 		}
 	]
+};
+
+/** Zone access modes with every mode permitted, so the zone is open. */
+export const OPEN_TEST_ACCESS_MODES: Record<
+	FirewallZoneAccessModeId,
+	boolean
+> = {
+	nonSecureNonPrivileged: true,
+	nonSecurePrivileged: true,
+	secureNonPrivileged: true,
+	securePrivileged: true
 };
 
 /**

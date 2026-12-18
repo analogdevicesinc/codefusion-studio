@@ -17,6 +17,9 @@ import {getAiToolsPlugin} from 'cfs-lib';
 import {
   AiCommandResult,
   CfsAiCompatibilityReport,
+  CfsAiCompatMemoryIssue,
+  CfsAiCompatOperatorIssue,
+  CfsAiCompatUnsupportedTypeIssue,
   SocAi
 } from 'cfs-types';
 
@@ -95,66 +98,173 @@ export default class Compat extends BaseAiCommand<
     })
   };
 
+  private formatBriefIssues(
+    memoryIssues: CfsAiCompatMemoryIssue[],
+    operatorIssues: CfsAiCompatOperatorIssue[],
+    unsupportedTypeIssues: CfsAiCompatUnsupportedTypeIssue[]
+  ): void {
+    for (const issue of memoryIssues) {
+      this.log(
+        `Memory issue: ${issue.type} - ${issue.memory_type} memory`
+      );
+    }
+
+    for (const issue of operatorIssues) {
+      this.log(
+        `Unsupported operator: ${issue.operator} in Layer(s) ${issue.layers.join(', ')}`
+      );
+    }
+
+    for (const issue of unsupportedTypeIssues) {
+      this.log(
+        `Unsupported type: ${issue.data_type} in Layer(s) ${issue.layers.join(', ')}`
+      );
+    }
+
+    this.log('\nRun with -v flag for detailed information.');
+  }
+
+  private logMemoryIssueDetails(issue: CfsAiCompatMemoryIssue): void {
+    if (issue.detailed_info) {
+      this.log(`Technical Details: ${issue.detailed_info}`);
+    }
+
+    if (issue.recommendations && issue.recommendations.length > 0) {
+      this.log('Optimization Strategies:');
+      for (let i = 0; i < issue.recommendations.length; i++) {
+        const rec = issue.recommendations[i];
+        const refText = rec.reference
+          ? `\nReference: ${rec.reference}`
+          : '';
+        this.log(`${i + 1}. ${rec.method}${refText}`);
+      }
+    }
+
+    if (
+      issue.optimization_opportunities &&
+      issue.optimization_opportunities.length > 0
+    ) {
+      this.log('Optimization Opportunities:');
+      for (const opp of issue.optimization_opportunities) {
+        this.log(
+          `  - Layer ${opp.layer_index} (${opp.operation_type}): ${opp.optimization_method} ` +
+            `- Potential savings: ${opp.potential_savings_kb} KB (Priority: ${opp.priority})`
+        );
+      }
+    }
+  }
+
+  private formatVerboseIssues(
+    memoryIssues: CfsAiCompatMemoryIssue[],
+    operatorIssues: CfsAiCompatOperatorIssue[],
+    unsupportedTypeIssues: CfsAiCompatUnsupportedTypeIssue[]
+  ): void {
+    if (memoryIssues.length > 0) {
+      this.log(`Memory Constraint Issues (${memoryIssues.length}):`);
+      this.log('Memory requirements exceed hardware limitations');
+
+      for (const issue of memoryIssues) {
+        this.log(
+          `[${issue.severity.toUpperCase()}] ${issue.type} - ${issue.memory_type} memory`
+        );
+        this.logMemoryIssueDetails(issue);
+      }
+
+      this.log('');
+    }
+
+    if (operatorIssues.length > 0) {
+      this.log(`Unsupported Operators (${operatorIssues.length}):`);
+
+      for (const issue of operatorIssues) {
+        const layers = issue.layers.join(', ');
+        const alternativeText =
+          issue.suggested_alternative &&
+          issue.suggested_alternative !== 'None'
+            ? ` may be swapped for ${issue.suggested_alternative}`
+            : ' no hardware-compatible alternative identified';
+        this.log(
+          `[${issue.severity.toUpperCase()}] ${issue.operator} in Layer(s) ${layers}.${alternativeText}`
+        );
+      }
+
+      this.log('');
+    }
+
+    if (unsupportedTypeIssues.length > 0) {
+      this.log(
+        `Unsupported Data Types (${unsupportedTypeIssues.length}):`
+      );
+
+      for (const issue of unsupportedTypeIssues) {
+        const layers = issue.layers.join(', ');
+        this.log(
+          `[${issue.severity.toUpperCase()}] ${issue.operation_type} operation uses ${issue.data_type} in Layer(s) ${layers}`
+        );
+      }
+    }
+  }
+
   protected formatData(data: CfsAiCompatibilityReport): void {
+    const memoryIssues = data.memory_issues ?? [];
+    const unsupportedTypeIssues = data.unsupported_types ?? [];
+
     // Blocking issues decide the pass/fail verdict. Operators that the
     // compiler pushed to the Host DSP still execute, so they are reported
     // separately as informational notes and never fail the model.
-    const issues: string[] = [];
-    const pushedToHost: string[] = [];
-
-    for (const issue of data.memory_issues ?? []) {
-      issues.push(
-        `   Memory issue: ${issue.type} - ${issue.memory_type} memory`
-      );
-    }
+    const operatorIssues: CfsAiCompatOperatorIssue[] = [];
+    const pushedToHostIssues: CfsAiCompatOperatorIssue[] = [];
 
     for (const issue of data.operator_issues ?? []) {
-      const layers = issue.layers.join(',');
-
       if (issue.type === 'pushed to host') {
-        const suggestion =
-          issue.suggested_alternative ??
-          'Switch to NPU friendly Operator';
-        pushedToHost.push(
-          `   Pushed to Host: ${issue.operator} Layer(s) ${layers}. Suggested: ${suggestion}.`
-        );
-        continue;
+        pushedToHostIssues.push(issue);
+      } else {
+        operatorIssues.push(issue);
       }
-
-      const alternativeText =
-        issue.suggested_alternative &&
-        issue.suggested_alternative !== 'None'
-          ? ` may be swapped for ${issue.suggested_alternative}`
-          : ' no hardware-compatible alternative identified';
-      issues.push(
-        `   Unsupported operator: ${issue.operator} Layer(s) ${layers}.${alternativeText}.`
-      );
     }
 
-    for (const issue of data.unsupported_types ?? []) {
-      const layers = issue.layers.join(',');
-      issues.push(
-        `   Unsupported type: ${issue.operation_type} operation uses ${issue.data_type}. Layer(s) ${layers}.`
-      );
-    }
+    const totalIssues =
+      memoryIssues.length +
+      operatorIssues.length +
+      unsupportedTypeIssues.length;
 
-    if (issues.length === 0) {
+    if (totalIssues === 0) {
       this.log('Model compatibility checks pass.');
-    } else {
+    }
+
+    if (totalIssues > 0) {
       this.log(
-        `Model incompatible - (${issues.length}) issues identified:`
+        `\nModel incompatible - (${totalIssues}) issues identified:\n`
       );
-      for (const issue of issues) {
-        this.log(issue);
+
+      if (!this.flags.verbose) {
+        this.formatBriefIssues(
+          memoryIssues,
+          operatorIssues,
+          unsupportedTypeIssues
+        );
+      } else {
+        this.formatVerboseIssues(
+          memoryIssues,
+          operatorIssues,
+          unsupportedTypeIssues
+        );
       }
     }
 
-    if (pushedToHost.length > 0) {
+    if (pushedToHostIssues.length > 0) {
       this.log(
-        `Operators pushed to Host (${pushedToHost.length}) - these run on the DSP instead of the NPU:`
+        `\nOperators pushed to Host (${pushedToHostIssues.length}) - these run on the DSP instead of the NPU:`
       );
-      for (const line of pushedToHost) {
-        this.log(line);
+      for (const issue of pushedToHostIssues) {
+        const suggestion =
+          issue.suggested_alternative &&
+          issue.suggested_alternative !== 'None'
+            ? issue.suggested_alternative
+            : 'Switch to NPU friendly Operator';
+        this.log(
+          `   Pushed to Host: ${issue.operator} Layer(s) ${issue.layers.join(',')}. Suggested: ${suggestion}.`
+        );
       }
     }
   }

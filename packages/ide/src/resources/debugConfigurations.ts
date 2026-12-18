@@ -226,6 +226,46 @@ export const CORTEX_DEBUG_CORE_DUMP_ANALYSIS_CONFIGURATION: vscode.DebugConfigur
     coreDump: true,
   };
 
+// `coreDump: true` is required: the core dump engine uses it to recognise the
+// debug session it started.
+export const CORTEX_DEBUG_XTENSA_CORE_DUMP_ANALYSIS_CONFIGURATION: vscode.DebugConfiguration =
+  {
+    name: "CFS: Launch Core Dump Analysis",
+    type: "cortex-debug",
+    request: "launch",
+    servertype: "external",
+    debuggerArgs: ["--xtensa-core=${config:cfs.xtensa.core}"],
+    gdbTarget: "localhost:${config:cfs.coreDump.gdbServerPort}",
+    executable: "${workspaceFolder}/build/zephyr/zephyr.elf",
+    cwd: "${workspaceFolder}",
+    overrideLaunchCommands: [],
+    coreDump: true,
+  };
+
+/**
+ * Returns the core dump analysis debug configuration matching the project's
+ * toolchain, so Xtensa cores are not analysed with the Arm GDB.
+ *
+ * @param toolchainId - The project's `cfs.project.toolchain.id` value.
+ */
+export function getCoreDumpAnalysisConfiguration(
+  toolchainId?: string,
+): vscode.DebugConfiguration {
+  // Check the toolchain id (e.g. "xtensa-xyz", "arm.zephyr.eabi.toolchain") for its architecture token.
+  const tokens = (toolchainId ?? "").toLowerCase().split(/[^a-z0-9]+/);
+
+  switch (true) {
+    case tokens.includes("xtensa"):
+      return {
+        ...CORTEX_DEBUG_XTENSA_CORE_DUMP_ANALYSIS_CONFIGURATION,
+        gdbPath: `\${cfs:tool.path.${toolchainId}.debuggerPath}`,
+        objdumpPath: `\${cfs:tool.path.${toolchainId}.paths}/xt-objdump`,
+      };
+    default:
+      return CORTEX_DEBUG_CORE_DUMP_ANALYSIS_CONFIGURATION;
+  }
+}
+
 export const CORTEX_DEBUG_CONFIGURATIONS = [
   CORTEX_DEBUG_ARM_EMBEDDED_DEBUG_CONFIGURATION,
   CORTEX_DEBUG_JLINK_DEBUG_CONFIGURATION,

@@ -1,6 +1,6 @@
 [project]
 name = "cfsai"
-version = "2.4.0"
+version = "2.5.0"
 description = "A tool to help you put your AI model on hardware"
 readme = "README.md"
 authors = [
@@ -8,7 +8,7 @@ authors = [
 ]
 requires-python = "==3.11.9"
 dependencies = [
-    "cfsai-backend-izer",
+    "cfsai-backend-executorch",
     "cfsai-model-explorer",
     "cfsai-resource-profiler",
     "cfsai-compatibility-analyzer",
@@ -21,7 +21,7 @@ dependencies = [
 
 [tool.uv.sources]
 cfsai-tflite = { workspace = true }
-cfsai-backend-izer = { workspace = true }
+cfsai-backend-executorch = { workspace = true }
 cfsai-types = { workspace = true }
 cfsai-model-parser = { workspace = true }
 cfsai-model-explorer = { workspace = true }
@@ -51,7 +51,6 @@ files = [
     "src/", 
     "packages/cfsai-types/src", 
     "packages/cfsai-tflite/src",
-    "packages/cfsai-backend-izer/src/",
 ]
 exclude = [
     "scripts/",
@@ -60,7 +59,7 @@ exclude = [
     "packages/cfsai-model-explorer",
     "packages/cfsai-resource-profiler",
     "packages/cfsai-compatibility-analyzer",
-    "packages/cfsai-backend-izer/src/cfsai_backend_izer/izer/",
+    "packages/cfsai-backend-izer",
 ]
 
 [tool.ruff.lint]
@@ -123,13 +122,15 @@ exclude = [
 [tool.uv]
 override-dependencies = [
     "urllib3==2.8.0",
+    # Core ML is only used by ExecuTorch's Apple backend, not the Ethos-U flow
+    "coremltools ; sys_platform == 'never'",
 ]
 
 [tool.uv.workspace]
 members = [
     "packages/cfsai-tflite",
     "packages/cfsai-types",
-    "packages/cfsai-backend-izer",
+    "packages/cfsai-backend-executorch",
 
     # Advanced AI Tools
     "packages/cfsai-model-explorer",
@@ -142,3 +143,8 @@ members = [
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "packages/cfsai-backend-executorch/tests"]
+norecursedirs = ["dist", ".venv", "node_modules"]
+addopts = "--ignore=tests/modules/test_izer.py"

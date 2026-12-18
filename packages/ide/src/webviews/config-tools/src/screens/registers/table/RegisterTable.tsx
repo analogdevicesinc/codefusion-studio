@@ -24,6 +24,9 @@ import {useMemo, useState, memo, useEffect} from 'react';
 import DownFilledArrow from '@common/icons/DownFilledArrow';
 import DownArrow from '@common/icons/DownArrow';
 import {DataGrid, DataGridCell, DataGridRow} from 'cfs-react-library';
+import {getCollator} from '@common/utils/collation';
+
+const collator = getCollator('natural', 'en-US');
 
 function RegisterTable({
 	computedRegisters,
@@ -40,14 +43,8 @@ function RegisterTable({
 		if (sortedBy?.name) {
 			return [...computedRegisters].sort((a, b) =>
 				sortedBy?.name === 'asc'
-					? a.name.localeCompare(b.name, 'en-US', {
-							numeric: true,
-							sensitivity: 'base'
-						})
-					: b.name.localeCompare(a.name, 'en-US', {
-							numeric: true,
-							sensitivity: 'base'
-						})
+					? collator.compare(a.name, b.name)
+					: collator.compare(b.name, a.name)
 			);
 		}
 

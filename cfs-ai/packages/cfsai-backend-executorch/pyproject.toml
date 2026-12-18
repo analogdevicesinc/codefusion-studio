@@ -1,0 +1,39 @@
+[project]
+name = "cfsai-backend-executorch"
+version = "2.5.0"
+description = "Compiles PyTorch models to ExecuTorch programs for Arm Ethos-U NPUs"
+readme = "README.md"
+authors = [
+    { name = "Codefusion Studio Team", email = "processor.tools.support@analog.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "executorch==1.6.0",
+    "torch==2.15.0",
+    "ethos-u-vela==5.2.0",
+    "ml_dtypes==0.5.1",
+    "tosa-tools==2026.5.0",
+]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu" }
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

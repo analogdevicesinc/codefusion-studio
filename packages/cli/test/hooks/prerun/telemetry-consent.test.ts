@@ -147,6 +147,45 @@ describe('prerun hook: telemetry-consent', () => {
     expect(inputStub.called).to.equal(false);
   });
 
+  it('skips prompt for autocomplete:script, whose stdout is captured by the shell', async () => {
+    const inputStub = sandbox
+      .stub(telemetryConsentDeps, 'input')
+      .resolves('Y');
+
+    await hook.call(
+      {} as never,
+      makeHookOptions(tempDir, 'autocomplete:script') as never
+    );
+
+    expect(inputStub.called).to.equal(false);
+  });
+
+  it('skips prompt for pkg:git-remote:setup, whose stdout is captured by the shell', async () => {
+    const inputStub = sandbox
+      .stub(telemetryConsentDeps, 'input')
+      .resolves('Y');
+
+    await hook.call(
+      {} as never,
+      makeHookOptions(tempDir, 'pkg:git-remote:setup') as never
+    );
+
+    expect(inputStub.called).to.equal(false);
+  });
+
+  it('still prompts for the autocomplete command', async () => {
+    const inputStub = sandbox
+      .stub(telemetryConsentDeps, 'input')
+      .resolves('n');
+
+    await hook.call(
+      {} as never,
+      makeHookOptions(tempDir, 'autocomplete') as never
+    );
+
+    expect(inputStub.calledOnce).to.equal(true);
+  });
+
   it('skips when telemetry is suppressed', async () => {
     process.env.CFS_TELEMETRY_DISABLED = '1';
     telemetrySuppressionStub.callsFake(

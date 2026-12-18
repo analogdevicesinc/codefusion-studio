@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024-2025 Analog Devices, Inc.
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -55,6 +55,36 @@ describe('ApiKeyAuthorizer tests', () => {
         expect(resp.data).to.deep.equal({ message: 'test' });
         nockScope.done();
     });
+
+    for (const [destination, keepKey] of [
+        ['https://ccm.invalid:443', true],
+        ['https://ccm.invalid:8443', false],
+    ] as const) {
+        it(`should ${keepKey ? 'keep' : 'drop'} X-Api-Key on a redirect from https://ccm.invalid to ${destination}`, async () => {
+            const baseUrl = 'https://ccm.invalid';
+            const apiKey = 'test-key';
+            const header = ApiKeyAuthorizer.DEFAULT_HTTP_HEADER;
+            const withKey = { reqheaders: { [header]: apiKey } };
+            const client = new CfsApiClient({
+                ...options,
+                baseUrl,
+                authorizer: new ApiKeyAuthorizer({ apiKey }),
+            });
+            const first = nock(baseUrl, withKey)
+                .get('/pingAuth')
+                .reply(302, '', { Location: `${destination}/done` });
+            const last = nock(
+                destination,
+                keepKey ? withKey : { badheaders: [header] },
+            )
+                .get('/done')
+                .reply(204);
+
+            await client.testConnection();
+            first.done();
+            last.done();
+        });
+    }
 
     it('should reject an empty string to use as the API key', async () => {
         expect(() => {

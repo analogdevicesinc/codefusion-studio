@@ -19,6 +19,9 @@ import type {
 	SruFilterState
 } from '../state/slices/sru/sru.reducer';
 import type {SruConnectionEntry} from '../state/slices/sru/sru.selector';
+import {getCollator} from '@common/utils/collation';
+
+const collator = getCollator('natural');
 
 /**
  * Every SRU signal is rendered as a card listing the connections it takes
@@ -130,10 +133,7 @@ export function groupSruSignalCardsByType(
 	return [...groups.entries()].map(([signalType, groupCards]) => ({
 		signalType,
 		cards: [...groupCards].sort((a, b) =>
-			a.signal.Name.localeCompare(b.signal.Name, undefined, {
-				numeric: true,
-				sensitivity: 'base'
-			})
+			collator.compare(a.signal.Name, b.signal.Name)
 		)
 	}));
 }

@@ -2,6 +2,34 @@
 
 # Release Notes
 
+## 2.5.0
+
+### ✨ New Features
+
+- **Alif processors (preview):** Preview support, for evaluation and demo purposes only. It isn't ready for production. Workspace templates for Alif development kits cover single-core and multi-core Zephyr, Bluetooth Low Energy, audio, AI on the Ethos NPU, and Linux on the Cortex-A32. To get started, see the [Alif Zephyr tutorial](https://developer.analog.com/docs/codefusion-studio/latest/tutorials/alif-zephyr/) in the CodeFusion Studio documentation.
+- **Core dump analysis on Alif processors:** Core Dump Analysis supports Zephyr projects on Alif processors. The core dump is sent to the console output instead of flash, so you save the output to a log file and analyze it.
+- **AI Hardware Profiling view — RTT capture:** For workspaces that output their traces over RTT, the view captures the output through your debugger, so you don't select a serial port. An **RTT port** field sets the port of the RTT server of the debug server.
+- **Workspace creation — Target core:** If the selected template can target more than one core for your SoC, the template card shows a **Target core** dropdown. The first supported core is selected by default.
+- **Manage AI Models — Vela backend:** For the Arm Ethos-U NPUs on Alif processors, select a **Target** that includes an NPU accelerator to compile a TensorFlow Lite model with Vela.
+
+### 🐞 Bug fixes, Minor Improvements
+
+- **System Planner — screens that don't apply are hidden:** System Planner hides screens that have nothing to configure for your processor, such as **Peripheral Allocation**, **Registers**, and **Profiling**.
+- **AI example templates — int8 models:** The TensorFlow AI model templates for MSDK and Zephyr, the TFLM templates for SHARC-FX, and the TFLM profiling templates for Zephyr and SHARC-FX use an int8 quantized model instead of the float32 model.
+- **MSDK Single Core PyTorch AI Model using CNN template removed:** To deploy a PyTorch model to the MAX78002 CNN accelerator, create an MSDK project, then generate the CNN source files with **Manage AI Models** using the **ARM Cortex-M4 + CNN Accelerator** target, or with `cfsutil ai build` using the Izer backend. The Izer backend isn't installed with CFS; build it from source as described in the `cfs-ai` README.
+- **West Editor — project card links:** On the **Projects** tab, select a project's path to reveal its folder in the Explorer, or select an HTTP or HTTPS remote URL to open the repository in your browser. Select **Copy path** or **Copy URL** to copy the corresponding value to the clipboard.
+- **West Editor — read-only manifests:** To prevent accidental changes, the West Editor opens manifests from installed packages, tool search folders, and locations outside your VS Code workspace in read-only mode. A ribbon explains why.
+- **West Editor — live project statuses:** Project status badges update while the West Editor is open, without a save or tab switch.
+- **West Editor — resolve project revision mismatches:** The West Editor lets you resolve differences between your projects and `west.yml`. Update the manifest to match your checked-out commits, or update your projects to match the manifest, individually or in bulk.
+
+### 🚧 Experimental Features
+
+- None
+
+### 👷 CI Improvements
+
+- None
+
 ## 2.4.0
 
 ### ✨ New Features

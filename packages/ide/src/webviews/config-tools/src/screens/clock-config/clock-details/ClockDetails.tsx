@@ -178,7 +178,9 @@ function ClockDetails({
 		[
 			ShortDescErrors.UNCONFIGURED_VALUE,
 			ShortDescErrors.LOW_COMPUTED_VALUE,
-			ShortDescErrors.HIGH_COMPUTED_VALUE
+			ShortDescErrors.HIGH_COMPUTED_VALUE,
+			ShortDescErrors.LOW_INPUT_VALUE,
+			ShortDescErrors.HIGH_INPUT_VALUE
 		].includes(nodeErrorMessage as ShortDescErrors);
 
 	return (

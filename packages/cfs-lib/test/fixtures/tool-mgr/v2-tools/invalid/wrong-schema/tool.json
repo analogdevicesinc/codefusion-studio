@@ -1,0 +1,8 @@
+{
+	"name": "Wrong Schema Version",
+	"description": "Has unsupported schema version",
+	"id": "invalid.schema",
+	"vendor": "ADI",
+	"version": "1.0.0",
+	"schemaVersion": "3.0"
+}

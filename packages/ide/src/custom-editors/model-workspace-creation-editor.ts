@@ -27,6 +27,7 @@ import {
   generateWorkspace,
   getCatalog,
   runCompatibilityCheck,
+  type CompatibilityCheckResult,
 } from "../constants/messages/model-to-workspace";
 import { CfsPackageManagerProvider } from "cfs-package-manager/dist/api/api";
 import { CfsDataModelManager } from "cfs-lib";
@@ -44,6 +45,7 @@ import {
   CfsToolManager,
   generateAIWorkspace,
   getAiToolsPlugin,
+  supportsModelFile,
 } from "cfs-lib";
 import type { SoC } from "cfs-ccm-lib";
 import * as semver from "semver";
@@ -213,6 +215,7 @@ export class ModelWorkspaceCreationEditor
         await this.getAiPluginForTarget(
           workspaceConfig.soc,
           workspaceConfig.board,
+          workspaceConfig.modelFile,
           workspaceConfig.coreId,
         );
 
@@ -378,7 +381,7 @@ export class ModelWorkspaceCreationEditor
     board: string,
     modelFile: string,
     sampleData?: string,
-  ): Promise<Record<string, boolean | "error">> {
+  ): Promise<CompatibilityCheckResult> {
     try {
       return await this.runCompatibilityCheckForCores(
         soc,
@@ -400,10 +403,10 @@ export class ModelWorkspaceCreationEditor
     board: string,
     modelFile: string,
     sampleData?: string,
-  ): Promise<Record<string, boolean | "error">> {
+  ): Promise<CompatibilityCheckResult> {
     const aiToolsPath = (
       await this.toolManager.getInstalledToolById("cfsai.tool")
-    )?.rootPath;
+    )?.path;
 
     if (!aiToolsPath) {
       throw new Error(
@@ -412,7 +415,8 @@ export class ModelWorkspaceCreationEditor
     }
 
     // get cores for the selected soc that are supported by AI tools plugins
-    const aiPlugins = await this.getAiSupportingPlugins();
+    // which can handle the model file
+    const aiPlugins = await this.getAiSupportingPlugins(modelFile);
     const cores = aiPlugins
       .flatMap((plugin) => plugin.supportedSocs)
       .filter((s) => s.name === soc)
@@ -421,9 +425,10 @@ export class ModelWorkspaceCreationEditor
     const aiToolsPlugin = getAiToolsPlugin(
       aiToolsPath,
       Utils.getExtensionVersion(),
+      this.pkgManager,
     );
 
-    const packageId = await this.getPackageForSoc(soc, board);
+    const packageId = await this.getPackageForSoc(soc, board, modelFile);
 
     const dataModel = await this.dataModelManager.getDataModel(soc, packageId);
 
@@ -439,37 +444,40 @@ export class ModelWorkspaceCreationEditor
       ),
     );
 
-    let hasErrors = false;
+    const result: CompatibilityCheckResult = { status: {}, errors: {} };
 
-    const result = cores.reduce(
-      (acc, core, index) => {
-        const compatResult = compatResults[index];
+    cores.forEach((core, index) => {
+      const compatResult = compatResults[index];
 
-        if (compatResult.status === "rejected") {
-          hasErrors = true;
-          logger.error(
-            `Compatibility check for model "${modelFile}" on ${soc} (${board}), core ${core} failed: ${compatResult.reason instanceof Error ? compatResult.reason.message : String(compatResult.reason)}`,
-          );
-          acc[core] = "error";
-        } else {
-          acc[core] =
-            compatResult.value.code === 0
-              ? true
-              : compatResult.value.code === 10
-                ? false
-                : "error";
-        }
+      if (compatResult.status === "rejected") {
+        const errorMessage =
+          compatResult.reason instanceof Error
+            ? compatResult.reason.message
+            : String(compatResult.reason);
 
-        return acc;
-      },
-      {} as Record<string, boolean | "error">,
-    );
+        logger.error(
+          `Compatibility check for model "${modelFile}" on ${soc} (${board}), core ${core} failed: ${errorMessage}`,
+        );
+        result.status[core] = "error";
+        result.errors[core] = errorMessage;
+      } else if (compatResult.value.code === 0) {
+        result.status[core] = true;
+      } else if (compatResult.value.code === 10) {
+        result.status[core] = false;
+      } else {
+        result.status[core] = "error";
+        result.errors[core] =
+          `Compatibility check exited with unexpected code ${compatResult.value.code}`;
+      }
+    });
 
-    if (hasErrors) {
+    if (Object.keys(result.errors).length > 0) {
       logger.show(true);
     }
     void getTelemetryManager().then((telemetryManager) => {
-      const action = Object.values(result).some((value) => value === true)
+      const action = Object.values(result.status).some(
+        (value) => value === true,
+      )
         ? TELEMETRY_ACTIONS.AI_MODEL_CHECK_SUCCESS
         : TELEMETRY_ACTIONS.AI_MODEL_CHECK_FAILURE;
       telemetryManager.logAction(action, {
@@ -482,33 +490,48 @@ export class ModelWorkspaceCreationEditor
     return result;
   }
 
-  private async getAiSupportingPlugins() {
+  /**
+   * Lists the plugins supporting AI model profiling.
+   * @param modelFile - If given, only plugins supporting this model file
+   * @returns The AI supporting plugins
+   */
+  private async getAiSupportingPlugins(modelFile?: string) {
     const plugins = await this.pluginManager?.getPluginsInfoList();
-    const aiPlugins = plugins?.filter((plugin) => plugin.features.aiprof) ?? [];
+    const aiPlugins =
+      plugins?.filter(
+        (plugin) =>
+          plugin.features.aiprof &&
+          (!modelFile || supportsModelFile(plugin, modelFile)),
+      ) ?? [];
     return aiPlugins;
   }
 
   private async getPackageForSoc(
     socName: string,
     boardName: string,
+    modelFile: string,
   ): Promise<string> {
-    return (await this.getAiPluginForTarget(socName, boardName)).package;
+    return (await this.getAiPluginForTarget(socName, boardName, modelFile))
+      .package;
   }
 
   /**
-   * Selects the AI plugin supporting the given SoC, board and (optionally) core.
+   * Selects the AI plugin supporting the given SoC, board, model file and
+   * (optionally) core.
    * If multiple versions of a plugin match, the latest version is used.
    * @param socName - The SoC name
    * @param boardName - The board name
+   * @param modelFile - Path or URL of the model file
    * @param coreId - The data model ID of the core the model runs on
    * @returns The selected plugin and the SoC package it declares
    */
   private async getAiPluginForTarget(
     socName: string,
     boardName: string,
+    modelFile: string,
     coreId?: string,
   ): Promise<{ plugin: CfsPluginInfo; package: string }> {
-    const aiPlugins = await this.getAiSupportingPlugins();
+    const aiPlugins = await this.getAiSupportingPlugins(modelFile);
 
     const candidates = aiPlugins.flatMap((plugin) => {
       const supportedSoc = plugin.supportedSocs.find(
@@ -531,7 +554,7 @@ export class ModelWorkspaceCreationEditor
 
     if (!selected) {
       throw new Error(
-        `No AI plugin found for SoC ${socName}, board ${boardName}${coreId ? ` and core ${coreId}` : ""}`,
+        `No AI plugin found for SoC ${socName}, board ${boardName}${coreId ? `, core ${coreId}` : ""} and model ${path.basename(modelFile)}`,
       );
     }
 

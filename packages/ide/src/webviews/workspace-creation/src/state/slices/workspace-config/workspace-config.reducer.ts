@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024 Analog Devices, Inc.
+ * Copyright (c) 2024, 2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,7 +23,10 @@ import type {
 
 import {workspaceConfigInitialState} from '../../constants/workspace-config';
 import {getCatalogCoreInfo} from '../../../utils/core-list';
-import {getTrustZoneProjectIds} from '../../../utils/workspace-config';
+import {
+	getTrustZoneProjectIds,
+	getWorkspaceDirectory
+} from '../../../utils/workspace-config';
 import type {CfsPluginInfo} from 'cfs-types';
 
 import {
@@ -41,9 +44,27 @@ const WorkspaceConfigSlice = createSlice({
 		},
 		setSelectedBoardPackage(
 			state,
-			action: PayloadAction<BoardPackage>
+			{payload}: PayloadAction<BoardPackage>
 		) {
-			state.boardPackage = action.payload;
+			const hasChanged =
+				state.boardPackage.boardId !== payload.boardId ||
+				state.boardPackage.packageId !== payload.packageId;
+
+			state.boardPackage = payload;
+
+			if (hasChanged) {
+				// The templates, plugins and their options depend on the board and the package.
+				// The template is reset directly, because setWorkspaceTemplate also removes the cores.
+				state.workspaceTemplate = undefined;
+				state.workspaceTemplateCoreId = undefined;
+
+				Object.values(state.cores).forEach(core => {
+					core.pluginId = '';
+					core.pluginVersion = '';
+					core.firmwarePlatform = undefined;
+					core.platformConfig = {};
+				});
+			}
 		},
 		setCoreConfig(
 			state,
@@ -149,11 +170,18 @@ const WorkspaceConfigSlice = createSlice({
 			action: PayloadAction<Partial<CfsPluginInfo> | undefined>
 		) {
 			state.workspaceTemplate = action.payload;
+			state.workspaceTemplateCoreId = undefined;
 
 			if (Object.keys(state.cores).length) {
 				state.cores = {};
 				state.coreToConfigId = '';
 			}
+		},
+		setWorkspaceTemplateCoreId(
+			state,
+			action: PayloadAction<string | undefined>
+		) {
+			state.workspaceTemplateCoreId = action.payload;
 		},
 		setWorkspaceName(state, {payload}: PayloadAction<string>) {
 			state.workspaceConfig.name = payload;
@@ -168,13 +196,40 @@ const WorkspaceConfigSlice = createSlice({
 			}: PayloadAction<{
 				id: keyof WorkspaceConfigState['configErrors'];
 				notifications?: string[];
+				messages?: string[];
 				form?: Record<string, unknown>;
 			}>
 		) {
 			state.configErrors[payload.id] = {
 				notifications: payload.notifications ?? [],
+				messages: payload.messages,
 				form: payload?.form
 			};
+		},
+		setExistingWorkspacePath(
+			state,
+			{
+				payload
+			}: PayloadAction<
+				{directory: string; exists: boolean} | undefined
+			>
+		) {
+			if (!payload) {
+				state.existingWorkspacePath = undefined;
+
+				return;
+			}
+
+			const {path, name} = state.workspaceConfig;
+
+			// The result of a check for another name or location is outdated
+			if (payload.directory !== getWorkspaceDirectory(path, name)) {
+				return;
+			}
+
+			state.existingWorkspacePath = payload.exists
+				? payload.directory
+				: undefined;
 		},
 		setCurrentCoreConfigStep(state, action: PayloadAction<number>) {
 			state.currentCoreConfigStep = action.payload;
@@ -287,8 +342,10 @@ export const {
 	resetCorePlatformConfig,
 	setCoreToConfigId,
 	setWorkspaceTemplate,
+	setWorkspaceTemplateCoreId,
 	setWorkspaceTemplateType,
 	setConfigErrors,
+	setExistingWorkspacePath,
 	setWorkspaceName,
 	setWorkspacePath,
 	setCurrentCoreConfigStep,

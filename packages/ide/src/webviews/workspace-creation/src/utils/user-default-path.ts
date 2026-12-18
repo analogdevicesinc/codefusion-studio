@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024 Analog Devices, Inc.
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -13,14 +13,14 @@
  *
  */
 
-import {isCypressEnvironment} from '@common/utils/env';
-import {getUserDefaultPath} from './api';
+import {HOST_EXTENSION} from 'vscode-messenger-common';
+import {messenger} from '@common/contexts/MessengerContext';
+import {getDefaultPathRequest} from '@constants/messages/workspace-creation-messages';
 
-let userDefaultLocation = 'No default location found';
-
-if (!isCypressEnvironment()) {
-	userDefaultLocation = await getUserDefaultPath();
-}
+const userDefaultLocation = await messenger.sendRequest(
+	getDefaultPathRequest,
+	HOST_EXTENSION
+);
 
 /**
  * Retrieves the default location for the user.

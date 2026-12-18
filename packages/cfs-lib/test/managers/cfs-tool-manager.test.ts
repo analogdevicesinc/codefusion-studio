@@ -168,8 +168,10 @@ describe("CfsToolManager", () => {
 				expect(toolX).not.to.be.undefined;
 				return;
 			}
-
-			expect(toolX.resolvedPaths[0]).to.be.equal(
+			const toolPath = toolX.env?.find(
+				(envVar) => envVar.name === "PATH"
+			)?.value;
+			expect(toolPath).to.be.equal(
 				path.normalize(`${testFixturesPath}/pkg-man-tools/toolx/bin1`)
 			);
 		});
@@ -415,6 +417,76 @@ describe("CfsToolManager", () => {
 			}
 
 			expect(zephyrTool.version).to.be.eq("1.2.0");
+		});
+	});
+
+	describe("v1.0 envVars conversion", () => {
+		const fakePkgMgr = {
+			getInstalledPackageInfo: () =>
+				Promise.resolve([
+					{
+						name: "v1-envvars",
+						path: path.normalize(
+							`${testFixturesPath}/v1-tools/env-vars`
+						),
+						version: "1.5.0",
+						type: "tool"
+					} as CfsInstalledPackage
+				])
+		} as unknown as CfsPackageManagerProvider;
+
+		const toolMgr = new CfsToolManager(fakePkgMgr);
+
+		before(async () => {
+			await toolMgr.discoverToolPackages();
+		});
+
+		it("should convert v1 envVars with isPath=true to resolved paths", async () => {
+			const tool = await toolMgr.getInstalledToolById("v1.envvars");
+
+			expect(tool).not.to.be.null;
+			if (!tool) return;
+
+			const toolBinEnv = tool.env?.find((e) => e.name === "TOOL_BIN");
+			expect(toolBinEnv).not.to.be.undefined;
+			if (!toolBinEnv) return;
+
+			expect(toolBinEnv.value).to.include(
+				path.normalize("v1-tools/env-vars/bin")
+			);
+			expect(toolBinEnv.append).to.be.true;
+		});
+
+		it("should convert v1 envVars with isPath=false to absolute values", async () => {
+			const tool = await toolMgr.getInstalledToolById("v1.envvars");
+
+			expect(tool).not.to.be.null;
+			if (!tool) return;
+
+			const versionEnv = tool.env?.find(
+				(e) => e.name === "TOOL_VERSION"
+			);
+			expect(versionEnv).not.to.be.undefined;
+			if (!versionEnv) return;
+
+			expect(versionEnv.value).to.equal("1.5.0");
+			expect(versionEnv.append).to.be.false;
+		});
+
+		it("should preserve custom append separator in v1 envVars", async () => {
+			const tool = await toolMgr.getInstalledToolById("v1.envvars");
+
+			expect(tool).not.to.be.null;
+			if (!tool) return;
+
+			const libsEnv = tool.env?.find((e) => e.name === "TOOL_LIBS");
+			expect(libsEnv).not.to.be.undefined;
+			if (!libsEnv) return;
+
+			expect(libsEnv.append).to.equal("|");
+			expect(libsEnv.value).to.include(
+				path.normalize("v1-tools/env-vars/lib")
+			);
 		});
 	});
 });

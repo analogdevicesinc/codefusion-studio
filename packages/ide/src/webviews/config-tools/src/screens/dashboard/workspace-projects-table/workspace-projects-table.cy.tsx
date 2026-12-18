@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,6 +23,9 @@ import {
 	setSignalGroupAssignment
 } from '../../../state/slices/peripherals/peripherals.reducer';
 import {MemoryFiltering} from '../../memory-allocation/memory-filtering/memory-filtering';
+import {withAiPeripherals} from '../../../test-utils/soc-test-utils';
+import {resetCoreMemoryDictionary} from '../../../utils/memory';
+import {resetPinDictionary} from '../../../utils/soc-pins';
 
 const mock = (await import('@socs/max32690-wlp.json'))
 	.default as unknown as Soc;
@@ -349,6 +352,60 @@ describe('Workspace Projects Table', () => {
 
 			// Check if other project card is collapsed
 			cy.dataTest('accordion:GPIO1').should('not.exist');
+		});
+	});
+
+	describe('screen availability', () => {
+		const buttons = [
+			'assigned-peripherals-button',
+			'assigned-pins-button',
+			'assigned-memory-button'
+		];
+
+		beforeEach(() => {
+			resetCoreMemoryDictionary();
+			resetPinDictionary();
+		});
+
+		it('should enable the row buttons when their screens are available', () => {
+			const reduxStore = configurePreloadedStore(
+				mock,
+				mockedConfigDict
+			);
+			cy.mount(<WorksProjectsTable />, reduxStore);
+
+			for (const button of buttons) {
+				cy.dataTest(button)
+					.first()
+					.should('not.have.attr', 'disabled');
+			}
+		});
+
+		it('should disable the row buttons when their screens are unavailable', () => {
+			const soc = {
+				...withAiPeripherals(mock),
+				Cores: mock.Cores.map(core => ({...core, Memory: []})),
+				Packages: mock.Packages.map(pkg => ({
+					...pkg,
+					Pins: pkg.Pins.slice(0, 1)
+				}))
+			};
+			const reduxStore = configurePreloadedStore(
+				soc,
+				mockedConfigDict
+			);
+			cy.mount(<WorksProjectsTable />, reduxStore);
+
+			for (const button of buttons) {
+				cy.dataTest(button).first().should('have.attr', 'disabled');
+				cy.dataTest(button).first().click({force: true});
+			}
+
+			cy.wrap(reduxStore).should(store => {
+				expect(
+					store.getState().appContextReducer.activeScreen
+				).to.equal('dashboard');
+			});
 		});
 	});
 });

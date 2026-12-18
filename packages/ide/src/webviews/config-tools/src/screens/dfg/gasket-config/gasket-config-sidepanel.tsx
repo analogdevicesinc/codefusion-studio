@@ -45,6 +45,26 @@ export function GasketConfigSidePanel() {
 
 	const [gasketModified, setGasketModified] = useState(false);
 
+	const projects = useMemo(() => getProjectInfoList() ?? [], []);
+	const gasket = useMemo(
+		() => getGasketDictionary()[activeGasket?.Name ?? ''],
+		[activeGasket?.Name]
+	);
+
+	const ownerProject = useMemo(() => {
+		if (!activeGasket) return undefined;
+
+		const associatedCore = gasket?.AssociatedCore;
+
+		if (associatedCore) {
+			return projects.find(
+				project => project.CoreId === associatedCore
+			);
+		}
+
+		return projects.find(project => project.IsPrimary) ?? projects[0];
+	}, [activeGasket, gasket, projects]);
+
 	const closeSidePanel = useCallback(() => {
 		dispatch(setEditingGasket(undefined));
 		dispatch(setSelectedStreams([]));
@@ -52,26 +72,16 @@ export function GasketConfigSidePanel() {
 		setGasketModified(false);
 	}, [dispatch]);
 
-	const controlsPrms = useMemo(async () => {
-		const projects = getProjectInfoList() ?? [];
-		const primaryProjects = projects.filter(p => p.IsPrimary);
-		const projectIds = (
-			primaryProjects.length ? primaryProjects : projects.slice(0, 1)
-		).map(p => p.ProjectId);
+	const controlsPrms = useMemo(
+		() =>
+			getControlsForProjectIds(
+				ownerProject ? [ownerProject.ProjectId] : [],
+				CONTROL_SCOPES.DFG
+			),
+		[ownerProject]
+	);
 
-		const ctls = await getControlsForProjectIds(
-			projectIds,
-			CONTROL_SCOPES.DFG
-		);
-
-		return ctls;
-	}, []);
-
-	const config = useMemo(() => {
-		const gasket = getGasketDictionary()[activeGasket?.Name ?? ''];
-
-		return gasket?.Config ?? {};
-	}, [activeGasket]);
+	const config = gasket?.Config ?? {};
 
 	const formatScopeConflictMessage = useCallback<
 		ScopeValidationOptions['formatConflictMessage']
@@ -87,23 +97,25 @@ export function GasketConfigSidePanel() {
 	const scopeValidation = useMemo<
 		ScopeValidationOptions | undefined
 	>(() => {
-		const projects = getProjectInfoList() ?? [];
-		const project = projects.find(p => p.IsPrimary) ?? projects[0];
-
-		if (!activeGasket || !project) {
+		if (!activeGasket || !ownerProject) {
 			return undefined;
 		}
 
 		return {
 			scopes,
 			controlScope: CONTROL_SCOPES.DFG,
-			projectId: project.ProjectId,
+			projectId: ownerProject.ProjectId,
 			itemId: activeGasket.Name,
 			getConfigPath: controlId =>
 				`DFG.Gaskets.${activeGasket.Name}.Config.${controlId}`,
 			formatConflictMessage: formatScopeConflictMessage
 		};
-	}, [activeGasket, formatScopeConflictMessage, scopes]);
+	}, [
+		activeGasket,
+		formatScopeConflictMessage,
+		ownerProject,
+		scopes
+	]);
 
 	return (
 		<SlidingPanel
@@ -135,7 +147,7 @@ export function GasketConfigSidePanel() {
 					<CfsSuspense>
 						<DFGControlsView
 							controlsPrms={controlsPrms}
-							propertyName={`${activeGasket?.Name} DFGGasketConfig`}
+							propertyName={`${activeGasket.Name} DFGGasketConfig`}
 							data={activeGasket.Config ?? {}}
 							socConfig={config}
 							testId='gasket-config-controls'

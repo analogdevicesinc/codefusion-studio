@@ -13,6 +13,8 @@
  *
  */
 
+import type {ConfiguredFirewallResponderOverride} from 'cfs-types';
+
 export type FirewallStatusOption =
 	| 'enabled'
 	| 'overrideAllBlocked'
@@ -37,9 +39,30 @@ export type FirewallZone = {
 	accessModes: Record<FirewallZoneAccessModeId, boolean>;
 	/**
 	 * Selected initiator/responder entry keys for this zone, in the form
-	 * `column::parent::child` (see `getEntryKey`).
+	 * `column::parent::child` with escaped parts (see `getEntryKey`).
 	 */
 	selectedFirewalls?: string[];
+	/**
+	 * Persisted initiators whose stored group the SoC data model does not
+	 * define. They cannot be displayed, but are written back on save.
+	 */
+	unresolvedInitiators?: UnresolvedFirewallEntry[];
+	/**
+	 * Persisted responders whose stored group the SoC data model does not
+	 * define. They cannot be displayed, but are written back on save.
+	 */
+	unresolvedResponders?: UnresolvedFirewallEntry[];
+};
+
+/**
+ * A persisted zone entry that names a group the SoC data model does not define,
+ * for example after a catalog update removed the group.
+ */
+export type UnresolvedFirewallEntry = {
+	group: string;
+	name: string;
+	/** The persisted responder `BaseAddress`, kept verbatim. */
+	baseAddress?: string;
 };
 
 /**
@@ -71,4 +94,9 @@ export type FirewallState = {
 	manageFirewallsColumn: 'initiators' | 'responders';
 	activeResponderConfig: ResponderConfigTarget | undefined;
 	responderConfigs: Record<string, ResponderConfig>;
+	/**
+	 * Persisted overrides for unresolved zone responders, written back for as
+	 * long as a zone still references them.
+	 */
+	unresolvedResponderOverrides: ConfiguredFirewallResponderOverride[];
 };

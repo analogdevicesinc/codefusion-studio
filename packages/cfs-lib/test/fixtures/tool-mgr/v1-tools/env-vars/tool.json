@@ -1,0 +1,28 @@
+{
+	"name": "V1 Tool with envVars",
+	"description": "Tests v1 envVars conversion to v2 env",
+	"id": "v1.envvars",
+	"vendor": "ADI",
+	"version": "1.5.0",
+	"schemaVersion": "1.0",
+	"envVars": [
+		{
+			"name": "TOOL_BIN",
+			"value": "bin",
+			"isPath": true,
+			"append": true
+		},
+		{
+			"name": "TOOL_VERSION",
+			"value": "1.5.0",
+			"isPath": false,
+			"append": false
+		},
+		{
+			"name": "TOOL_LIBS",
+			"value": "lib",
+			"isPath": true,
+			"append": "|"
+		}
+	]
+}

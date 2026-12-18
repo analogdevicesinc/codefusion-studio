@@ -21,6 +21,7 @@ import {
 	reportPersistedActionTelemetry
 } from './telemetry-reporter';
 import {RootState} from '../store';
+import {OPEN_TEST_ACCESS_MODES} from '../../screens/firewall-config/firewall-test-data';
 
 const originalState = {
 	firewallReducer: {
@@ -30,12 +31,7 @@ const originalState = {
 				name: 'New Zone 1',
 				description: '',
 				accessMode: 'open',
-				accessModes: {
-					nonSecureNonPrivileged: true,
-					nonSecurePrivileged: true,
-					secureNonPrivileged: true,
-					securePrivileged: true
-				}
+				accessModes: OPEN_TEST_ACCESS_MODES
 			}
 		]
 	}
@@ -67,12 +63,7 @@ describe('firewall-telemetry-reporter', () => {
 						name: 'New Zone 1',
 						description: '',
 						accessMode: 'open',
-						accessModes: {
-							nonSecureNonPrivileged: true,
-							nonSecurePrivileged: true,
-							secureNonPrivileged: true,
-							securePrivileged: true
-						}
+						accessModes: OPEN_TEST_ACCESS_MODES
 					}
 				},
 				originalState
@@ -98,12 +89,7 @@ describe('firewall-telemetry-reporter', () => {
 						name: 'New Zone 1',
 						description: '',
 						accessMode: 'open',
-						accessModes: {
-							nonSecureNonPrivileged: true,
-							nonSecurePrivileged: true,
-							secureNonPrivileged: true,
-							securePrivileged: true
-						},
+						accessModes: OPEN_TEST_ACCESS_MODES,
 						selectedFirewalls: [
 							'initiators::Initiators::dma_dde_0',
 							'responders::M55_Itcm::m55_itcm_0'
@@ -256,12 +242,7 @@ describe('firewall-telemetry-reporter', () => {
 							name: 'New Zone 1',
 							description: '',
 							accessMode: 'open',
-							accessModes: {
-								nonSecureNonPrivileged: true,
-								nonSecurePrivileged: true,
-								secureNonPrivileged: true,
-								securePrivileged: true
-							},
+							accessModes: OPEN_TEST_ACCESS_MODES,
 							selectedFirewalls: [
 								'initiators::Initiators::dma_dde_0',
 								'initiators::Initiators::dma_dde_1',
@@ -307,12 +288,7 @@ describe('firewall-telemetry-reporter', () => {
 							name: 'New Zone 1',
 							description: '',
 							accessMode: 'open',
-							accessModes: {
-								nonSecureNonPrivileged: true,
-								nonSecurePrivileged: true,
-								secureNonPrivileged: true,
-								securePrivileged: true
-							},
+							accessModes: OPEN_TEST_ACCESS_MODES,
 							selectedFirewalls: [
 								'initiators::Initiators::dma_dde_0',
 								'initiators::Initiators::dma_dde_1',

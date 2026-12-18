@@ -54,6 +54,12 @@ export type CustomTLV = {
 	value: string;
 };
 
+export type ImageFileSize = {
+	packageId: string;
+	imageId: string;
+	binFileSize: number;
+};
+
 export type ApplicationPackage = {
 	id: string;
 	name: string;

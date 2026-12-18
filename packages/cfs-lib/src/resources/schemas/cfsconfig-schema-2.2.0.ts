@@ -151,7 +151,8 @@ export const cfsConfigSchema = {
         "INVALID_INTEGER",
         "INVALID_TEXT",
         "INVALID_MIN_VAL",
-        "INVALID_MAX_VAL"
+        "INVALID_MAX_VAL",
+        "INVALID_INCREMENT"
       ]
     },
     "ConfiguredClockNode": {

@@ -21,7 +21,7 @@
  * generated JSON schema is frozen to a single version, and this literal is the
  * one it pins `SchemaVersion` to, so bumping it produces a new frozen schema.
  */
-export type CfsConfigLatestSchemaVersion = "2.2.0";
+export type CfsConfigLatestSchemaVersion = "2.3.0";
 
 /**
  * Every `SchemaVersion` a `.cfsconfig` document may declare and still be read.
@@ -31,6 +31,7 @@ export type CfsConfigLatestSchemaVersion = "2.2.0";
  */
 export type CfsConfigSchemaVersion =
 	| "2.1.0"
+	| "2.2.0"
 	| CfsConfigLatestSchemaVersion;
 
 export interface CfsConfig<
@@ -128,11 +129,38 @@ export interface FirewallConfig {
 export interface ConfiguredFirewallZone {
 	Name: string;
 	Description?: string;
-	/** Initiator names, as defined by the SoC data model. */
-	Initiators?: string[];
+	Initiators?: ConfiguredFirewallInitiator[];
 	Responders?: ConfiguredFirewallResponder[];
 	AccessModes: ConfiguredFirewallAccessModes;
 }
+
+/**
+ * The access modes a zone permits. All four true means open, none means
+ * blocked, and anything in between means restricted. An omitted mode is not
+ * permitted.
+ */
+export interface ConfiguredFirewallAccessModes {
+	NonSecureNonPrivileged?: boolean;
+	NonSecurePrivileged?: boolean;
+	SecureNonPrivileged?: boolean;
+	SecurePrivileged?: boolean;
+}
+
+/**
+ * An initiator assigned to a zone. The object form is what is written; the bare
+ * name is still accepted on read and resolved against the SoC data model.
+ */
+export type ConfiguredFirewallInitiator =
+	| string
+	| {
+			Name: string;
+			/**
+			 * The initiator group that defines this initiator. The data model only
+			 * requires an initiator to be unique within its group, so the name on its
+			 * own does not identify one.
+			 */
+			Group?: string;
+	  };
 
 /**
  * A responder assigned to a zone. The object form is what is written; the bare
@@ -154,18 +182,6 @@ export type ConfiguredFirewallResponder =
 			 */
 			BaseAddress?: string;
 	  };
-
-/**
- * The access modes a zone permits. All four true means open, none means
- * blocked, and anything in between means restricted. An omitted mode is not
- * permitted.
- */
-export interface ConfiguredFirewallAccessModes {
-	NonSecureNonPrivileged?: boolean;
-	NonSecurePrivileged?: boolean;
-	SecureNonPrivileged?: boolean;
-	SecurePrivileged?: boolean;
-}
 
 /** A user override of a responder defined by the SoC data model. */
 export interface ConfiguredFirewallResponderOverride {
@@ -363,7 +379,8 @@ export type ControlErrorTypes =
 	| "INVALID_INTEGER"
 	| "INVALID_TEXT"
 	| "INVALID_MIN_VAL"
-	| "INVALID_MAX_VAL";
+	| "INVALID_MAX_VAL"
+	| "INVALID_INCREMENT";
 
 export interface DFG {
 	Streams: DFGStream[];

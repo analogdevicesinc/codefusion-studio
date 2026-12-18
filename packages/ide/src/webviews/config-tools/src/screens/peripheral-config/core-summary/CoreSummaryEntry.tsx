@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -36,16 +36,16 @@ import {
 import useIsPrimaryMultipleProjects from '../../../hooks/use-is-primary-multiple-projects';
 import useProjectHasPeripheralError from '../../../hooks/use-project-has-peripheral-error';
 import PeripheralAllocationCard from './PeripheralAllocationCard';
+import {getCollator} from '@common/utils/collation';
 
 type CoreSummaryCardProps = Readonly<{
 	project: ProjectInfo;
 }>;
 
+const collator = getCollator('natural', 'en');
+
 function naturalCompare(a: string, b: string) {
-	return a.localeCompare(b, 'en', {
-		numeric: true,
-		sensitivity: 'base'
-	});
+	return collator.compare(a, b);
 }
 
 function CoreSummaryCard({project}: CoreSummaryCardProps) {

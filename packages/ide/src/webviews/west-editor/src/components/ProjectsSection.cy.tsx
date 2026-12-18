@@ -19,8 +19,21 @@ import type {
 	WestProjectStatus
 } from '@west-editor/types';
 import {LocalizationProvider} from '@common/contexts/LocaleContext';
+import {MessengerProvider} from '@common/contexts/MessengerContext';
 import {WestEditorContext} from '../contexts/WestEditorContext';
 import {collectGroups} from '../utils/group-filter';
+import {EMPTY_PROJECT_FILTERS} from '../utils/project-filters';
+import {useProjectResolution} from '../hooks/useProjectResolution';
+import {
+	westEditorResolveProjectRequest,
+	westEditorResolveProjectsRequest
+} from '@west-editor/messages';
+import {
+	NO_RESPONSE,
+	sendMockErrorResponse,
+	sendMockResponse,
+	setupMessengerMock
+} from '@common/test-utils/messenger-mock';
 import ProjectsSection from './ProjectsSection';
 
 const l10n = await import('../../../../../l10n/bundle.l10n.en.json');
@@ -37,6 +50,22 @@ const manifest: WestManifest = {
 };
 
 const SEARCH_INPUT = 'west-editor:project-search-control-input';
+
+function StatefulProjectsSection() {
+	const [search, setSearch] = useState('');
+	const [filters, setFilters] = useState(EMPTY_PROJECT_FILTERS);
+	const resolution = useProjectResolution();
+
+	return (
+		<ProjectsSection
+			search={search}
+			filters={filters}
+			resolution={resolution}
+			onSearchChange={setSearch}
+			onFiltersChange={setFilters}
+		/>
+	);
+}
 
 function mountSection(
 	overrides: Partial<WestManifest> = {},
@@ -56,12 +85,16 @@ function mountSection(
 				groups,
 				loading: false,
 				statuses: statuses ?? undefined,
-				updateManifest: cy.stub().as('updateManifest')
+				updateManifest: cy.stub().as('updateManifest'),
+				readOnly: false,
+				unlock: cy.stub()
 			}}
 		>
-			<LocalizationProvider namespace='west-editor'>
-				<ProjectsSection />
-			</LocalizationProvider>
+			<MessengerProvider>
+				<LocalizationProvider namespace='west-editor'>
+					<StatefulProjectsSection />
+				</LocalizationProvider>
+			</MessengerProvider>
 		</WestEditorContext.Provider>
 	);
 }
@@ -365,12 +398,16 @@ describe('ProjectsSection filters', () => {
 						groups: collectGroups(current),
 						loading: false,
 						statuses: {},
-						updateManifest: setCurrent
+						updateManifest: setCurrent,
+						readOnly: false,
+						unlock: () => undefined
 					}}
 				>
-					<LocalizationProvider namespace='west-editor'>
-						<ProjectsSection />
-					</LocalizationProvider>
+					<MessengerProvider>
+						<LocalizationProvider namespace='west-editor'>
+							<StatefulProjectsSection />
+						</LocalizationProvider>
+					</MessengerProvider>
 				</WestEditorContext.Provider>
 			);
 		}
@@ -534,6 +571,336 @@ describe('ProjectsSection status badges', () => {
 		cy.dataTest('west-editor:project-status-2').should(
 			'have.text',
 			'Disabled'
+		);
+	});
+});
+
+describe('ProjectsSection path reveal', () => {
+	const pathElement = (index: number) =>
+		cy.dataTest(`west-editor:project-path-${index}`).parent();
+
+	it('makes only paths with a project on disk revealable', () => {
+		mountSection(
+			{},
+			{
+				statuses: {
+					zephyr: 'in-sync',
+					babblesim_base: 'not-cloned',
+					hal_adi: 'disabled'
+				}
+			}
+		);
+
+		pathElement(0).should('have.prop', 'tagName', 'BUTTON');
+		pathElement(1).should('have.prop', 'tagName', 'SPAN');
+		pathElement(2).should('have.prop', 'tagName', 'SPAN');
+	});
+
+	it('keeps every path plain until the first statuses arrive', () => {
+		mountSection({}, {statuses: null});
+
+		for (const index of [0, 1, 2]) {
+			pathElement(index).should('have.prop', 'tagName', 'SPAN');
+		}
+	});
+});
+
+describe('ProjectsSection resolving a different revision', () => {
+	const STATUSES: Record<string, WestProjectStatus> = {
+		zephyr: 'in-sync',
+		babblesim_base: 'different-revision',
+		hal_adi: 'in-sync'
+	};
+
+	/** Holds each resolve request open, so the test settles it. */
+	function holdRequests() {
+		const requests: any[] = [];
+
+		setupMessengerMock({
+			[westEditorResolveProjectRequest.method](message: any) {
+				requests.push(message);
+
+				return NO_RESPONSE;
+			}
+		});
+
+		return requests;
+	}
+
+	it('asks the host for the update the button names', () => {
+		const requests = holdRequests();
+
+		mountSection({}, {statuses: STATUSES});
+		cy.dataTest('west-editor:project-update-manifest-1').click();
+
+		cy.wrap(requests).should('have.length', 1);
+		cy.wrap(requests).its('0.params').should('deep.equal', {
+			name: 'babblesim_base',
+			action: 'update-manifest'
+		});
+	});
+
+	it('shows a spinner until the update is applied', () => {
+		const requests = holdRequests();
+
+		mountSection({}, {statuses: STATUSES});
+		cy.dataTest('west-editor:project-update-project-1').click();
+
+		cy.dataTest('west-editor:project-resolving-1').should('exist');
+		cy.dataTest('west-editor:project-update-project-1').should(
+			'not.exist'
+		);
+		cy.wrap(requests)
+			.its('0.params.action')
+			.should('equal', 'update-project');
+
+		cy.then(() => {
+			sendMockResponse(requests[0], undefined);
+		});
+
+		cy.dataTest('west-editor:project-resolving-1').should(
+			'not.exist'
+		);
+		cy.dataTest('west-editor:project-resolve-error-1').should(
+			'not.exist'
+		);
+	});
+
+	it('shows why the update failed, and drops it when dismissed', () => {
+		const requests = holdRequests();
+
+		mountSection({}, {statuses: STATUSES});
+		cy.dataTest('west-editor:project-update-project-1').click();
+		cy.wrap(requests).should('have.length', 1);
+
+		cy.then(() => {
+			sendMockErrorResponse(requests[0], {
+				message:
+					'west update exited with code 1: error: checkout failed'
+			});
+		});
+
+		cy.dataTest('west-editor:project-resolving-1').should(
+			'not.exist'
+		);
+		cy.dataTest('west-editor:project-resolve-error-1').should(
+			'contain.text',
+			'Update failed: west update exited with code 1: error: checkout failed'
+		);
+		cy.dataTest('west-editor:project-update-project-1').should(
+			'exist'
+		);
+
+		cy.dataTest(
+			'west-editor:project-resolve-error-dismiss-1'
+		).click();
+		cy.dataTest('west-editor:project-resolve-error-1').should(
+			'not.exist'
+		);
+	});
+});
+
+describe('ProjectsSection resolving every project at once', () => {
+	const bulkManifest: Partial<WestManifest> = {
+		projects: [
+			{name: 'zephyr'},
+			{name: 'babblesim_base'},
+			{name: 'hal_adi'},
+			{name: 'hal_nordic'},
+			{name: 'cmsis'},
+			{name: 'tools'}
+		]
+	};
+
+	const STATUSES: Record<string, WestProjectStatus> = {
+		zephyr: 'different-revision',
+		babblesim_base: 'modified-files',
+		hal_adi: 'untracked-files',
+		hal_nordic: 'different-revision',
+		cmsis: 'in-sync',
+		tools: 'not-cloned',
+		// A workspace project this manifest does not list
+		imported: 'different-revision'
+	};
+
+	/** Holds each bulk request open, so the test settles it. */
+	function holdRequests() {
+		const requests: any[] = [];
+
+		setupMessengerMock({
+			[westEditorResolveProjectsRequest.method](message: any) {
+				requests.push(message);
+
+				return NO_RESPONSE;
+			}
+		});
+
+		return requests;
+	}
+
+	/** Runs Update Projects and fails it for hal_nordic. */
+	function failHalNordic(requests: any[]) {
+		cy.dataTest('west-editor:out-of-sync-update-projects').click();
+		cy.wrap(requests).should('have.length', 1);
+		cy.then(() => {
+			sendMockResponse(requests[0], {
+				hal_nordic:
+					'west update exited with code 1: error: no main1234'
+			});
+		});
+	}
+
+	it('counts the manifest projects with a revision, modified or untracked files', () => {
+		mountSection(bulkManifest, {statuses: STATUSES});
+
+		cy.dataTest('west-editor:out-of-sync').should(
+			'contain.text',
+			'4 projects out of sync with manifest'
+		);
+	});
+
+	it('shows no warning while statuses are loading', () => {
+		mountSection(bulkManifest, {statuses: null});
+
+		cy.dataTest('west-editor:out-of-sync').should('not.exist');
+	});
+
+	it('updates only the projects on a different revision', () => {
+		const requests = holdRequests();
+
+		mountSection(bulkManifest, {statuses: STATUSES});
+		cy.dataTest('west-editor:out-of-sync-update-manifest').click();
+
+		cy.wrap(requests).should('have.length', 1);
+		cy.wrap(requests)
+			.its('0.params')
+			.should('deep.equal', {
+				names: ['zephyr', 'hal_nordic'],
+				action: 'update-manifest'
+			});
+	});
+
+	it('shows spinners on the summary and the cards being updated', () => {
+		const requests = holdRequests();
+
+		mountSection(bulkManifest, {statuses: STATUSES});
+		cy.dataTest('west-editor:out-of-sync-update-projects').click();
+
+		cy.dataTest('west-editor:out-of-sync-resolving').should('exist');
+		cy.dataTest('west-editor:project-resolving-0').should('exist');
+		cy.dataTest('west-editor:project-resolving-3').should('exist');
+		cy.dataTest('west-editor:project-resolving-1').should(
+			'not.exist'
+		);
+
+		cy.then(() => {
+			sendMockResponse(requests[0], {});
+		});
+
+		cy.dataTest('west-editor:out-of-sync-resolving').should(
+			'not.exist'
+		);
+		cy.dataTest('west-editor:project-resolving-0').should(
+			'not.exist'
+		);
+		cy.dataTest('west-editor:bulk-error').should('not.exist');
+	});
+
+	it('lists the failures and shows each one on its card', () => {
+		const requests = holdRequests();
+
+		mountSection(bulkManifest, {statuses: STATUSES});
+		failHalNordic(requests);
+
+		cy.dataTest('west-editor:bulk-error').should(
+			'contain.text',
+			'1 project failed to update'
+		);
+		cy.dataTest('west-editor:project-resolve-error-3').should(
+			'contain.text',
+			'Update failed: west update exited with code 1: error: no main1234'
+		);
+		cy.dataTest('west-editor:project-resolve-error-0').should(
+			'not.exist'
+		);
+	});
+
+	it('fails every project when the whole update fails', () => {
+		const requests = holdRequests();
+
+		mountSection(bulkManifest, {statuses: STATUSES});
+		cy.dataTest('west-editor:out-of-sync-update-projects').click();
+		cy.wrap(requests).should('have.length', 1);
+		cy.then(() => {
+			sendMockErrorResponse(requests[0], {
+				message: 'Could not save west.yml.'
+			});
+		});
+
+		cy.dataTest('west-editor:bulk-error').should(
+			'contain.text',
+			'2 projects failed to update'
+		);
+		cy.dataTest('west-editor:project-resolve-error-0').should(
+			'contain.text',
+			'Could not save west.yml.'
+		);
+		cy.dataTest('west-editor:project-resolve-error-3').should(
+			'contain.text',
+			'Could not save west.yml.'
+		);
+	});
+
+	it('clears the search to reveal and focus a failed project', () => {
+		const requests = holdRequests();
+
+		mountSection(bulkManifest, {statuses: STATUSES});
+		failHalNordic(requests);
+		typeSearch('zeph');
+		cy.dataTest('west-editor:project-card-3').should('not.exist');
+
+		cy.dataTest('west-editor:bulk-error-toggle').click();
+		cy.dataTest('west-editor:bulk-error-project-0').click();
+
+		cy.dataTest(SEARCH_INPUT).should('have.value', '');
+		cy.dataTest('west-editor:project-card-3').should('be.visible');
+		cy.focused().should(
+			'have.attr',
+			'data-test',
+			'west-editor:project-card-3'
+		);
+	});
+
+	it('clears the filters to reveal a failed project', () => {
+		const requests = holdRequests();
+
+		mountSection(bulkManifest, {statuses: STATUSES});
+		failHalNordic(requests);
+		cy.dataTest('west-editor:project-filter-modified-files').click();
+		cy.dataTest('west-editor:project-card-3').should('not.exist');
+
+		cy.dataTest('west-editor:bulk-error-toggle').click();
+		cy.dataTest('west-editor:bulk-error-project-0').click();
+
+		cy.dataTest('west-editor:project-filter-modified-files').should(
+			'have.attr',
+			'appearance',
+			'secondary'
+		);
+		cy.dataTest('west-editor:project-card-3').should('be.visible');
+	});
+
+	it('keeps the card errors when the summary is closed', () => {
+		const requests = holdRequests();
+
+		mountSection(bulkManifest, {statuses: STATUSES});
+		failHalNordic(requests);
+
+		cy.dataTest('west-editor:bulk-error-dismiss').click();
+
+		cy.dataTest('west-editor:bulk-error').should('not.exist');
+		cy.dataTest('west-editor:project-resolve-error-3').should(
+			'exist'
 		);
 	});
 });

@@ -17,7 +17,6 @@
 		"**/cypress/**",
 		".yarn/**",
 		"cfs-ai/**",
-		"packages/cfs-data-models/**",
 		"packages/cfs-ccm-lib/cfs-ccm-api/**",
 		"packages/ide/src/webviews/*/src/lib/**",
 		"scripts/copyright/test/**"

@@ -1,20 +1,20 @@
 {
 	"dependencies": {
-		"@oclif/core": "^4.10.6"
+		"@oclif/core": "^5.1.12"
 	},
 	"description": "cfsutil plugin that adds one or multiple SoC data models",
 	"devDependencies": {
-		"@oclif/prettier-config": "^0.2.1",
-		"@oclif/test": "^4",
+		"@oclif/prettier-config": "^0.2.2",
+		"@oclif/test": "^5.0.3",
 		"@types/chai": "^4",
 		"@types/mocha": "^10",
 		"@types/node": "^22.20.0",
 		"chai": "^4",
 		"mocha": "^10",
-		"oclif": "^4.1.3",
+		"oclif": "^6.0.15",
 		"oxlint": "catalog:",
-		"shx": "^0.3.4",
-		"tsx": "^4.20.4",
+		"shx": "^0.4.0",
+		"tsx": "^4.23.15",
 		"typescript": "catalog:"
 	},
 	"engines": {
@@ -43,7 +43,7 @@
 		"test": "mocha --forbid-only \"test/**/*.test.ts\"",
 		"version": "oclif readme && git add README.md"
 	},
-	"version": "2.4.0",
+	"version": "2.5.0",
 	"bugs": "https://github.com/adi-ctx/cfs-cfsutil/issues",
 	"keywords": [
 		"oclif",

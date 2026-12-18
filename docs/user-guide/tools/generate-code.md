@@ -1,7 +1,7 @@
 ---
 description: Generate Code in CFS
 author: Analog Devices
-date: 2026-05-18
+date: 2026-12-14
 ---
 
 # Generate Code
@@ -28,8 +28,9 @@ Before generating code:
 
 ## Working with generated code
 
-The generated code files are added to your project automatically, and are detected and built without requiring configuration changes. You also do not need to invoke the generated functions manually, as the start-up code handles this for you.
+The generated files are added to your project automatically and are built without any configuration changes. What's generated depends on the project:
 
-!!! note
-    If your project includes AI model files, regenerating code does not delete any previously generated model files.
-    If you no longer want to include an existing model, delete the files manually. The `src/adi_tflm` directory is generated for all TFLM-supported processors, while `src/adi_cnn` is generated only for MAX78002 (for CNN/PyTorch models using the izer backend). You can safely delete these directories before regenerating to ensure a clean output.
+- **MSDK projects:** Pin and peripheral initialization functions are written to `soc_init.c`. The MSDK startup code calls them, so you don't need to call them yourself.
+- **SHARC-FX projects:** Pin and Signal Routing Unit (SRU) initialization functions are written to `src/system/soc_init.c`, and the settings for each peripheral you allocate to its driver configuration header. The `main()` function in the template calls them for you.
+- **Zephyr projects:** On processors with [System Planner configuration-tool support](../about/supported-processors.md), pin, clock, and peripheral settings are written to `boards/<board>.overlay`, and the matching Kconfig settings to `boards/<board>.conf`. Zephyr applies both automatically when you build.
+- **AI model files:** Written to `src/adi_tflm` for TFLM and Vela backend models, and to `src/adi_cnn` for izer backend models. Regenerating doesn't delete model files you no longer use. To get a clean output, delete these directories before regenerating.

@@ -1,3 +1,17 @@
+/**
+ *
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
 import type {Register, RegisterDictionary} from '@common/types/soc';
 
 export let registers: Register[] | undefined;
@@ -65,6 +79,15 @@ export function getRegisterDetails(registerName: string | undefined) {
 	const registers = getRegisterDictionary();
 
 	return registers.find(register => register.name === registerName);
+}
+
+/**
+ * Determines whether the Registers screen should be available.
+ *
+ * @returns `true` when the data model defines any registers.
+ */
+export function getIsRegistersAvailable(): boolean {
+	return getRegisterDictionary().length > 0;
 }
 
 export function resetRegisterDictionary() {

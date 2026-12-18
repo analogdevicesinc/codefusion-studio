@@ -13,8 +13,8 @@
  *
  */
 
-import {Accordion, Button, CheckBox} from 'cfs-react-library';
-import {useEffect, useState} from 'react';
+import {Accordion, Button} from 'cfs-react-library';
+import {useState} from 'react';
 import type {ReactNode} from 'react';
 import {Modal} from '@common/components/modal/Modal';
 import {LocalizedMessage} from '@common/components/l10n/LocalizedMessage';
@@ -25,14 +25,14 @@ import IndentArrow from '../../../../common/icons/IndentArrow';
 
 type UninstallPackageModalProps = {
 	readonly isOpen: boolean;
-	/** Batch mode: list of packages that will be uninstalled */
-	readonly packages: CfsPackageReference[];
-	/** Single mode: other packages that depend on the one being uninstalled */
+	/** The package that will be uninstalled */
+	readonly reference: CfsPackageReference | undefined;
+	/** Other packages that depend on the one being uninstalled */
 	readonly dependents?: CfsPackageReference[];
 	/** Disables confirming, e.g. while custom remotes are indexed. */
 	readonly isLocked?: boolean;
 	readonly onClose: () => void;
-	readonly onConfirm: (hideConfirmation: boolean) => void;
+	readonly onConfirm: () => void;
 };
 
 type RemovalAccordionProps = {
@@ -106,46 +106,31 @@ function RemovalAccordion({
 
 export default function UninstallPackageModal({
 	isOpen,
-	packages,
+	reference,
 	dependents,
 	isLocked = false,
 	onClose,
 	onConfirm
 }: UninstallPackageModalProps) {
-	const [hideConfirmation, setHideConfirmation] = useState(false);
+	if (!reference) return null;
 
-	useEffect(() => {
-		if (!isOpen) {
-			setHideConfirmation(false);
-		}
-	}, [isOpen]);
-
-	if (packages.length === 0) return null;
-
-	const isBatchMode = Boolean(packages.length > 1);
 	const parentPackages = dependents ?? [];
-	const showDependents = !isBatchMode && parentPackages.length > 0;
+	const showDependents = parentPackages.length > 0;
 
 	// Total packages removed = the selected one plus any parents that depend on it.
-	const totalCount = showDependents
-		? packages.length + parentPackages.length
-		: packages.length;
+	const totalCount = 1 + parentPackages.length;
 
 	return (
 		<div className={styles.container}>
 			<Modal
 				isOpen={isOpen}
 				handleModalClose={onClose}
-				titleId={`uninstall-package-modal-title-${packages[0].name.replace(
+				titleId={`uninstall-package-modal-title-${reference.name.replace(
 					/[^A-Za-z0-9_-]/g,
 					'-'
 				)}`}
 				title={
-					isBatchMode ? (
-						<LocalizedMessage id='packageCard.uninstallModal.batchTitle' />
-					) : (
-						<LocalizedMessage id='packageCard.uninstallModal.title' />
-					)
+					<LocalizedMessage id='packageCard.uninstallModal.title' />
 				}
 				footer={
 					<>
@@ -160,11 +145,9 @@ export default function UninstallPackageModal({
 							appearance='primary'
 							dataTest='uninstall-confirm'
 							disabled={isLocked}
-							onClick={() => {
-								onConfirm(hideConfirmation);
-							}}
+							onClick={onConfirm}
 						>
-							{isBatchMode || showDependents ? (
+							{showDependents ? (
 								<LocalizedMessage id='packageCard.uninstallModal.confirmAll' />
 							) : (
 								<LocalizedMessage id='packageCard.uninstallModal.confirm' />
@@ -184,12 +167,10 @@ export default function UninstallPackageModal({
 					)}
 
 					<p className={styles.uninstallModalDescription}>
-						{isBatchMode ? (
-							<LocalizedMessage id='packageCard.uninstallModal.batchMessage' />
-						) : showDependents ? (
+						{showDependents ? (
 							<LocalizedMessage
 								id='packageCard.uninstallModal.dependentsMessage'
-								params={{name: packages[0].name}}
+								params={{name: reference.name}}
 							/>
 						) : (
 							<LocalizedMessage id='packageCard.uninstallModal.message' />
@@ -198,7 +179,7 @@ export default function UninstallPackageModal({
 
 					{showDependents && (
 						<RemovalAccordion
-							selected={packages[0]}
+							selected={reference}
 							parents={parentPackages}
 							label={
 								<LocalizedMessage id='packageCard.uninstallModal.packageForRemoval' />
@@ -209,40 +190,9 @@ export default function UninstallPackageModal({
 						/>
 					)}
 
-					{isBatchMode && (
-						<ul className={styles.dependentsList}>
-							{packages.map(item => (
-								<li
-									key={`${item.name}/${item.version}`}
-									className={styles.dependentItem}
-								>
-									<span className={styles.dependentItemName}>
-										{item.name}
-									</span>
-									<span className={styles.dependentItemVersion}>
-										v{item.version}
-									</span>
-								</li>
-							))}
-						</ul>
-					)}
-
 					<span className={styles.uninstallModalDescription}>
 						<LocalizedMessage id='packageCard.uninstallModal.continue' />
 					</span>
-
-					{!isBatchMode && !showDependents && (
-						<CheckBox
-							dataTest='uninstall-dont-show-again'
-							checked={hideConfirmation}
-							className={styles.uninstallModalCheckbox}
-							onClick={() => {
-								setHideConfirmation(!hideConfirmation);
-							}}
-						>
-							<LocalizedMessage id='packageCard.uninstallModal.dontShowAgain' />
-						</CheckBox>
-					)}
 				</div>
 			</Modal>
 		</div>

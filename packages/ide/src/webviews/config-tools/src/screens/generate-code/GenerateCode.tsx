@@ -206,6 +206,17 @@ function GenerateCode() {
 			.catch(err => {
 				console.error(err);
 			});
+
+		// On tab entry, if the code generation has completed (success or error),
+		// go back to idle state.
+		if (
+			codeGenState.status === 'success' ||
+			codeGenState.status === 'error'
+		) {
+			void handleBackOrCancelClick();
+		}
+		// Intentionally ignoring exhaustive-deps to only run on initial render.
+		// oxlint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
 	return (

@@ -49,10 +49,15 @@ describe('DFG source option tooltip', () => {
 	});
 
 	it('preserves the tooltip when a source becomes disabled', function () {
-		const reduxStore = configurePreloadedStore(
-			this.soc,
-			{} as CfsConfig
-		);
+		const soc = {
+			...this.soc,
+			Gaskets: this.soc.Gaskets.map((gasket: {Name: string}) =>
+				gasket.Name === 'BSS'
+					? {...gasket, CanRouteToSelf: true}
+					: gasket
+			)
+		};
+		const reduxStore = configurePreloadedStore(soc, {} as CfsConfig);
 
 		reduxStore.dispatch(
 			addNewStream({
@@ -90,59 +95,57 @@ describe('DFG source option tooltip', () => {
 			.should('not.have.class', 'disabled')
 			.and('have.attr', 'title', 'BSS');
 
-		cy.wrap(null)
-			.then(() => {
-				reduxStore.dispatch(
-					addNewStream({
-						StreamId: 2,
-						Description: 'BSS_TO_ASS_2',
-						Source: {
-							Gasket: 'BSS',
+		cy.wrap(null).then(() => {
+			reduxStore.dispatch(
+				addNewStream({
+					StreamId: 2,
+					Description: 'BSS_TO_ASS_2',
+					Source: {
+						Gasket: 'BSS',
+						Index: 0,
+						BufferSize: 32,
+						BufferAddress: 0
+					},
+					Destinations: [
+						{
+							Gasket: 'ASS',
 							Index: 0,
 							BufferSize: 32,
 							BufferAddress: 0
-						},
-						Destinations: [
-							{
-								Gasket: 'ASS',
-								Index: 0,
-								BufferSize: 32,
-								BufferAddress: 0
-							}
-						],
-						Group: 'BSS',
-						Uuid: `${Math.random()}-${Math.random()}`
-					})
-				);
-			})
-			.then(() => {
-				reduxStore.dispatch(
-					setEditingStream({
-						StreamId: 100,
-						Description: 'random',
-						Source: {
-							Gasket: 'ESS',
-							Index: 0,
-							BufferSize: 32,
-							BufferAddress: 0
-						},
-						Destinations: [
-							{
-								Gasket: 'ASS',
-								Index: 0,
-								BufferSize: 32,
-								BufferAddress: 0
-							}
-						],
-						Group: 'ESS'
-					})
-				);
+						}
+					],
+					Group: 'BSS',
+					Uuid: `${Math.random()}-${Math.random()}`
+				})
+			);
 
-				cy.get('[data-test="stream-source"]')
-					.click({force: true})
-					.get('#stream-source_BSS')
-					.should('have.class', 'disabled')
-					.and('have.attr', 'title', 'BSS');
-			});
+			reduxStore.dispatch(
+				setEditingStream({
+					StreamId: 100,
+					Description: 'random',
+					Source: {
+						Gasket: 'ESS',
+						Index: 0,
+						BufferSize: 32,
+						BufferAddress: 0
+					},
+					Destinations: [
+						{
+							Gasket: 'ASS',
+							Index: 0,
+							BufferSize: 32,
+							BufferAddress: 0
+						}
+					],
+					Group: 'ESS'
+				})
+			);
+		});
+
+		cy.get('[data-test="stream-source"]')
+			.click({force: true})
+			.get('#stream-source_BSS')
+			.should('have.class', 'disabled')
+			.and('have.attr', 'title', 'BSS');
 	});
 });

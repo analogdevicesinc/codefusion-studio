@@ -13,6 +13,7 @@
  *
  */
 
+import {useRef} from 'react';
 import CheckBox from '../checkbox/checkbox.tsx';
 import TextField from '../text-field/textfield.tsx';
 import TextArea from '../text-area/text-area.js';
@@ -61,6 +62,12 @@ export default function DynamicFormField({
 		value: TFormFieldValue
 	) => void;
 }>) {
+	// The toolkit also fires change when a new checked value is applied,
+	// still to the handler of the previous render, so the checkbox guard
+	// reads the current value
+	const valueRef = useRef(value);
+	valueRef.current = value;
+
 	const onFieldChangeHandler = (
 		controlId: string,
 		value: TFormFieldValue
@@ -195,16 +202,20 @@ export default function DynamicFormField({
 					<CheckBox
 						checked={Boolean(value)}
 						dataTest={testId}
-						onClick={(
+						onChange={(
 							event: Event | React.FormEvent<HTMLElement>
 						) => {
-							const {target} =
-								event as React.ChangeEvent<HTMLInputElement>;
+							const {checked} = event.target as HTMLInputElement;
 
-							onFieldChangeHandler(
-								id,
-								target.checked as unknown as boolean
-							);
+							// Not a user change: the value being applied
+							if (checked !== Boolean(valueRef.current)) {
+								// Until the screen applies it, this is the current value: a
+								// second toggle before that is a change too. Set before
+								// reporting: a screen that renders at once sets the value it
+								// applies, which must not be overwritten
+								valueRef.current = checked;
+								onFieldChangeHandler(id, checked);
+							}
 						}}
 					>
 						{description}

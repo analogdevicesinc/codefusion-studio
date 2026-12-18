@@ -85,6 +85,7 @@ export const generateValidationErrorType = (inputData: {
 	controlType: TControlTypes;
 	minVal?: number | string;
 	maxVal?: number | string;
+	increment?: number | string;
 	base?: TNumericBase;
 	pattern?: string;
 	persistenceSeparator?: string;
@@ -94,6 +95,7 @@ export const generateValidationErrorType = (inputData: {
 		controlType,
 		minVal,
 		maxVal,
+		increment,
 		base,
 		pattern,
 		persistenceSeparator
@@ -101,6 +103,7 @@ export const generateValidationErrorType = (inputData: {
 
 	const parsedMinVal = convertValueToBase(minVal, base);
 	const parsedMaxVal = convertValueToBase(maxVal, base);
+	const parsedIncrement = convertValueToBase(increment, base);
 
 	if (!content) {
 		if (controlType === 'integer') {
@@ -121,6 +124,15 @@ export const generateValidationErrorType = (inputData: {
 
 		if (parsedMaxVal !== undefined && parsedContent > parsedMaxVal) {
 			return controlErrorTypes.maxVal;
+		}
+
+		if (
+			parsedMinVal !== undefined &&
+			parsedIncrement !== undefined &&
+			parsedIncrement > 0 &&
+			(parsedContent - parsedMinVal) % parsedIncrement !== 0
+		) {
+			return controlErrorTypes.increment;
 		}
 	}
 

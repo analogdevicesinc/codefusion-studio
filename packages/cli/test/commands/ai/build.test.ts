@@ -488,6 +488,35 @@ describe('ai:build', () => {
         );
         expect(error).to.not.exist;
       });
+
+      it('should map --input-tensor to the InputTensor extension', async () => {
+        (
+          AIToolsPlugin.prototype
+            .getPropertiesFromName as Sinon.SinonStub
+        ).resolves([{Id: 'InputTensor', Type: 'File'}]);
+
+        const {error} = await runCommand(
+          [
+            'ai:build',
+            '--soc',
+            'ai_single_core',
+            '--model',
+            path.join(MODELS_DIR, 'test-model.tflite'),
+            '--backend',
+            'tflm',
+            '--input-tensor',
+            'input.pt'
+          ],
+          {root: '..'}
+        );
+
+        const config = generateFromConfigStub.firstCall.args[0];
+        expect(error).to.not.exist;
+        expect(
+          config.Projects[0].AIModels[0].Backend.Extensions
+            .InputTensor
+        ).to.equal('input.pt');
+      });
     });
   });
 

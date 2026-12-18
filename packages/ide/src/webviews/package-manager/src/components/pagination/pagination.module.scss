@@ -31,11 +31,22 @@
 }
 
 .shortDropdown {
-	--cfs-dropdown-max-width: 50px;
+	--cfs-dropdown-max-width: 44px;
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	max-width: 50px;
+	max-width: 44px;
+	min-width: 44px;
+
+	&::part(control) {
+		padding-inline: 6px 4px;
+	}
+
+	&::part(indicator) {
+		width: 10px;
+		min-width: 10px;
+		margin-inline-start: 4px;
+	}
 }
 
 .shortInput {

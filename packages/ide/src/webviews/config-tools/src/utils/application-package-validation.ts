@@ -283,6 +283,21 @@ export function validatePackageVersion(
 	return undefined;
 }
 
+/**
+ * Validates that an application package contains at least one image.
+ * Returns an error message when the package has no images.
+ */
+export function validatePackageImages(
+	images: Image[] | undefined,
+	message?: string
+): string | undefined {
+	if (!images?.length) {
+		return message ?? 'At least one image is required.';
+	}
+
+	return undefined;
+}
+
 export function validateDuplicateTag(
 	tag: number,
 	currentTlvId: string,
@@ -844,4 +859,84 @@ export function countImageValidationErrors(
 ): number {
 	return Object.keys(validateImage(image, messages, siblingImages))
 		.length;
+}
+
+// --- Multi-image container capacity (must match zephyr-project-plugin app_pack.cmake) ---
+
+const CONTAINER_DEFAULT_HEADER_SIZE_BYTES = 0x20;
+// Container header, signature/TLVs and trailer added when the container is signed.
+const CONTAINER_FIXED_OVERHEAD_BYTES = 0x20 + 0x400 + 0x630;
+// Per-image signature/TLV overhead added when each image is signed.
+const CONTAINER_PER_IMAGE_OVERHEAD_BYTES = 0x400;
+
+export type ContainerCapacityResult = {
+	estimate: number;
+	limit: number;
+};
+
+export type ContainerCapacityMessages = {
+	error?: string;
+};
+
+/**
+ * Checks whether the signed images of a multi-image package fit in the
+ * container slot (the largest image slot size). Each image contributes its
+ * file size, header, custom TLVs and signing overhead. Images without a known
+ * file size are skipped. Slot and header sizes are stored in bytes.
+ * @param images - The images of the application package.
+ * @returns The estimate and limit when the estimate exceeds the limit, otherwise undefined.
+ */
+export function checkContainerCapacity(
+	images: Image[] | undefined
+): ContainerCapacityResult | undefined {
+	if (!images || images.length < 2) return undefined;
+
+	const limit = images.reduce(
+		(max, img) => Math.max(max, img.slotSize > 0 ? img.slotSize : 0),
+		0
+	);
+
+	if (limit <= 0) return undefined;
+
+	const estimate = images.reduce(
+		(total, img) =>
+			img.binFileSize === undefined
+				? total
+				: total +
+					img.binFileSize +
+					(img.headerSize > 0
+						? img.headerSize
+						: CONTAINER_DEFAULT_HEADER_SIZE_BYTES) +
+					computeTotalCustomTlvSize(img.customTLVs ?? []) +
+					CONTAINER_PER_IMAGE_OVERHEAD_BYTES,
+		CONTAINER_FIXED_OVERHEAD_BYTES
+	);
+
+	return estimate > limit ? {estimate, limit} : undefined;
+}
+
+/**
+ * Builds the user-facing message for a container capacity result.
+ * Supports `{estimate}` and `{limit}` placeholders in localized templates.
+ */
+export function formatContainerCapacityMessage(
+	result: ContainerCapacityResult,
+	messages: ContainerCapacityMessages = {}
+): string {
+	const template =
+		messages.error ??
+		'Signed images need an estimated {estimate} bytes including headers, signatures and trailer, which exceeds the container slot size of {limit} bytes (the largest image slot size). Increase the largest image slot size or remove images.';
+
+	return template
+		.replace('{estimate}', String(result.estimate))
+		.replace('{limit}', String(result.limit));
+}
+
+/**
+ * Returns 1 when the package's signed images exceed the container slot, otherwise 0.
+ */
+export function countContainerCapacityErrors(
+	images: Image[] | undefined
+): number {
+	return checkContainerCapacity(images) ? 1 : 0;
 }

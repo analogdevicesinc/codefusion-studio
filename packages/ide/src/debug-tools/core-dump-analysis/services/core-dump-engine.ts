@@ -37,7 +37,8 @@ import {
 } from "./constants";
 import { SessionManager } from "./core-dump-session-manager";
 import { CORE_DUMP_VIEW_VISIBLE_COMMAND_ID } from "../commands/constants";
-import { CORTEX_DEBUG_CORE_DUMP_ANALYSIS_CONFIGURATION } from "../../../resources/debugConfigurations";
+import { getCoreDumpAnalysisConfiguration } from "../../../resources/debugConfigurations";
+import { EXTENSION_ID, PROJECT, TOOLCHAIN_ID } from "../../../constants";
 
 /**
  * CoreDumpEngine orchestrates the retrieval, parsing, and UI presentation
@@ -68,7 +69,7 @@ export class CoreDumpEngine {
     sessionManager: SessionManager,
   ) {
     this.config = config;
-    this.retriever = new CoreDumpRetriever(config);
+    this.retriever = new CoreDumpRetriever(config, projectFolder);
     this.parser = new ZephyrCoreDumpParser();
     this.treeProvider = treeProvider;
     this.projectFolder = projectFolder;
@@ -579,9 +580,12 @@ export class CoreDumpEngine {
       },
     );
 
+    const toolchainId = vscode.workspace
+      .getConfiguration(EXTENSION_ID, this.projectFolder.uri)
+      .get<string>(`${PROJECT}.${TOOLCHAIN_ID}`);
     const success = await vscode.debug.startDebugging(
       this.projectFolder,
-      CORTEX_DEBUG_CORE_DUMP_ANALYSIS_CONFIGURATION,
+      getCoreDumpAnalysisConfiguration(toolchainId),
     );
     if (!success) {
       console.error(

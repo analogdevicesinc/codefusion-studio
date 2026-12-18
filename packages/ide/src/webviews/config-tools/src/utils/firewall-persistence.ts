@@ -14,6 +14,7 @@
  */
 
 import type {
+	ConfiguredFirewallInitiator,
 	ConfiguredFirewallResponder,
 	ConfiguredFirewallResponderOverride,
 	ConfiguredFirewallZone,
@@ -24,16 +25,17 @@ import type {
 	FirewallStatusOption,
 	FirewallZone,
 	FirewallZoneAccessModeId,
-	ResponderConfig
+	ResponderConfig,
+	UnresolvedFirewallEntry
 } from '../types/firewall';
 import {getFirewallZoneAccessMode} from '../screens/firewall-config/firewall-zones/constants';
 import {
-	type FirewallColumn,
+	findInitiatorChild,
+	findInitiatorGroupName,
 	findResponderChild,
 	findResponderGroupName,
 	getEntryKey,
-	getFirewallInitiators,
-	INITIATOR_GROUP_NAME
+	parseEntryKey
 } from '../screens/firewall-config/firewall-data';
 import {formatSocAddress} from './firewall';
 
@@ -50,30 +52,15 @@ function normalizePath(filePath: string): string {
 	return filePath.replace(/\\/g, '/');
 }
 
-type ParsedEntryKey = {
-	column: FirewallColumn;
-	parent: string;
-	child: string;
-};
-
 /**
- * Splits an entry key (`column::parent::child`, see `getEntryKey`) back into
- * its parts.
- * @param key The entry key to parse.
- * @returns The parsed parts, or `undefined` when the key is malformed.
+ * Persists a zone initiator with the group that defines it, since an initiator
+ * name is only unique within its group.
  */
-function parseEntryKey(key: string): ParsedEntryKey | undefined {
-	const [column, parent, ...rest] = key.split('::');
-
-	if (
-		(column !== 'initiators' && column !== 'responders') ||
-		parent === undefined ||
-		rest.length === 0
-	) {
-		return undefined;
-	}
-
-	return {column, parent, child: rest.join('::')};
+function formatInitiatorForPersistence(
+	group: string,
+	name: string
+): ConfiguredFirewallInitiator {
+	return {Name: name, Group: group};
 }
 
 /**
@@ -93,18 +80,65 @@ function formatResponderForPersistence(
 }
 
 /**
- * Resolves the group a persisted responder belongs to, preferring the group
- * stored alongside the name. Falls back to a name lookup for a responder
- * written without a group, or whose group the data model no longer defines.
- * @returns The group name, or `undefined` when no group defines the responder.
+ * Resolves the group a persisted initiator belongs to. A stored group is
+ * authoritative, since a name lookup could select a same-named initiator in
+ * another group; only an initiator written without a group is found by name.
+ * @returns The group name, or `undefined` when the initiator does not resolve.
+ */
+function resolvePersistedInitiatorGroup(
+	name: string,
+	group?: string
+): string | undefined {
+	if (!group) return findInitiatorGroupName(name);
+
+	return findInitiatorChild(group, name) ? group : undefined;
+}
+
+/**
+ * Resolves the group a persisted responder belongs to. A stored group is
+ * authoritative, since a name lookup could select a same-named responder in
+ * another group; only a responder written without a group is found by name.
+ * @returns The group name, or `undefined` when the responder does not resolve.
  */
 function resolvePersistedResponderGroup(
 	name: string,
 	group?: string
 ): string | undefined {
-	if (group && findResponderChild(group, name)) return group;
+	if (!group) return findResponderGroupName(name);
 
-	return findResponderGroupName(name);
+	return findResponderChild(group, name) ? group : undefined;
+}
+
+/**
+ * Keeps the overrides that belong to a responder some zone still holds as
+ * unresolved. An override with a group must name the same group and responder;
+ * a name-only override is kept when its name resolves nowhere in the data
+ * model but matches an unresolved responder.
+ */
+function pickUnresolvedResponderOverrides(
+	overrides: ConfiguredFirewallResponderOverride[],
+	zones: FirewallZone[]
+): ConfiguredFirewallResponderOverride[] {
+	const unresolvedResponders = zones.flatMap(
+		zone => zone.unresolvedResponders ?? []
+	);
+	const unresolvedKeys = new Set(
+		unresolvedResponders.map(entry =>
+			getEntryKey('responders', entry.group, entry.name)
+		)
+	);
+	const unresolvedNames = new Set(
+		unresolvedResponders.map(entry => entry.name)
+	);
+
+	return overrides.filter(override =>
+		override.Group
+			? unresolvedKeys.has(
+					getEntryKey('responders', override.Group, override.Name)
+				)
+			: unresolvedNames.has(override.Name) &&
+				!findResponderGroupName(override.Name)
+	);
 }
 
 /**
@@ -124,18 +158,34 @@ function formatZoneForPersistence(
 	return {
 		Name: zone.name,
 		...(zone.description ? {Description: zone.description} : {}),
-		Initiators: entries
-			.filter(entry => entry.column === 'initiators')
-			.map(entry => entry.child),
-		Responders: entries
-			.filter(entry => entry.column === 'responders')
-			.map(entry =>
+		Initiators: [
+			...entries
+				.filter(entry => entry.column === 'initiators')
+				.map(entry =>
+					formatInitiatorForPersistence(entry.parent, entry.child)
+				),
+			...(zone.unresolvedInitiators ?? []).map(entry =>
+				formatInitiatorForPersistence(entry.group, entry.name)
+			)
+		],
+		Responders: [
+			...entries
+				.filter(entry => entry.column === 'responders')
+				.map(entry =>
+					formatResponderForPersistence(
+						entry.parent,
+						entry.child,
+						responderConfigs[entry.key]?.startAddress
+					)
+				),
+			...(zone.unresolvedResponders ?? []).map(entry =>
 				formatResponderForPersistence(
-					entry.parent,
-					entry.child,
-					responderConfigs[entry.key]?.startAddress
+					entry.group,
+					entry.name,
+					entry.baseAddress
 				)
-			),
+			)
+		],
 		AccessModes: {
 			NonSecureNonPrivileged: zone.accessModes.nonSecureNonPrivileged,
 			NonSecurePrivileged: zone.accessModes.nonSecurePrivileged,
@@ -189,45 +239,84 @@ export function formatFirewallPersistencePayload(
 		FirewallZones: state.firewallZones.map(zone =>
 			formatZoneForPersistence(zone, state.responderConfigs)
 		),
-		ResponderOverrides: formatResponderOverridesForPersistence(
-			state.responderConfigs
-		)
+		ResponderOverrides: [
+			...formatResponderOverridesForPersistence(
+				state.responderConfigs
+			),
+			...pickUnresolvedResponderOverrides(
+				state.unresolvedResponderOverrides,
+				state.firewallZones
+			)
+		]
 	};
 }
 
 /**
- * Rebuilds the entry keys for a zone. Initiators are persisted by name alone
- * and responders by name and group, and both are resolved against the SoC data
- * model; an entry the data model does not define cannot be displayed and is
- * dropped.
+ * Rebuilds the entries of a zone. Initiators and responders are persisted by
+ * name and group (or by name alone in older documents) and resolved against
+ * the SoC data model. An entry with a stored group the data model does not
+ * define is kept as unresolved so a save does not drop it; an unknown entry
+ * without a group cannot be identified and is dropped.
  */
-function applyPersistedEntryKeys(
-	zone: ConfiguredFirewallZone
-): string[] {
-	const knownInitiators = new Set(
-		getFirewallInitiators().flatMap(node =>
-			node.children.map(child => child.name)
-		)
-	);
+function applyPersistedEntries(zone: ConfiguredFirewallZone): {
+	selectedFirewalls: string[];
+	unresolvedInitiators: UnresolvedFirewallEntry[];
+	unresolvedResponders: UnresolvedFirewallEntry[];
+} {
+	const selectedFirewalls: string[] = [];
+	const unresolvedInitiators: UnresolvedFirewallEntry[] = [];
+	const unresolvedResponders: UnresolvedFirewallEntry[] = [];
 
-	const initiators = (zone.Initiators ?? [])
-		.filter(name => knownInitiators.has(name))
-		.map(name =>
-			getEntryKey('initiators', INITIATOR_GROUP_NAME, name)
-		);
-
-	const responders = (zone.Responders ?? []).flatMap(responder => {
+	for (const initiator of zone.Initiators ?? []) {
 		const name =
-			typeof responder === 'string' ? responder : responder.Name;
-		const group = resolvePersistedResponderGroup(
-			name,
-			typeof responder === 'string' ? undefined : responder.Group
-		);
+			typeof initiator === 'string' ? initiator : initiator.Name;
+		const storedGroup =
+			typeof initiator === 'string' ? undefined : initiator.Group;
+		const group = resolvePersistedInitiatorGroup(name, storedGroup);
 
-		return group ? [getEntryKey('responders', group, name)] : [];
-	});
+		if (group) {
+			selectedFirewalls.push(getEntryKey('initiators', group, name));
+		} else if (storedGroup) {
+			unresolvedInitiators.push({group: storedGroup, name});
+		}
+	}
 
-	return [...initiators, ...responders];
+	for (const responder of zone.Responders ?? []) {
+		if (typeof responder === 'string') {
+			const group = resolvePersistedResponderGroup(responder);
+
+			if (group) {
+				selectedFirewalls.push(
+					getEntryKey('responders', group, responder)
+				);
+			}
+
+			continue;
+		}
+
+		const {
+			Name: name,
+			Group: storedGroup,
+			BaseAddress: baseAddress
+		} = responder;
+		const group = resolvePersistedResponderGroup(name, storedGroup);
+
+		if (group) {
+			selectedFirewalls.push(getEntryKey('responders', group, name));
+		} else if (storedGroup) {
+			unresolvedResponders.push({
+				group: storedGroup,
+				name,
+				...(baseAddress ? {baseAddress} : {})
+			});
+		}
+	}
+
+	return {
+		selectedFirewalls,
+		unresolvedInitiators,
+		unresolvedResponders
+	};
 }
 
 /**
@@ -314,6 +403,11 @@ function applyPersistedZone(
 			zone.AccessModes?.SecureNonPrivileged ?? false,
 		securePrivileged: zone.AccessModes?.SecurePrivileged ?? false
 	};
+	const {
+		selectedFirewalls,
+		unresolvedInitiators,
+		unresolvedResponders
+	} = applyPersistedEntries(zone);
 
 	return {
 		id: crypto.randomUUID(),
@@ -321,7 +415,9 @@ function applyPersistedZone(
 		description: zone.Description ?? '',
 		accessMode: getFirewallZoneAccessMode(accessModes),
 		accessModes,
-		selectedFirewalls: applyPersistedEntryKeys(zone)
+		selectedFirewalls,
+		...(unresolvedInitiators.length ? {unresolvedInitiators} : {}),
+		...(unresolvedResponders.length ? {unresolvedResponders} : {})
 	};
 }
 
@@ -382,6 +478,10 @@ export function applyPersistedFirewall(
 				applyPersistedResponderOverrides(firewall.ResponderOverrides)
 			),
 			referencedKeys
+		),
+		unresolvedResponderOverrides: pickUnresolvedResponderOverrides(
+			firewall.ResponderOverrides ?? [],
+			firewallZones
 		)
 	};
 }

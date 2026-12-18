@@ -83,6 +83,38 @@ export function filterZooModelPlatforms(
 }
 
 /**
+ * Resolves the supported platform of a zoo model selection for the given soc/board/core combination.
+ * If no core is provided, falls back to the first matching platform for the soc/board (or family).
+ */
+// eslint-disable-next-line max-params
+export function resolveZooModelPlatform(
+	zooModel: ModelZooSelectionData,
+	soc: string,
+	board: string,
+	core?: string,
+	accelerator?: string,
+	family?: string
+): ModelSupportedPlatform | undefined {
+	return core
+		? getZooModelPlatform({
+				selectedZooModel: zooModel.model,
+				soc,
+				board,
+				core,
+				accelerator,
+				family
+			})
+		: (zooModel.model.supportedPlatforms.find(
+				p => p.soc === soc && p.board === board
+			) ??
+				(family !== undefined
+					? zooModel.model.supportedPlatforms.find(
+							p => p.soc === soc && p.family === family
+						)
+					: undefined));
+}
+
+/**
  * Resolves a zoo model selection to a model file URL string for the given soc/board/core combination.
  * If no core is provided, falls back to the first matching platform for the soc/board (or family).
  */
@@ -95,28 +127,29 @@ export function resolveZooModelUrl(
 	accelerator?: string,
 	family?: string
 ): {modelUrl: string | undefined; datasetUrl: string | undefined} {
-	const platform = core
-		? getZooModelPlatform({
-				selectedZooModel: zooModel.model,
-				soc,
-				board,
-				core,
-				accelerator,
-				family
-			})
-		: (zooModel.model.supportedPlatforms.find(
-				p => p.soc === soc && p.board === board
-			) ??
-			(family !== undefined
-				? zooModel.model.supportedPlatforms.find(
-						p => p.soc === soc && p.family === family
-					)
-				: undefined));
+	const platform = resolveZooModelPlatform(
+		zooModel,
+		soc,
+		board,
+		core,
+		accelerator,
+		family
+	);
 
 	if (!platform) {
 		return {modelUrl: undefined, datasetUrl: undefined};
 	}
 
+	return getZooModelPlatformUrls(zooModel, platform);
+}
+
+/**
+ * Builds the model file and sample data URLs of a zoo model selection for a specific platform.
+ */
+export function getZooModelPlatformUrls(
+	zooModel: ModelZooSelectionData,
+	platform: ModelSupportedPlatform
+): {modelUrl: string; datasetUrl: string} {
 	return {
 		modelUrl: `${zooModel.model.baseURL}/${
 			platform.modelPaths[zooModel.quantization] ?? ''

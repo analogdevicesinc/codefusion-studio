@@ -259,7 +259,7 @@ def test_dataset_memory_overflow():
         # Convert to binary format (contiguous, little-endian)
         dataset = np.random.randn(512).astype(np.float32)
         dataset = np.ascontiguousarray(dataset)
-        dataset = dataset.newbyteorder('<')  # little-endian (important for MCUs)
+        dataset = dataset.view(dataset.dtype.newbyteorder('<'))  # little-endian (important for MCUs)
         dataset.tofile(dataset_path)
 
     try:

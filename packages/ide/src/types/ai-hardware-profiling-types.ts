@@ -30,9 +30,25 @@ export type HardwareResources = {
   usbPorts: string[];
   debuggers: string[];
   port?: string;
+  /**
+   * Where the traces are captured from: a serial port the user has to
+   * select, or the RTT telnet server the debug server opens on the host.
+   */
+  captureSource: ProfilingCaptureSource;
+  /**
+   * The RTT port used when the user did not configure one.
+   */
+  defaultRttPort: number;
 };
+
+export type ProfilingCaptureSource = "serial" | "rtt";
 
 export type ProfilingConfiguration = {
   selectedUsbPort?: string;
   selectedDebugger?: string;
+  /**
+   * The local port of the debug server's RTT telnet server. Only used when
+   * traces are captured through RTT.
+   */
+  rttPort?: number;
 };

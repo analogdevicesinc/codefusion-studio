@@ -38,9 +38,9 @@ Lists the tasks available in a generated workspace.
 !!! example
 
     ```sh
-    cfsutil tasks list -w /home/<username>/analog/cfs/2.4.0/MyWorkspace
-    cfsutil tasks list -w /home/<username>/analog/cfs/2.4.0/MyWorkspace -p m4 -v
-    cd /home/<username>/analog/cfs/2.4.0/MyWorkspace/m4
+    cfsutil tasks list -w /home/<username>/analog/cfs/2.5.0/MyWorkspace
+    cfsutil tasks list -w /home/<username>/analog/cfs/2.5.0/MyWorkspace -p m4 -v
+    cd /home/<username>/analog/cfs/2.5.0/MyWorkspace/m4
     cfsutil tasks list
     ```
 
@@ -71,10 +71,10 @@ Runs a task from a project inside a generated workspace.
 !!! example
 
     ```sh
-    cfsutil tasks run build -w /home/<username>/analog/cfs/2.4.0/MyWorkspace -p m4
-    cfsutil tasks run flash_run_JLink -w /home/<username>/analog/cfs/2.4.0/MyWorkspace -p m4 --capture --port COM4
-    cfsutil tasks run flash_run_JLink -w /home/<username>/analog/cfs/2.4.0/MyWorkspace -p m4 --capture --port COM4 --timeout 30
-    cd /home/<username>/analog/cfs/2.4.0/MyWorkspace/m4
+    cfsutil tasks run build -w /home/<username>/analog/cfs/2.5.0/MyWorkspace -p m4
+    cfsutil tasks run flash_run_JLink -w /home/<username>/analog/cfs/2.5.0/MyWorkspace -p m4 --capture --port COM4
+    cfsutil tasks run flash_run_JLink -w /home/<username>/analog/cfs/2.5.0/MyWorkspace -p m4 --capture --port COM4 --timeout 30
+    cd /home/<username>/analog/cfs/2.5.0/MyWorkspace/m4
     cfsutil tasks run build
     ```
 
@@ -212,7 +212,7 @@ To customize CLI behavior, edit `config.json` in a text editor. The file uses JS
 
 ```json
 {
-    "cfsInstallPath": "/home/<username>/analog/cfs/2.4.0",
+    "cfsInstallPath": "/home/<username>/analog/cfs/2.5.0",
     "toolSearchPaths": ["/opt/toolchains/arm-gnu-toolchain/bin"],
     "env": {
         "ARM_GCC_DIR": "/opt/toolchains/arm-gnu-toolchain/bin",

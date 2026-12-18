@@ -33,6 +33,7 @@ import {
 } from '../../../utils/config';
 import {
 	validatePackageCoreId,
+	validatePackageImages,
 	validatePackageVersion,
 	validateSecurityCounter
 } from '../../../utils/application-package-validation';
@@ -64,10 +65,23 @@ function ApplicationPackages({
 		[activePackage, l10n?.fields?.validation?.coreIdRequired]
 	);
 
+	const imagesError = useMemo(
+		() =>
+			activePackage
+				? validatePackageImages(
+						activePackage.images,
+						l10n?.fields?.validation?.imagesRequired as
+							| string
+							| undefined
+					)
+				: undefined,
+		[activePackage, l10n?.fields?.validation?.imagesRequired]
+	);
+
 	const securityCounterError = useMemo(
 		() =>
 			activePackage &&
-			(activePackage.images?.length ?? 0) > 1 &&
+			(activePackage.images?.length ?? 0) > 0 &&
 			isPrimaryCore(activePackage.coreId)
 				? validateSecurityCounter(activePackage.securityCounter)
 				: undefined,
@@ -77,7 +91,7 @@ function ApplicationPackages({
 	const versionError = useMemo(
 		() =>
 			activePackage &&
-			(activePackage.images?.length ?? 0) > 1 &&
+			(activePackage.images?.length ?? 0) > 0 &&
 			isPrimaryCore(activePackage.coreId)
 				? validatePackageVersion(activePackage.version)
 				: undefined,
@@ -100,8 +114,8 @@ function ApplicationPackages({
 	}, [l10n]);
 
 	const newlyAddedIdRef = useRef<string | undefined>(undefined);
-	const hasMultipleImages =
-		(activePackage?.images?.length ?? 0) > 1 &&
+	const showPackageVersionFields =
+		(activePackage?.images?.length ?? 0) > 0 &&
 		isPrimaryCore(activePackage?.coreId ?? '');
 	const hasImages = Boolean(activePackage?.images?.length);
 
@@ -173,7 +187,7 @@ function ApplicationPackages({
 					/>
 				</div>
 			)}
-			{activePackage && hasMultipleImages && (
+			{activePackage && showPackageVersionFields && (
 				<div className={styles.formField}>
 					<span className={styles.fieldTitle}>
 						{l10n?.fields?.version ?? 'Version'}
@@ -199,7 +213,7 @@ function ApplicationPackages({
 					/>
 				</div>
 			)}
-			{activePackage && hasMultipleImages && (
+			{activePackage && showPackageVersionFields && (
 				<div className={styles.formField}>
 					<div className={styles.fieldTitle}>
 						{l10n?.fields?.securityCounter ?? 'Security Counter'}
@@ -255,7 +269,10 @@ function ApplicationPackages({
 					);
 				})
 			) : (
-				<NewAppPackage onAddImage={handleAddImage} />
+				<NewAppPackage
+					error={imagesError}
+					onAddImage={handleAddImage}
+				/>
 			)}
 		</div>
 	);

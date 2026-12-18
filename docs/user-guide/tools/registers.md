@@ -1,12 +1,12 @@
 ---
 description: Registers in CFS
 author: Analog Devices
-date: 2026-07-16
+date: 2026-12-14
 ---
 
 # Registers
 
-The Registers feature displays registers used by the configuration code and their corresponding values. It also highlights registers that are modified due to changes in peripheral or signal configurations. Modified registers are marked with an asterisk (*).
+The Registers feature displays registers used by the configuration code and their corresponding values. It also highlights registers that are modified due to changes in peripheral or signal configurations. Modified registers are marked with an asterisk (*). The view is read-only. To change a register value, change the configuration that sets it.
 
 ## Search and filter registers
 

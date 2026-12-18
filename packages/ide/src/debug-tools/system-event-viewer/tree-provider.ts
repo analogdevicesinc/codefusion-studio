@@ -15,9 +15,8 @@
 
 import * as vscode from "vscode";
 import { TraceManager } from "../trace/trace-manager";
-import { CfsDebugManager } from "../debug-manager";
-import { TELEMETRY_ACTIONS } from "../../telemetry/action-names";
 import { getTelemetryManager } from "../../telemetry/telemetry";
+import { TELEMETRY_ACTIONS } from "../../telemetry/action-names";
 
 export interface EventNode {
   name: string;
@@ -38,7 +37,9 @@ export interface SevTreeItem extends vscode.TreeItem {
  * For the moment it is mostly a placeholder implementation until we define a clear path
  * for custom SoC event support on CFSIO-14904.
  */
-export class EventTreeDataProvider implements vscode.TreeDataProvider<EventNode> {
+export class EventTreeDataProvider
+  implements vscode.TreeDataProvider<EventNode>, vscode.Disposable
+{
   private _onDidChangeTreeData: vscode.EventEmitter<EventNode | void> =
     new vscode.EventEmitter<EventNode | void>();
   readonly onDidChangeTreeData: vscode.Event<EventNode | void> =
@@ -49,39 +50,24 @@ export class EventTreeDataProvider implements vscode.TreeDataProvider<EventNode>
     string,
     vscode.TreeItemCheckboxState | undefined
   >();
+  private readonly traceEventSub: vscode.Disposable;
 
-  constructor(traceManager: TraceManager, debugManager: CfsDebugManager) {
+  constructor(traceManager: TraceManager) {
     this.traceManager = traceManager;
 
-    debugManager.onStartSession(async (session) => {
-      const isFirstSession = debugManager.getAllSessions().length === 1;
-      if (isFirstSession) {
-        this.checkboxStateCache.clear();
-      }
-      this._onDidChangeTreeData.fire();
-
-      const disposables: vscode.Disposable[] = [];
-      disposables.push(
-        session.onHalt(() => {
-          this._onDidChangeTreeData.fire();
-        }),
-      );
-      disposables.push(
-        session.onContinue(() => {
-          this._onDidChangeTreeData.fire();
-        }),
-      );
-      disposables.push(
-        session.onStop(() => {
-          disposables.forEach((d) => d.dispose());
-          const isLastSession = debugManager.getAllSessions().length === 0;
-          if (isLastSession) {
-            this.checkboxStateCache.clear();
-          }
-          this._onDidChangeTreeData.fire();
-        }),
-      );
+    this.traceEventSub = traceManager.onTraceEvent({
+      onTraceStateChange: (state) => {
+        if (state === "no-session") {
+          this.checkboxStateCache.clear();
+        }
+        this._onDidChangeTreeData.fire();
+      },
     });
+  }
+
+  public dispose(): void {
+    this.traceEventSub.dispose();
+    this._onDidChangeTreeData.dispose();
   }
 
   public async getTreeItem(element: EventNode): Promise<SevTreeItem> {
@@ -136,7 +122,7 @@ export class EventTreeDataProvider implements vscode.TreeDataProvider<EventNode>
   }
 
   public async getChildren(element?: EventNode): Promise<EventNode[]> {
-    if (vscode.debug.activeDebugSession === undefined) {
+    if (this.traceManager.traceState === "no-session") {
       // Do not show events unless we are on a debug session.
       return [];
     }

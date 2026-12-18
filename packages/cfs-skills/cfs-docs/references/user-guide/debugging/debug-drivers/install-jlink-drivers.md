@@ -1,7 +1,7 @@
 ---
 description: Install drivers for the Segger J-Link
 author: Analog Devices
-date: 2026-05-03
+date: 2026-12-08
 ---
 
 # Install Segger J-Link debugger drivers
@@ -21,3 +21,6 @@ Typical installation paths include:
 - **Linux:** `/opt/SEGGER/JLink_<version>`
 
 Replace `JLink_<version>` with your installed J-Link version (for example, `JLink_V824` or `JLink_V860`).
+
+!!! note
+    If you use `cfsutil`, also set `cfs.jlink.path` in the `cfsutil` [`config.json` file](../../cfsutil/tasks.md#configuration-file-location), because the CLI doesn't read your VS Code user settings.

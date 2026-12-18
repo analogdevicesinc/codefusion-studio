@@ -1,0 +1,28 @@
+diff --git a/src/index.js b/src/index.js
+index 7c4aee87b68f7b3613ce7dad4a570c17ec3630b9..5ec1f90eeb93e65c5669ffbb07fbcc7e096abee6 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -37,6 +37,8 @@ export {FormData, Headers, Request, Response, FetchError, AbortError, isRedirect
+ export {Blob, File, fileFromSync, fileFrom, blobFromSync, blobFrom};
+ 
+ const supportedSchemas = new Set(['data:', 'http:', 'https:']);
++const defaultPorts = {'http:': '80', 'https:': '443'};
++const effectivePort = url => url.port || defaultPorts[url.protocol];
+ 
+ /**
+  * Fetch function
+@@ -206,11 +208,13 @@ export default async function fetch(url, options_) {
+ 						// headers will also be ignored when following a redirect to a domain using
+ 						// a different protocol. For example, a redirect from "https://foo.com" to "http://foo.com"
+ 						// will not forward the sensitive headers
+-						if (!isDomainOrSubdomain(request.url, locationURL) || !isSameProtocol(request.url, locationURL)) {
++						const portChanged = effectivePort(parsedURL) !== effectivePort(locationURL);
++						if (!isDomainOrSubdomain(request.url, locationURL) || !isSameProtocol(request.url, locationURL) || portChanged) {
+ 							for (const name of ['authorization', 'www-authenticate', 'cookie', 'cookie2']) {
+ 								requestOptions.headers.delete(name);
+ 							}
+ 						}
++						if (portChanged) requestOptions.headers.delete('x-api-key');
+ 
+ 						// HTTP-redirect fetch step 9
+ 						if (response_.statusCode !== 303 && request.body && options_.body instanceof Stream.Readable) {

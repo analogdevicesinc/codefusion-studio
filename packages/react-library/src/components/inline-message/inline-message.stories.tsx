@@ -79,3 +79,21 @@ export function Success(
 Success.args = {
 	type: 'success'
 };
+
+export function Multiline(
+	args: React.ComponentProps<typeof InlineMessage>
+) {
+	return (
+		<InlineMessage {...args}>
+			The selected model is not officially supported on the selected
+			SoC. The model built for another SoC is used instead, so
+			compatibility and performance results might not be
+			representative.
+		</InlineMessage>
+	);
+}
+
+Multiline.args = {
+	type: 'warning',
+	multiline: true
+};

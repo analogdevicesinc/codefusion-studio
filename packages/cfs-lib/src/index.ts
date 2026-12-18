@@ -81,6 +81,11 @@ export type {
 	FormFieldValue,
 	NumericBase
 } from "./validation/control-validation.js";
+export {
+	CfsSchemaValidator,
+	CfsSchemaError,
+	CfsSchemaValidationError
+} from "./validation/schema-validation.js";
 
 // Runtime values for CfsFeatureScope (types should be imported directly from cfs-types)
 export const CfsFeatureScopeValues = [
@@ -102,6 +107,11 @@ export {
 	type CodeGenerationOptions
 } from "./managers/cfs-plugin-manager.js";
 export { CfsDataModelManager } from "./managers/cfs-data-model-manager.js";
+export {
+	getRequiredConfigPlugins,
+	getRequiredWorkspacePlugins,
+	type RequiredPlugin
+} from "./utils/plugin-requirements.js";
 export { CfsToolManager } from "./managers/cfs-tool-manager.js";
 
 // Providers
@@ -116,6 +126,7 @@ export { CfsTaskDiscoveryStrategy } from "./providers/cfs-task-discovery-strateg
 export { MsdkTaskStrategy } from "./providers/msdk-task-strategy.js";
 export { ZephyrTaskStrategy } from "./providers/zephyr-task-strategy.js";
 export {
+	isZephyrFirmwarePlatform,
 	PLATFORM_IDS,
 	ZEPHYR_ARM_TOOLCHAIN_TOOL_ID as ZEPHYR_HOST_TOOLS_ID,
 	type PlatformId
@@ -124,12 +135,16 @@ export {
 // Board DTS utilities
 export {
 	parseBoardDts,
-	resolveBoardDtsPath
+	resolveBoardDtsPath,
+	type ParseBoardDtsResult
 } from "./utils/board-dts-utils.js";
 
 // Utilities
 export { CfsVariableResolver } from "./utils/cfs-variable-resolver.js";
-export type { VariableResolver } from "./utils/cfs-variable-resolver.js";
+export type {
+	VariableResolver,
+	VariableToken
+} from "./utils/cfs-variable-resolver.js";
 export {
 	detectToolchain,
 	resolveZephyrHostToolsId,
@@ -139,10 +154,16 @@ export {
 export { globFiles } from "./utils/file-glob.js";
 export type { GlobOptions } from "./utils/file-glob.js";
 export {
+	filterUnsatisfiedPackages,
 	findLatestVersion,
-	findMatchingVersion
+	findMatchingVersion,
+	isVersionSatisfied
 } from "./utils/semantic-versioning.js";
-export { findWorkspaceConfigFile } from "./utils/workspace-utils.js";
+export {
+	findWorkspaceConfigFile,
+	hasZephyrProject,
+	isZephyrProject
+} from "./utils/workspace-utils.js";
 
 // Manager type definitions
 export type { DataModelMetaData } from "./managers/cfs-data-model-manager.d.ts";
@@ -241,6 +262,7 @@ export {
 // Profiler / Trace Capture
 export { Recording } from "./profiler/recording.js";
 export { CTF_TRACE_START_TAG } from "./profiler/tracing-protocol.js";
+export { DEFAULT_PROFILING_RUN_ORDER } from "./profiler/profiling-run-order.js";
 export type {
 	RecordingFormat,
 	RecordingOptions
@@ -249,15 +271,25 @@ export { LiveTrace } from "./profiler/live-trace.js";
 export type { LiveTraceOptions } from "./profiler/live-trace.js";
 export {
 	SerialSourceConfig,
+	TcpSourceConfig,
 	UsbSourceConfig,
 	createDataSource
 } from "./profiler/data-source-factory.js";
+export type { TcpConnectOptions } from "./profiler/tcp-data-source.js";
+export {
+	JLINK_RTT_HOST,
+	JLINK_RTT_PORT,
+	aiProfilingRequiresSerialPort,
+	createAiProfilingSourceConfig
+} from "./profiler/ai-profiling-source.js";
+export type { AiProfilingSourceOptions } from "./profiler/ai-profiling-source.js";
 export type { DataSourceConfig } from "./profiler/data-source-factory.js";
 export {
 	DEFAULT_SERIAL_PORT_SETTINGS,
 	VALID_DATA_BITS,
 	VALID_PARITY,
 	VALID_STOP_BITS,
+	getProjectSerialSettings,
 	getWorkspaceSerialSettings,
 	isDataBits,
 	isParity,
@@ -290,3 +322,18 @@ export type { UsbDeviceDescriptor } from "./profiler/usb-device-directory.js";
 export { caseInsensitiveCompare } from "./utils/string-utils.js";
 
 export { C_CPP_RESERVED_KEYWORDS } from "./utils/c-utils.js";
+
+export {
+	findSupportedSoc,
+	matchesSocEntry,
+	supportsModelFile,
+	type SupportedSocContext
+} from "./utils/supported-soc-utils.js";
+
+// Task Utils
+export {
+	getCommandForPlatform,
+	getPlatformOverride,
+	normalizeTaskArgs,
+	quoteShellArg
+} from "./utils/task-utils.js";

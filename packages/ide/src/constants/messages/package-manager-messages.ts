@@ -37,8 +37,24 @@ export const getLoggedInStatusRequest: RequestType<
 export const isLoggedInStatusType: NotificationType<{
   loggedIn: boolean;
   authSignature?: string;
+  /** Set when this status ends the refresh announced with the same number. */
+  generation?: number;
 }> = {
   method: "logged-in-status-updated",
+};
+
+/**
+ * Sent as soon as the user logs in or out, before the package manager is set
+ * up for the new session. The list refreshes once the login status update for
+ * that session follows.
+ */
+export const packageListRefreshingType: NotificationType<{
+  /** The new session, as the login status update will report it. */
+  authSignature: string;
+  /** Numbers the login or logout; its status update carries it too. */
+  generation: number;
+}> = {
+  method: "package-list-refreshing",
 };
 
 /** A change made through the Package Manager carries the updated remotes. */
@@ -83,8 +99,7 @@ export type PackageManagerRemote = {
   /** `true` for user-created remotes, `false` for remotes managed by Analog Devices. */
   custom: boolean;
   /**
-   * Absent for disabled custom remotes: the package manager only reports the
-   * credentials of enabled ones.
+   * Absent for disabled custom remotes where the authentication is not cached.
    */
   auth?: PackageManagerRemoteAuth;
   /** User the remote logs in as, when `auth` is `usernamePassword`. */
@@ -385,24 +400,10 @@ export const getInstallPlanRequest: RequestType<
   method: "get-install-plan",
 };
 
-export const HIDE_UNINSTALL_CONFIRMATION_KEY =
-  "packman.hideUninstallConfirmation";
-
 /**
  * Error message thrown when package manager is not available.
  */
 export const PKG_MANAGER_NOT_AVAILABLE = "Package Manager not available";
-
-export const getPreferenceRequest: RequestType<{ key: string }, boolean> = {
-  method: "get-preference",
-};
-
-export const setPreferenceRequest: RequestType<
-  { key: string; value: boolean },
-  void
-> = {
-  method: "set-preference",
-};
 
 /**
  * Notification sent when the install progress page is shown.

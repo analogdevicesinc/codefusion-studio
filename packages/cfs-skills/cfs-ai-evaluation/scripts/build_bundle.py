@@ -190,6 +190,30 @@ def workspace_facts(ws):
     return out
 
 
+def ai_model_target(ws, core):
+    """Backend and accelerator the evaluated core's model was built for.
+
+    Read from the enabled AI model in the workspace .cfsconfig, so a report can
+    tell an NPU build (for example Vela on an Ethos NPU) from a CPU build.
+    """
+    if not ws:
+        return None
+    for path in sorted(glob.glob(os.path.join(ws, ".cfs", "*.cfsconfig"))):
+        cfg = load_json(path) or {}
+        for project in cfg.get("Projects") or []:
+            for model in project.get("AIModels") or []:
+                target = model.get("Target") or {}
+                # Same normalization as run_evaluation.py: "false" and 0 disable.
+                if str(model.get("Enabled", True)).lower() in ("false", "0"):
+                    continue
+                if core and str(target.get("Core", "")).lower() != str(core).lower():
+                    continue
+                return {"core": target.get("Core"),
+                        "accelerator": target.get("Accelerator"),
+                        "backend": (model.get("Backend") or {}).get("Name")}
+    return None
+
+
 def build_facts(ws, project):
     """ZEPHYR_BASE and the zephelin module are recorded as evidence rather than
     inferred from the dependency pin -- the pin is only a request."""
@@ -251,7 +275,9 @@ def main():
     ap.add_argument("--project")
     ap.add_argument("--out")
     ap.add_argument("--label")
-    ap.add_argument("--warmup", type=int, default=0)
+    # None means "not given": a profiling-text replay then reuses the warm-up
+    # count saved in text_analysis.json; an explicit value, including 0, wins.
+    ap.add_argument("--warmup", type=int, default=None)
     args = ap.parse_args()
 
     ev = os.path.abspath(os.path.expanduser(args.evidence))
@@ -264,12 +290,26 @@ def main():
 
     # ---- inputs ---------------------------------------------------------
     compat_path = pick(ev, "compat.cfsreport", "compat.json")
-    profile_path = pick(ev, "profile.cfsreport", "resource.cfsreport", "*.cfsreport")
+    profile_path, profile = None, None
+    # A wildcard match can be an old runtime report containing measured latency.
+    for candidate in [
+        os.path.join(ev, "profile.cfsreport"),
+        os.path.join(ev, "resource.cfsreport"),
+        *sorted(glob.glob(os.path.join(ev, "*.cfsreport"))),
+    ]:
+        report = load_json(candidate)
+        if not isinstance(report, dict):
+            continue
+        report_type = report.get("type")
+        if "type" not in report and isinstance(report.get("info"), dict):
+            report_type = report["info"].get("type")
+        if report_type == "profile":
+            profile_path, profile = candidate, report
+            break
     tef_path = pick(ev, "run.tef", "*.tef")
     ctf_path = pick(ev, "run.ctf", "*.ctf")
 
     compat = load_json(compat_path)
-    profile = load_json(profile_path)
     if compat is None:
         missing.append("compat report")
     if profile is None:
@@ -329,13 +369,22 @@ def main():
 
     runtime_mode = ((run_rec.get("execution") or {}).get("runtime_mode")
                     or ("text" if text_analysis and not analysis else "zephelin"))
-    if runtime_mode == "text":
+    # Profiling templates that print text (for example the Alif profiling
+    # template) are text captures, but run the linked dataset rather than the
+    # stock template's four synthetic inputs.
+    text_like = runtime_mode in ("text", "profiling_text")
+    if text_like:
         # Recheck the raw final invocation, including its identity when available.
         # Older parsers could combine incomplete boots into a false success.
         from analyze_text import analyze as analyze_text
         text_analysis = analyze_text(
             (text_analysis or {}).get("source_files") or [],
-            (run_rec.get("runtime_plan") or {}).get("run_id"))
+            (run_rec.get("runtime_plan") or {}).get("run_id"),
+            ((run_rec.get("runtime_plan") or {}).get("expected_inferences")
+             if runtime_mode == "profiling_text" else None),
+            ((args.warmup if args.warmup is not None
+              else (text_analysis or {}).get("warmups_excluded") or 0)
+             if runtime_mode == "profiling_text" else 0))
         analysis = None
     contexts = (analysis or {}).get("contexts") or []
     if contexts:
@@ -345,10 +394,15 @@ def main():
         cycle_to_us = (1_000_000.0 / core_clock_hz) if core_clock_hz else None
         latency_us = ({key: value * cycle_to_us for key, value in cycle_stats.items()}
                       if cycle_to_us and cycle_stats else {})
+        if text_analysis.get("latency_ns"):
+            # The firmware's own per-inference times; no core clock needed.
+            latency_us = {key: value / 1000.0
+                          for key, value in text_analysis["latency_ns"].items()}
         ctx = {
             "observed_inferences": text_analysis.get("observed_inferences"),
-            "valid_inferences": text_analysis.get("observed_inferences"),
-            "warmups_excluded": 0,
+            "valid_inferences": text_analysis.get("valid_inferences",
+                                                  text_analysis.get("observed_inferences")),
+            "warmups_excluded": text_analysis.get("warmups_excluded", 0),
             "latency_us": latency_us,
             "per_layer_us": [],
             "by_operator_us": None,
@@ -443,9 +497,17 @@ def main():
             "throughput_ips": round(1000.0 / mean_inf_ms, 4),
         },
         "hardware_metrics": {
-            "total_cycles": int(mean_inf_ms / 1000.0 * core_clock_hz)
-            if core_clock_hz else 0,
-            "estimated_latency_ms": round(mean_inf_ms, 6),
+            # Measured cycles when the firmware printed them (profiling text);
+            # otherwise derived from the static core clock.
+            "total_cycles": (int(round(((text_analysis or {}).get("cycles") or {})["mean"]))
+                             if text_like and ((text_analysis or {}).get("cycles") or {}).get("mean")
+                             else int(mean_inf_ms / 1000.0 * core_clock_hz)
+                             if core_clock_hz else 0),
+            # The static estimate, never the measured mean (that is
+            # inference_summary.avg_latency_ms). The viewer schema requires a
+            # number, so an absent estimate is 0 and flagged, not guessed.
+            "estimated_latency_ms": est_latency or 0,
+            "estimated_latency_source": "static_profile" if est_latency else "unavailable",
             "peak_memory_kb": round((arena_used or 0) / 1024.0, 4),
             "peak_memory_mb": round((arena_used or 0) / (1024.0 * 1024.0), 6),
             "available_ram_kb": round(ram_total / 1024.0, 4) if ram_total else 0,
@@ -484,11 +546,17 @@ def main():
         ])
         if not text_analysis.get("run_identity_verified"):
             caveats.append("text_run_identity_unverified")
-    if runtime_mode != "text" and (b_facts.get("console_disabled") or
+    elif runtime_mode == "profiling_text":
+        caveats.extend(["accuracy_unavailable", "per_layer_timing_unavailable"])
+        if not text_analysis.get("run_identity_verified"):
+            caveats.append("text_run_identity_unverified")
+    if not text_like and (b_facts.get("console_disabled") or
                                    (b_facts.get("zpl_symbols") or [])):
         caveats.append("accuracy_structurally_impossible")
     if ((profile or {}).get("hardware_metrics") or {}).get("estimated_power_mw") == 0:
         caveats.append("power_unavailable")
+    if not est_latency:
+        caveats.append("latency_estimate_unavailable")
     if hw and not hw.get("SupportedOps"):
         caveats.append("supported_ops_empty")
     arena_linked = None
@@ -527,7 +595,8 @@ def main():
         "label": args.label or os.path.basename(ev),
         "execution": {
             "status": ("completed_smoke" if runtime_mode == "text"
-                       else "completed" if runtime_layers else "partial"),
+                       else "completed" if runtime_layers or runtime_mode == "profiling_text"
+                       else "partial"),
             "runtime_mode": runtime_mode,
             "evidence_dir": ev,
             "workspace": args.workspace,
@@ -538,6 +607,9 @@ def main():
             # and --reuse-from needs core + version to test identity. Neither is
             # recoverable from the workspace alone.
             "core": (run_rec.get("execution") or {}).get("core"),
+            # Snapshotted by the runner at build time; reading the workspace now
+            # would relabel saved measurements after a .cfsconfig change.
+            "ai_model_target": (run_rec.get("execution") or {}).get("ai_model_target"),
             "cfsutil_version": (run_rec.get("execution") or {}).get("cfsutil_version"),
             "probe": (run_rec.get("execution") or {}).get("probe"),
             "endpoint": run_rec.get("endpoint"),
@@ -603,19 +675,19 @@ def main():
             "incomplete_spans": (analysis or {}).get("incomplete_spans"),
             "arena_used_bytes": arena_used,
             "arena_tail_usage": extras.get("arena_tail_usage"),
-            "accuracy_measured": False if runtime_mode == "text" else None,
-            "per_layer_timing_available": runtime_mode != "text",
+            "accuracy_measured": False if text_like else None,
+            "per_layer_timing_available": not text_like,
             "user_dataset_exercised": (False if runtime_mode == "text" else
                                        (run_rec.get("runtime_plan") or {}).get(
                                            "user_dataset_exercised")),
-            "cycles": (text_analysis or {}).get("cycles"),
+            "cycles": (text_analysis or {}).get("cycles") if text_like else None,
             "text_capture": ({
                 "run_id": text_analysis.get("run_id"),
                 "run_identity_verified": text_analysis.get("run_identity_verified"),
                 "files": (text_analysis or {}).get("source_files"),
                 "hashes": {path: sha256(path) for path in
                            ((text_analysis or {}).get("source_files") or [])},
-            } if runtime_mode == "text" else None),
+            } if text_like else None),
             "trace": {"ctf": ctf_path, "ctf_sha256": sha256(ctf_path),
                       "tef": tef_path, "tef_sha256": sha256(tef_path)},
         },

@@ -13,9 +13,14 @@
  *
  */
 
-import type {CfsAiProfilingData} from 'cfs-types';
+import type {
+  CfsAiProfilingData,
+  ProfilingAction,
+  ProfilingOutputInterface
+} from 'cfs-types';
 
 import {Flags} from '@oclif/core';
+import {DEFAULT_PROFILING_RUN_ORDER} from 'cfs-lib';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
 
@@ -43,7 +48,8 @@ export default class E2E extends BaseCommand<typeof E2E> {
     'Full end-to-end workflow for ai model inference';
 
   static examples: string[] = [
-    '<%= config.bin %> <%= command.id %> --soc MAX32690 --board EvKit_V1 --model model.tflite --debugger JLink --port /dev/ttyUSB0'
+    '<%= config.bin %> <%= command.id %> --soc MAX32690 --board EvKit_V1 --model model.tflite --debugger JLink --port /dev/ttyUSB0',
+    '<%= config.bin %> <%= command.id %> --soc AE822FA0E5597LS0 --board DevKit-E8 --core M55_HP --model model.tflite --debugger JLink'
   ];
 
   static flags = {
@@ -107,12 +113,12 @@ export default class E2E extends BaseCommand<typeof E2E> {
     }),
     port: Flags.string({
       summary:
-        'Specify the serial port name (e.g., COM3, /dev/ttyUSB0)',
-      required: true
+        'Specify the serial port name (e.g., COM3, /dev/ttyUSB0). Required unless the workspace outputs its traces over RTT.',
+      required: false
     }),
     timeout: Flags.integer({
       summary:
-        'Terminate serial capture after the given number of seconds. Use 0 to capture indefinitely.',
+        'Terminate the capture after the given number of seconds. Use 0 to capture indefinitely.',
       min: 0,
       default: 20
     }),
@@ -123,6 +129,15 @@ export default class E2E extends BaseCommand<typeof E2E> {
       summary:
         'Convert the captured TEF traces into CodeFusion Studio reports. Enabled by default; use --no-create-reports to skip. Only supported by workspaces that output CTF traces'
     })
+  };
+
+  private readonly captureArgsResolvers: Record<
+    ProfilingOutputInterface,
+    (aiprof: CfsAiProfilingData) => Promise<string[]>
+  > = {
+    UART: () => this.getSerialCaptureArgs(),
+    JTAG: () => this.getSerialCaptureArgs(),
+    RTT: (aiprof) => this.getRttCaptureArgs(aiprof.RttPort)
   };
 
   async run() {
@@ -147,25 +162,6 @@ export default class E2E extends BaseCommand<typeof E2E> {
         {
           suggestion: 'Verify the SoC name is correct',
           run: 'cfsutil socs list'
-        }
-      );
-    }
-
-    const ports = await portListDeps.listPorts();
-
-    if (ports.length === 0) {
-      throw new RecoverableError('No serial ports found', {
-        suggestion: 'Ensure a device is connected via USB'
-      });
-    }
-
-    const availablePorts = ports.map((port) => port.path);
-
-    if (!availablePorts.includes(flags.port)) {
-      throw new RecoverableError(
-        'Invalid port supplied, use one of the below or ensure your device is connected',
-        {
-          suggestion: availablePorts.join(', ')
         }
       );
     }
@@ -309,6 +305,11 @@ export default class E2E extends BaseCommand<typeof E2E> {
       );
     }
 
+    const captureArgs =
+      await this.captureArgsResolvers[aiprof.Output.Interface](
+        aiprof
+      );
+
     const captureFormat =
       aiprof.Output.Format === 'TEXT' ? 'txt' : 'ctf';
 
@@ -320,90 +321,185 @@ export default class E2E extends BaseCommand<typeof E2E> {
     // port:capture and tasks:run run in parallel, so a single wrapper
     // restores the session once both have finished.
     const captureResult = await preserveTelemetrySession(() =>
-      this.flashAndCapture({
+      this.handleRunOrder({
         workspacePath,
         project,
         captureFormat,
-        flashRunTaskName
+        flashRunTaskName,
+        runOrder: aiprof.RunOrder ?? DEFAULT_PROFILING_RUN_ORDER,
+        debugMessage: aiprof.DebugMessage,
+        captureArgs
       })
     );
 
-    if (createReports) {
+    if (createReports && captureResult) {
       await this.createReports(captureResult);
     }
   }
 
+  private async getSerialCaptureArgs(): Promise<string[]> {
+    const {port} = this.flags;
+
+    if (!port) {
+      throw new RecoverableError(
+        'The workspace outputs its traces over a serial interface, so a serial port is required',
+        {
+          suggestion:
+            'Rerun with --port to select the serial port connected to the board'
+        }
+      );
+    }
+
+    const ports = await portListDeps.listPorts();
+
+    if (ports.length === 0) {
+      throw new RecoverableError('No serial ports found', {
+        suggestion: 'Ensure a device is connected via USB'
+      });
+    }
+
+    const availablePorts = ports.map((p) => p.path);
+
+    if (!availablePorts.includes(port)) {
+      throw new RecoverableError(
+        'Invalid port supplied, use one of the below or ensure your device is connected',
+        {
+          suggestion: availablePorts.join(', ')
+        }
+      );
+    }
+
+    return ['--port', port];
+  }
+
+  private async getRttCaptureArgs(
+    rttPort: number | undefined
+  ): Promise<string[]> {
+    const {port} = this.flags;
+
+    if (port) {
+      this.warn(
+        `The workspace outputs its traces over RTT, so --port ${port} is ignored.`
+      );
+    }
+
+    return [
+      '--interface',
+      'rtt',
+      ...(rttPort === undefined
+        ? []
+        : ['--rtt-port', String(rttPort)])
+    ];
+  }
+
   /**
-   * Flash and run the project while capturing its serial output.
+   * Flash and run the project while capturing its output.
    * @param params - Capture and flash settings.
    * @param params.workspacePath - Path of the generated workspace.
    * @param params.project - Project id within the workspace.
    * @param params.captureFormat - Format to capture the output in.
    * @param params.flashRunTaskName - Task that flashes and runs the project.
-   * @returns The result of the `port capture` command.
+   * @param params.runOrder - Order in which the profiling actions are run.
+   * @param params.debugMessage - Message logged before the last action.
+   * @param params.captureArgs - Flags selecting the interface `port capture` reads from.
+   * @returns The result of the `port capture` command, or `undefined` if `runOrder` has no capture step.
    */
-  private async flashAndCapture(params: {
+  private async handleRunOrder(params: {
     workspacePath: string;
     project: string;
     captureFormat: 'ctf' | 'txt';
     flashRunTaskName: string;
-  }): Promise<PortCaptureResult> {
+    runOrder: readonly ProfilingAction[];
+    debugMessage?: string;
+    captureArgs: string[];
+  }): Promise<PortCaptureResult | undefined> {
     const {flags} = this;
-    const {workspacePath, project, captureFormat, flashRunTaskName} =
-      params;
-
-    // Start capturing before flashing so that no output emitted during
-    // device boot is missed. The capture runs without its own timeout and
-    // is stopped through SIGINT, which it listens for, so the timeout
-    // can start once flashing has finished.
-    const capture = this.config.runCommand('port:capture', [
-      '--port',
-      flags.port,
-      '-w',
+    const {
       workspacePath,
-      '--project',
       project,
-      '--capture-format',
       captureFormat,
-      ...(captureFormat === 'ctf' ? ['--convert'] : []),
-      ...(flags.quiet || this.jsonEnabled() ? ['--quiet'] : [])
-    ]);
-    // Mark a rejection as handled while flashing is in progress, so an
-    // early capture failure (e.g. busy port) does not crash the CLI as an
-    // unhandled rejection. The error still propagates via `await capture`.
-    capture.catch(() => {});
-    const stopCapture = () => process.emit('SIGINT');
+      flashRunTaskName,
+      runOrder,
+      debugMessage,
+      captureArgs
+    } = params;
 
-    this.log(`Flashing & running with ${flags.debugger}...`);
-    try {
-      await this.config.runCommand('tasks:run', [
-        sanitizeTaskLabel(flashRunTaskName),
-        '-w',
-        workspacePath,
-        '--project',
-        project,
-        ...(flags.quiet || this.jsonEnabled() ? ['--quiet'] : [])
-      ]);
-    } catch (error) {
-      stopCapture();
-      await capture.catch(() => {});
-      throw error;
-    }
+    const stopCapture = () => process.emit('SIGINT');
+    const captureIsLast = runOrder.at(-1) === 'capture';
 
     let timer: ReturnType<typeof setTimeout> | undefined;
-    if (flags.timeout > 0) {
-      this.log(
-        `Capturing for ${flags.timeout} ${flags.timeout === 1 ? 'second' : 'seconds'}.`
-      );
-      timer = setTimeout(() => {
-        this.log(
-          `\nCapture timeout of ${flags.timeout} ${flags.timeout === 1 ? 'second' : 'seconds'} reached.`
-        );
-        stopCapture();
-      }, flags.timeout * 1000);
-    }
 
     try {
+      let capture: Promise<unknown> | undefined;
+
+      for (let i = 0; i < runOrder.length; i++) {
+        if (i === runOrder.length - 1 && debugMessage) {
+          this.log(`\n ${debugMessage} \n`);
+        }
+
+        switch (runOrder[i]) {
+          case 'capture': {
+            capture = this.config.runCommand('port:capture', [
+              ...captureArgs,
+              '-w',
+              workspacePath,
+              '--project',
+              project,
+              '--capture-format',
+              captureFormat,
+              ...(captureFormat === 'ctf' ? ['--convert'] : []),
+              ...(captureIsLast
+                ? ['--timeout', String(flags.timeout)]
+                : [])
+            ]);
+            // Mark a rejection as handled while flashing is in progress, so
+            // an early capture failure (e.g. busy port) does not crash the
+            // CLI as an unhandled rejection. The error still propagates via
+            // `await capture`.
+            capture.catch(() => {});
+
+            break;
+          }
+
+          case 'flash': {
+            try {
+              await this.config.runCommand('tasks:run', [
+                sanitizeTaskLabel(flashRunTaskName),
+                '-w',
+                workspacePath,
+                '--project',
+                project
+              ]);
+            } catch (error) {
+              if (capture) {
+                stopCapture();
+                await capture.catch(() => {});
+              }
+
+              throw error;
+            }
+
+            break;
+          }
+        }
+      }
+
+      if (!capture) {
+        return undefined;
+      }
+
+      if (!captureIsLast && flags.timeout > 0) {
+        this.log(
+          `Capturing for ${flags.timeout} ${flags.timeout === 1 ? 'second' : 'seconds'}.`
+        );
+        timer = setTimeout(() => {
+          this.log(
+            `\nCapture timeout of ${flags.timeout} ${flags.timeout === 1 ? 'second' : 'seconds'} reached.`
+          );
+          stopCapture();
+        }, flags.timeout * 1000);
+      }
+
       return (await capture) as PortCaptureResult;
     } finally {
       clearTimeout(timer);

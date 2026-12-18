@@ -18,9 +18,12 @@ import {configurePreloadedStore} from '../../../../state/store';
 import {LocalizationProvider} from '../../../../../../common/contexts/LocaleContext';
 import FirewallZonesSummary from './firewall-zones-summary';
 import FirewallZonesSidebar from '../firewall-zones-sidebar/firewall-zones-sidebar';
+import {withFirewallTestData} from '../../firewall-test-data';
 
-const soc = (await import('@socs/max32690-wlp.json'))
-	.default as unknown as Soc;
+// Zone access modes come from the data model, so the SoC needs a firewall.
+const soc = withFirewallTestData(
+	(await import('@socs/max32690-wlp.json')).default as unknown as Soc
+);
 
 function TestFirewallZonesSummary() {
 	return (

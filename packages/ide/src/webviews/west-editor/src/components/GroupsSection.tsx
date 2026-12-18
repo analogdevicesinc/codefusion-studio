@@ -23,7 +23,8 @@ import styles from './GroupsSection.module.scss';
 /** Every group the manifest mentions, each with its `group-filter` state. */
 export default function GroupsSection() {
 	const l10n = useLocaleContext();
-	const {manifest, groups, updateManifest} = useWestEditor();
+	const {manifest, groups, readOnly, updateManifest} =
+		useWestEditor();
 
 	if (!manifest) return null;
 
@@ -51,6 +52,7 @@ export default function GroupsSection() {
 							name={group}
 							state={getGroupState(filter, group)}
 							index={index}
+							disabled={readOnly}
 							onChange={state => {
 								updateManifest({
 									...manifest,

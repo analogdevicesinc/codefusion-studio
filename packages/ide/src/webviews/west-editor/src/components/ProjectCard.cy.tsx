@@ -31,6 +31,10 @@ type CardOverrides = {
 	inheritedRevision?: string;
 	searchTerm?: string;
 	status?: BadgeStatus;
+	disabled?: boolean;
+	resolving?: boolean;
+	resolveError?: string;
+	onRevealPath?: () => void;
 };
 
 function mountCard(overrides: CardOverrides = {}) {
@@ -43,6 +47,10 @@ function mountCard(overrides: CardOverrides = {}) {
 		inheritedRevision: undefined,
 		searchTerm: undefined,
 		status: undefined,
+		disabled: undefined,
+		resolving: undefined,
+		resolveError: undefined,
+		onRevealPath: undefined,
 		...overrides
 	};
 
@@ -57,9 +65,17 @@ function mountCard(overrides: CardOverrides = {}) {
 				searchTerm={props.searchTerm}
 				availableGroups={['hal']}
 				status={props.status}
+				disabled={props.disabled}
+				resolving={props.resolving}
+				resolveError={props.resolveError}
+				onUpdateManifest={cy.stub().as('onUpdateManifest')}
+				onUpdateProject={cy.stub().as('onUpdateProject')}
+				onDismissResolveError={cy.stub().as('onDismissResolveError')}
 				onRevisionChange={cy.stub().as('onRevisionChange')}
 				onGroupsChange={cy.stub().as('onGroupsChange')}
 				onDelete={cy.stub().as('onDelete')}
+				onRevealPath={props.onRevealPath}
+				onCopy={cy.stub().as('onCopy')}
 			/>
 		</LocalizationProvider>
 	);
@@ -126,6 +142,18 @@ describe('ProjectCard', () => {
 			'have.text',
 			'https://github.com/zephyrproject-rtos/zephyr'
 		);
+	});
+
+	it('truncates the path and URL at the end, keeping their start', () => {
+		mountCard();
+
+		for (const field of ['path', 'url']) {
+			cy.dataTest(`west-editor:project-${field}-0`).should(
+				'have.css',
+				'direction',
+				'ltr'
+			);
+		}
 	});
 
 	it('omits the URL row when no URL resolves', () => {
@@ -211,4 +239,178 @@ describe('ProjectCard', () => {
 				.should('exist');
 		});
 	}
+
+	it('truncates a long name so the badge stays whole in a narrow pane', () => {
+		cy.viewport(400, 600);
+		mountCard({
+			project: {name: 'babblesim_ext_2G4_device_burst_interferer'},
+			status: 'not-cloned'
+		});
+
+		cy.dataTest('west-editor:project-name-0').then($name => {
+			expect($name[0].scrollWidth).to.be.greaterThan(
+				$name[0].clientWidth
+			);
+			const name = $name[0].getBoundingClientRect();
+
+			cy.dataTest('west-editor:project-status-0').then($badge => {
+				const badge = $badge[0].getBoundingClientRect();
+				expect(badge.left).to.be.at.least(name.right);
+
+				cy.dataTest('west-editor:project-card-0').then($card => {
+					expect(badge.right).to.be.at.most(
+						$card[0].getBoundingClientRect().right
+					);
+				});
+			});
+		});
+	});
+
+	it('reveals the path only when it is given a handler', () => {
+		mountCard({onRevealPath: cy.stub().as('onRevealPath')});
+
+		cy.dataTest('west-editor:project-path-0')
+			.parent()
+			.should('have.prop', 'tagName', 'BUTTON')
+			.click();
+		cy.get('@onRevealPath').should('have.been.calledOnce');
+
+		mountCard();
+
+		cy.dataTest('west-editor:project-path-0')
+			.parent()
+			.should('have.prop', 'tagName', 'SPAN');
+	});
+
+	it('copies the path and the URL', () => {
+		mountCard();
+
+		cy.dataTest('west-editor:project-copy-path-0').click();
+		cy.get('@onCopy').should('have.been.calledWith', 'zephyr');
+
+		cy.dataTest('west-editor:project-copy-url-0').click();
+		cy.get('@onCopy').should(
+			'have.been.calledWith',
+			'https://github.com/zephyrproject-rtos/zephyr'
+		);
+	});
+
+	it('links only http(s) URLs, but copies any', () => {
+		mountCard();
+
+		cy.dataTest('west-editor:project-url-0')
+			.parent()
+			.should('have.prop', 'tagName', 'A')
+			.and(
+				'have.attr',
+				'href',
+				'https://github.com/zephyrproject-rtos/zephyr'
+			);
+
+		mountCard({resolvedUrl: 'git@host:app.git'});
+
+		cy.dataTest('west-editor:project-url-0')
+			.parent()
+			.should('have.prop', 'tagName', 'SPAN');
+		cy.dataTest('west-editor:project-copy-url-0').click();
+		cy.get('@onCopy').should(
+			'have.been.calledWith',
+			'git@host:app.git'
+		);
+	});
+
+	describe('resolving a different revision', () => {
+		it('offers both updates only for a different revision', () => {
+			mountCard({status: 'different-revision'});
+
+			cy.dataTest('west-editor:project-update-manifest-0')
+				.should('contain.text', 'Update Manifest')
+				.find('.codicon-arrow-up')
+				.should('exist');
+			cy.dataTest('west-editor:project-update-project-0')
+				.should('contain.text', 'Update Project')
+				.find('.codicon-arrow-down')
+				.should('exist');
+
+			for (const status of [
+				'in-sync',
+				'not-cloned',
+				'loading'
+			] as const) {
+				mountCard({status});
+
+				cy.dataTest('west-editor:project-update-manifest-0').should(
+					'not.exist'
+				);
+				cy.dataTest('west-editor:project-update-project-0').should(
+					'not.exist'
+				);
+			}
+		});
+
+		it('calls the matching handler for each button', () => {
+			mountCard({status: 'different-revision'});
+
+			cy.dataTest('west-editor:project-update-manifest-0').click();
+			cy.get('@onUpdateManifest').should('have.been.calledOnce');
+			cy.get('@onUpdateProject').should('not.have.been.called');
+
+			cy.dataTest('west-editor:project-update-project-0').click();
+			cy.get('@onUpdateProject').should('have.been.calledOnce');
+		});
+
+		it('keeps Update Manifest disabled for a read-only manifest, but not Update Project', () => {
+			mountCard({status: 'different-revision', disabled: true});
+
+			cy.dataTest('west-editor:project-update-manifest-0').should(
+				'have.attr',
+				'disabled'
+			);
+			cy.dataTest('west-editor:project-update-project-0').should(
+				'not.have.attr',
+				'disabled'
+			);
+		});
+
+		it('replaces the buttons with a spinner while an update runs', () => {
+			mountCard({status: 'different-revision', resolving: true});
+
+			cy.dataTest('west-editor:project-resolving-0').should('exist');
+			cy.dataTest('west-editor:project-update-manifest-0').should(
+				'not.exist'
+			);
+			cy.dataTest('west-editor:project-update-project-0').should(
+				'not.exist'
+			);
+			cy.dataTest('west-editor:project-remove-0').should('exist');
+		});
+
+		it('shows why an update failed, until dismissed', () => {
+			mountCard({
+				status: 'different-revision',
+				resolveError: 'west update exited with code 1'
+			});
+
+			cy.dataTest('west-editor:project-resolve-error-0').should(
+				'contain.text',
+				'Update failed: west update exited with code 1'
+			);
+			cy.dataTest('west-editor:project-update-manifest-0').should(
+				'exist'
+			);
+
+			cy.dataTest(
+				'west-editor:project-resolve-error-dismiss-0'
+			).click();
+			cy.get('@onDismissResolveError').should('have.been.calledOnce');
+		});
+
+		it('shows no error row without an error', () => {
+			mountCard({status: 'different-revision'});
+
+			cy.dataTest('west-editor:project-resolve-error-0').should(
+				'not.exist'
+			);
+		});
+	});
 });

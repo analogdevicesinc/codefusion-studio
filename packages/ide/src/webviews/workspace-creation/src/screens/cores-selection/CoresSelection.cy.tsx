@@ -12,6 +12,9 @@
  * limitations under the License.
  *
  */
+// Must be imported first: installs the messenger mock before the
+// webview modules request their startup data.
+import '../../test-utils/messenger-mocks';
 /* eslint-disable max-nested-callbacks */
 import {navigationItems} from '../../common/constants/navigation';
 import {setActiveScreen} from '../../state/slices/app-context/appContext.reducer';

@@ -101,7 +101,7 @@ export class CfsDataModelManager {
 	 * Checks cache and index without reading/parsing the actual JSON file.
 	 * @param name - SoC name
 	 * @param packageId - Package identifier
-	 * @param dataModelVersion - optional data model version or semver range
+	 * @param dataModelVersion - data model version or semver range
 	 * @throws {MissingDependencyError} if no matching data model is found
 	 */
 	public async validateDataModel(

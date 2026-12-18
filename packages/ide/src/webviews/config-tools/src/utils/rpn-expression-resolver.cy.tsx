@@ -989,6 +989,43 @@ describe('RPN Expression Resolver', () => {
 		cy.dataTest('result').should('have.text', NOT_COMPUTED_MARKER);
 	});
 
+	it('Should evaluate as undefined when clk references an unknown clock', () => {
+		const condition = '${Control:MUX} clk';
+
+		cy.mount(
+			<ComputeFrequencyComponent
+				currentCfg={withGlobalConfigDefaults({
+					clockconfig: {
+						SWITCH: {controlValues: {MUX: 'SEQ1'}}
+					},
+					currentNode: 'SWITCH'
+				})}
+				condition={condition}
+			/>
+		);
+
+		cy.dataTest('result').should('have.text', UNDEFINED_MARKER);
+	});
+
+	it('Should ignore an unknown clock in an unselected branch of the selection operator', () => {
+		const condition =
+			'1 ${Clock:IPO} 0 ${Clock:IPO} ${Control:SWITCH_SEQ} clk ? ?';
+
+		cy.mount(
+			<ComputeFrequencyComponent
+				currentCfg={withGlobalConfigDefaults({
+					clockconfig: {
+						SWITCH: {controlValues: {SWITCH_SEQ: 'SEQ1'}}
+					},
+					currentNode: 'SWITCH'
+				})}
+				condition={condition}
+			/>
+		);
+
+		cy.dataTest('result').should('have.text', 120000000);
+	});
+
 	it('Should evaluate as "unconfigured" if the user has not entered a value in the control', () => {
 		const condition = '${Control:FREQ}';
 
@@ -1375,5 +1412,90 @@ describe('RPN Expression Resolver', () => {
 			'equal',
 			false
 		);
+	});
+
+	describe('Allocated operand', () => {
+		const makePeripheral = (name: string) => ({
+			name,
+			signals: {},
+			config: {}
+		});
+
+		it('Should evaluate as true when the peripheral is allocated to a project', () => {
+			const currentCfg = withGlobalConfigDefaults({
+				peripheralconfig: {
+					'proj-0': {
+						UART0: makePeripheral('UART0')
+					}
+				}
+			});
+
+			cy.wrap(
+				evaluateCondition(currentCfg, '${Allocated:UART0}')
+			).should('equal', true);
+		});
+
+		it('Should evaluate as false when the peripheral is not allocated', () => {
+			const currentCfg = withGlobalConfigDefaults({
+				peripheralconfig: {
+					'proj-0': {
+						UART1: makePeripheral('UART1')
+					}
+				}
+			});
+
+			cy.wrap(
+				evaluateCondition(currentCfg, '${Allocated:UART0}')
+			).should('equal', false);
+		});
+
+		it('Should evaluate as false when no peripheral config is present', () => {
+			cy.wrap(evaluateCondition({}, '${Allocated:UART0}')).should(
+				'equal',
+				false
+			);
+		});
+
+		it('Should find a peripheral allocated to any project', () => {
+			const currentCfg = withGlobalConfigDefaults({
+				peripheralconfig: {
+					'proj-0': {
+						UART1: makePeripheral('UART1')
+					},
+					'proj-1': {
+						UART0: makePeripheral('UART0')
+					}
+				}
+			});
+
+			cy.wrap(
+				evaluateCondition(currentCfg, '${Allocated:UART0}')
+			).should('equal', true);
+		});
+
+		it('Should compose with other operators', () => {
+			const currentCfg = withGlobalConfigDefaults({
+				peripheralconfig: {
+					'proj-0': {
+						UART0: makePeripheral('UART0'),
+						UART1: makePeripheral('UART1')
+					}
+				}
+			});
+
+			cy.wrap(
+				evaluateCondition(
+					currentCfg,
+					'${Allocated:UART0} ${Allocated:UART1} &'
+				)
+			).should('equal', true);
+
+			cy.wrap(
+				evaluateCondition(
+					currentCfg,
+					'${Allocated:UART0} ${Allocated:UART2} &'
+				)
+			).should('equal', false);
+		});
 	});
 });

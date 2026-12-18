@@ -444,7 +444,7 @@ def get_all_plugins(config, model, plugin_map, logger):
 
 # Entry point for validation tests
 # cfsconfig_fname - path to cfsconfig, created by cfsutil, to be checked
-# model_dir - path to directory with models, for example, C:\my\\w2\codefusion-studio\packages\cfs-data-models\socs
+# model_dir - path to directory with models, for example, C:\my\\w2\cfs-datamodel\socs
 # plugin_map - map {'plugin_id':'path/to/.cfsplugin'}, for example {"com.analog.multicore.msdk.helloworld":"path/to/msdk-multi-core-hello-world/.cfsplugin"}
 #              typically created by the function get_plugin_id_to_fname_map
 # validation_config_fname - path to the file validation_config.json which contains specific parameters for validation
@@ -473,10 +473,10 @@ def validate_config(cfsconfig_fname, model_dir, plugin_map, validation_config_fn
 def get_arguments():
     parser = argparse.ArgumentParser(
         description="config_validator - validates cfsconfig file according to the datamodel and settings in base plugins",
-        epilog="Example (with my local paths):\n"
+        epilog="Example (with local paths):\n"
             + "python "
             + " packages\\cfsconfig-template-check\\scripts\\config_validator.py "
-            + "packages\\cfs-data-models\\socs "
+            + "cfs-datamodel\\socs "
             + "--plugin-path C:\\my\\v\\cfs-plugins\\plugins "
             + "--validation-config C:\\my\\v\\cfs-plugins\\tests\\unit-tests\\python\\validation_config.json "
             + "C:\\my\\workspaces\\TEST_ADCTRIG_690_A\\.cfs\\max32690-wlp.cfsconfig",
@@ -484,7 +484,7 @@ def get_arguments():
     )
 
     parser.add_argument("datamodel_directory", help = "Path to the directory containing datamodels. "
-         "For MAX and sharc-fx projects, it is inside codefusion-studio repository, codefusion-studio\\packages\\cfs-data-models\\socs")
+         "Data models usually come from installed packages, unless you have a local build from cfs-datamodel repository.")
     parser.add_argument("cfsconfig", help = "Path to cfsconfig to be checked.")
     parser.add_argument("--plugin-path", action='append', default=[], help="Search paths (may be multiple) for plugins, necessary to read augmentations like addedControls. "
         "If not given, resolves to ../../../plugins relatively to this script (assuming this script is inside cfs-plugins repository).")

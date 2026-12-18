@@ -13,10 +13,12 @@
  *
  */
 
-import { describe, it } from "mocha";
 import { expect } from "chai";
 import { WestEngineError } from "../../zephyr/west-editor/west/errors";
-import { WestCli } from "../../zephyr/west-editor/west/west-cli";
+import {
+  UPDATE_TIMEOUT_MS,
+  WestCli,
+} from "../../zephyr/west-editor/west/west-cli";
 import { FakeRunner, type RunCall } from "./west-editor-test-utils";
 
 const TOPDIR = "/ws";
@@ -201,5 +203,39 @@ describe("WestCli.listProjects", () => {
     expect(
       (await rejection(new WestCli(runner).listProjects(TOPDIR))).kind,
     ).to.equal("failed");
+  });
+});
+
+describe("WestCli.update", () => {
+  it("runs west update for the one project in the topdir, with a long timeout", async () => {
+    const runner = new FakeRunner(() => ({}));
+
+    await new WestCli(runner).update(TOPDIR, "hal_nordic");
+
+    expect(runner.calls).to.deep.equal([
+      {
+        command: "west",
+        args: ["update", "hal_nordic"],
+        cwd: TOPDIR,
+        timeoutMs: UPDATE_TIMEOUT_MS,
+      },
+    ]);
+  });
+
+  it("reports a failure with west's stderr", async () => {
+    const runner = new FakeRunner(() => ({
+      exitCode: 1,
+      stderr: "error: Your local changes would be overwritten by checkout",
+    }));
+
+    const error = await rejection(
+      new WestCli(runner).update(TOPDIR, "hal_nordic"),
+    );
+
+    expect(error.kind).to.equal("failed");
+    expect(error.message).to.equal("west update exited with code 1");
+    expect(error.stderr).to.equal(
+      "error: Your local changes would be overwritten by checkout",
+    );
   });
 });

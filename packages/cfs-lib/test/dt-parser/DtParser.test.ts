@@ -18,6 +18,7 @@ import { dirname } from "node:path";
 import path from "path";
 import { fileURLToPath } from "node:url";
 import { promises as fs } from "node:fs";
+import os from "node:os";
 
 async function readContent(fname: string) {
 	// Calculate the directory name for the current module
@@ -95,5 +96,104 @@ describe("DT Parser", () => {
 
 		expect(mem1.nodeLabels).to.deep.equal(["sram0", "m4_sram"]);
 		expect(mem2.nodeLabels).to.deep.equal(["sram2", "rv32_sram"]);
+	});
+
+	it("applies label references to nodes defined in a deferred merge", async () => {
+		// Mirrors an SoC dtsi whose includes reference labels defined
+		// in the including file's "/" node, which is merged last.
+		const dts = `/dts-v1/;
+&subsys {
+	gpt0: timer@10000 {
+		status = "okay";
+	};
+};
+
+&gpt0 {
+	interrupt-parent = <&slic9>;
+	interrupts = <ADI_SLIC_GROUP_C_INTR_GPT_0>;
+};
+
+/ {
+	soc {
+		subsys: subsys@42080000 {
+		};
+	};
+};
+`;
+		const parser = new DtParser({});
+		const json = (await parser.jsonFromString(dts)) as Record<
+			string,
+			any
+		>;
+		const timer = json.soc["subsys@42080000"]["timer@10000"];
+
+		expect(timer.status).to.equal("okay");
+		expect(timer["interrupt-parent"]).to.equal("&slic9");
+		expect(timer.interrupts).to.equal("ADI_SLIC_GROUP_C_INTR_GPT_0");
+	});
+
+	it("expands #include directives nested inside a node", async () => {
+		const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "dt-"));
+		try {
+			await fs.mkdir(path.join(tmpDir, "vendor"));
+			await fs.writeFile(
+				path.join(tmpDir, "vendor", "flash.dtsi"),
+				`flash0: flash@0 {
+	status = "okay";
+	partitions {
+		#address-cells = <1>;
+		#include "parts.dtsi"
+		/*
+		#include "missing.dtsi"
+		*/
+		// #include "missing.dtsi"
+	};
+};
+`
+			);
+			await fs.writeFile(
+				path.join(tmpDir, "vendor", "parts.dtsi"),
+				`boot: partition@0 {
+	label = "boot";
+};
+`
+			);
+
+			const dts = `/dts-v1/;
+/ {
+	qspi: qspi@1000 {
+	};
+};
+
+&qspi {
+	mm_config: mm-config {
+		compatible = "mm";
+	};
+
+	#include <vendor/flash.dtsi>
+	#include <dt-bindings/foo.h>
+};
+
+&flash0 {
+	mm-config = <&mm_config>;
+};
+`;
+			const parser = new DtParser({ includeDirs: [tmpDir] });
+			const json = (await parser.jsonFromString(dts)) as Record<
+				string,
+				any
+			>;
+			const flash = json["qspi@1000"]["flash@0"];
+
+			expect(json["qspi@1000"]["mm-config"].compatible).to.equal(
+				"mm"
+			);
+			expect(flash.status).to.equal("okay");
+			expect(flash["mm-config"]).to.equal("&mm_config");
+			expect(flash.partitions["#address-cells"]).to.equal("1");
+			expect(flash.partitions["partition@0"].label).to.equal("boot");
+		} finally {
+			await fs.rm(tmpDir, { recursive: true, force: true });
+		}
 	});
 });

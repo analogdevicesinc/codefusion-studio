@@ -15,6 +15,7 @@
 
 import {
 	type ActionCreatorWithPayload,
+	type PayloadAction,
 	createListenerMiddleware,
 	isAnyOf
 } from '@reduxjs/toolkit';
@@ -105,7 +106,9 @@ export function getDebouncedProfilingPersistenceListenerMiddleware(
 
 			await listenerApi.delay(DEBOUNCE_MS);
 
-			const {projectId} = action.payload as {projectId: string};
+			const {projectId} = (
+				action as PayloadAction<{projectId: string}>
+			).payload;
 
 			persistProfilingConfig(projectId, listenerApi);
 		}

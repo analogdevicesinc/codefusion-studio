@@ -1,7 +1,7 @@
 ---
 description: Check model compatibility with a target SoC and core using cfsutil ai compat.
 author: Analog Devices
-date: 2026-10-10
+date: 2026-12-09
 ---
 
 # Compat
@@ -9,7 +9,7 @@ date: 2026-10-10
 The `cfsutil ai compat` command checks whether a machine learning model can run on a supported processor. It validates operator support, memory constraints, and data type compatibility on the selected target. To resolve issues, you may need to replace unsupported operators, apply memory optimizations, or convert unsupported data types. After applying changes, re-run the command to confirm compatibility.
 
 !!! note
-    This is an early version of the reporting feature, and it may evolve in future releases. Currently, only TFLM models are supported. CNN accelerator models on MAX78002, which use PyTorch (izer backend), are not supported for reporting.
+    This is an early version of the reporting feature, and it may evolve in future releases. Only TFLM backend models are supported. Vela and izer backend models aren't supported for reporting.
 
 !!! tip
     The analyzer logic is located in [:octicons-link-external-24: `analyze_compatibility.py`](https://github.com/analogdevicesinc/codefusion-studio/tree/main/cfs-ai/packages){:target="_blank"}. This script can be adapted or extended to suit your own use cases.
@@ -55,10 +55,16 @@ cfsutil ai compat --soc <soc> --model <path/to/model_file>
 | `--ignore-cache` | | Bypass cache and fetch latest remote files. |
 | `--format` | `-f` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](../index.md#json-output-envelope). `ok` reports whether the command ran, not whether the model is compatible. Check `data` for the result. |
 | `--report-file` | | Path to output JSON report file. |
+| `--verbose` | `-v` | Show detailed information for each issue, grouped by category. |
 
 !!! example "Check compatibility for a specific SoC package variant"
     ```sh
     cfsutil ai compat --soc MAX32690 --core CM4 --package WLP --model model.tflite
+    ```
+
+!!! example "Show detailed output"
+    ```sh
+    cfsutil ai compat --soc MAX32690 --core CM4 --model model.tflite --verbose
     ```
 
 !!! example "Output in JSON format"
@@ -74,8 +80,10 @@ The Compatibility Analyzer report checks whether your model fits the target hard
 - Operator compatibility issues — Unsupported operators and suggested alternatives.
 - Data type compatibility issues — Unsupported data types.
 
+If the model has no issues, the command reports `Model compatibility checks pass.`
+
 !!! info "Report formats"
-    The examples below show the terminal output. Use the `--report-file` flag to generate machine-readable JSON output for programmatic analysis or integration with other tools.
+    The sample outputs show the default terminal output. For severity, suggested alternatives, and optimization details, refer to [Verbose output](#verbose-output). Use the `--report-file` flag to generate machine-readable JSON output for programmatic analysis or integration with other tools.
 
 ### Memory constraint issues
 
@@ -104,7 +112,10 @@ Where:
 
     ```sh
     Model incompatible - (1) issues identified:
-      Memory issue: model_storage_memory_overflow - flash_and_ram memory
+
+    Memory issue: model_storage_memory_overflow - flash_and_ram memory
+
+    Run with -v flag for detailed information.
     ```
 
 #### How to fix memory constraint issues
@@ -122,33 +133,34 @@ Operator compatibility issues indicate that a model layer uses an operator not s
 #### How to read the operator issues output
 
 Operator issues are reported in the terminal using the following structure:
-`OPERATOR Layer(s) <index>. ALTERNATIVE_IF_AVAILABLE.`
+`Unsupported operator: OPERATOR in Layer(s) <index>`
 
 Where:
 
 - **OPERATOR** is the unsupported operator name.
 - **Layer(s)** indicates where the operator appears in the model graph.
-- **ALTERNATIVE_IF_AVAILABLE** is shown if a hardware-compatible replacement exists.
 
 #### Operator issue fields
 
 | Field | Description |
 | ----- | ----------- |
 | Operation | Operator name from the model. For example, `MEAN`, `CONV_2D`, `SOFTMAX`. |
-| Suggested alternative | Replacement operator, if one exists. For example, `ELU → RELU`, `ADVANCED_CONV → CONV_2D`. If none exists `no hardware-compatible alternative identified` is displayed. |
 | Layer index | Position of the layer or layers in the model graph. |
 
 !!! example "Sample output"
 
     ```sh
     Model incompatible - (1) issues identified:
-      Unsupported operator: MEAN Layer(s) 50, 51. no hardware-compatible alternative identified.
+
+    Unsupported operator: MEAN in Layer(s) 50, 51
+
+    Run with -v flag for detailed information.
     ```
 
 #### How to fix operator compatibility issues
 
-- Replace the unsupported operator. The report may include a suggestion to consider.
-- If no alternative is provided (for example, the report shows `no hardware-compatible alternative identified`), remove the unsupported operator or redesign the layer and retrain.
+- Replace the unsupported operator. Run with `--verbose` to see a suggested alternative, if one exists.
+- If no alternative is provided (the verbose output shows `no hardware-compatible alternative identified`), remove the unsupported operator or redesign the layer and retrain.
 
 ### Data type compatibility issues
 
@@ -157,21 +169,55 @@ Data type compatibility issues occur when a model layer uses a data type that is
 #### How to read the data type issues output
 
 Data type issues are reported in the terminal using the following structure:
-`OPERATOR operation uses DATA_TYPE. Layer(s) <index>`
+`Unsupported type: DATA_TYPE in Layer(s) <index>`
 
 | Field | Description |
 | ----- | ----------- |
-| Operator type | Operator name such as `CONV_2D` or `SOFTMAX`, taken directly from the model. |
 | Data type | Unsupported type such as `FLOAT32`, `FLOAT16`, or `BF16`. |
-| Layer index | Position of the layer or layers where this operator–data type combination occurs. |
+| Layer index | Position of the layer or layers that use this data type. |
 
 !!! example "Sample output"
 
     ```sh
     Model incompatible - (1) issues identified:
-      Unsupported type: CONV_2D operation uses FLOAT32. Layer(s) 0.
+
+    Unsupported type: FLOAT32 in Layer(s) 0
+
+    Run with -v flag for detailed information.
     ```
 
 #### How to fix data type compatibility issues
 
 Apply quantization to convert the model to a hardware-supported data type (for example, `INT8` or `UINT8`). Refer to the [:octicons-link-external-24: TensorFlow Lite post-training quantization guide](https://tensorflow.org/lite/performance/post_training_quantization){:target="_blank"} for details.
+
+## Verbose output
+
+With `--verbose` (or `-v`), the text output groups issues under these headings, each with a count:
+
+- **Memory Constraint Issues** — For each issue, the severity, issue identifier, and memory scope. When available, the report also lists:
+    - **Technical Details** — Detailed information about the overflow.
+    - **Optimization Strategies** — Numbered methods to reduce memory use, with a reference where one is available.
+    - **Optimization Opportunities** — Specific layers, the operation type, the suggested optimization method, the potential savings in KB, and the priority.
+- **Unsupported Operators** — For each issue, the severity, operator name, affected layers, and a suggested alternative if one exists.
+- **Unsupported Data Types** — For each issue, the severity, operation type, data type, and affected layers.
+
+!!! example "Sample verbose output"
+
+    ```sh
+    Model incompatible - (1) issues identified:
+
+    Memory Constraint Issues (1):
+    Memory requirements exceed hardware limitations
+    [CRITICAL] model_storage_memory_overflow - flash_and_ram memory
+    Technical Details: Model requires 5804.8 KB + 576.0 KB RAM = 6380.8 KB total. Hardware limits: Flash 3072.0 KB, RAM 1024.0 KB
+    Optimization Strategies:
+    1. INT8 Quantization
+    Reference: https://tensorflow.org/lite/performance/post_training_quantization
+    2. Weight Pruning
+    Reference: https://tensorflow.org/model_optimization
+    3. Model Architecture Optimization
+    Optimization Opportunities:
+      - Layer 2 (CONV_2D): quantization - Potential savings: 54.8015625 KB (Priority: medium)
+      - Layer 5 (CONV_2D): quantization - Potential savings: 54.8015625 KB (Priority: medium)
+      ...
+    ```

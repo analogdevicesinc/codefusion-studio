@@ -100,6 +100,66 @@ describe('ai:model:add', () => {
   }
 
   describe('--format text', () => {
+    function stubFullBackendModel() {
+      stubSocData(['tflite'], 1);
+      return fs.readFile(configPath, 'utf8').then((raw) => {
+        const config = JSON.parse(raw) as {
+          Projects: {AIModels: {Backend: unknown}[]}[];
+        };
+        config.Projects[0].AIModels[0].Backend = {Name: 'tflm'};
+        return fs.writeFile(configPath, JSON.stringify(config));
+      });
+    }
+
+    it('GIVEN the backend model limit is exceeded THEN warn on stderr', async () => {
+      await stubFullBackendModel();
+
+      const {stderr, error} = await runCommand(
+        [
+          'ai:model:add',
+          '--config',
+          configPath,
+          '--core',
+          'CM4',
+          '--model',
+          modelPath
+        ],
+        {root: '..'}
+      );
+
+      expect(error).to.not.exist;
+      // oclif wraps warnings with a platform-specific prefix.
+      expect(
+        stderr
+          .replace(/\s*[\u00bb\u203a]\s*/g, ' ')
+          .replace(/\s+/g, ' ')
+      ).to.contain(
+        'Maximum number of models exceeded. The following model has been disabled: test-model'
+      );
+    });
+
+    it('GIVEN the backend model limit is exceeded and --quiet THEN print no warning', async () => {
+      await stubFullBackendModel();
+
+      const {stdout, stderr, error} = await runCommand(
+        [
+          'ai:model:add',
+          '--config',
+          configPath,
+          '--core',
+          'CM4',
+          '--model',
+          modelPath,
+          '--quiet'
+        ],
+        {root: '..'}
+      );
+
+      expect(error).to.not.exist;
+      expect(stdout).to.not.contain('Maximum number of models');
+      expect(stderr).to.not.contain('Maximum number of models');
+    });
+
     it('GIVEN a valid model THEN log a confirmation and add it to the config', async () => {
       stubSocData();
 
@@ -174,6 +234,7 @@ describe('ai:model:add', () => {
 
       expect(error).to.not.exist;
       const data = assertSuccessEnvelopeData<{
+        added: boolean;
         model: {
           Name: string;
           Enabled: boolean;
@@ -181,6 +242,7 @@ describe('ai:model:add', () => {
           Backend: {Name: string};
         };
       }>(stdout, 'ai model add');
+      expect(data.added).to.be.true;
       expect(data.model).to.deep.include({
         Name: 'new-model',
         Enabled: true

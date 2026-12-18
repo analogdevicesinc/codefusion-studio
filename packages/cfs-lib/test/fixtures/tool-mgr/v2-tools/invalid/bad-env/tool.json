@@ -1,0 +1,13 @@
+{
+	"name": "Invalid Env Variables",
+	"description": "Has invalid env structure",
+	"id": "invalid.env",
+	"vendor": "ADI",
+	"version": "1.0.0",
+	"schemaVersion": "2.0",
+	"env": [
+		{
+			"name": "PATH"
+		}
+	]
+}

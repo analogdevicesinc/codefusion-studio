@@ -17,10 +17,10 @@ These commands are the command-line equivalents of the authentication options av
 Login with a myAnalog account. A dialog will prompt you to open an external website where you can log in with your myAnalog credentials.
 Once authenticated, VS Code will confirm that you can now proceed to install packages.
 
-| Flag              | Description                  |
-| ----------------- | ---------------------------- |
-| `-v, --verbose`   | After a new login, also show the user ID and scopes of the session. If you're already logged in, use `cfsutil myanalog status --verbose` instead. Mutually exclusive with `--quiet`. |
-| `-q, --quiet`     | Suppress non-error output, including warnings. Mutually exclusive with `--verbose`. |
+| Flag | Description |
+| --- | --- |
+| `-v, --verbose` | After a new login, also show the user ID and scopes of the session. If you're already logged in, use `cfsutil myanalog status --verbose` instead. Mutually exclusive with `--quiet`. |
+| `-q, --quiet` | Suppress non-error output, including warnings. Mutually exclusive with `--verbose`. |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! note
@@ -52,10 +52,10 @@ Log out of the current myAnalog session. With `--format json`, output uses the [
 
 Show myAnalog authentication status.
 
-| Flag              | Description                  |
-| ----------------- | ---------------------------- |
-| `-v, --verbose`   | Also show the user ID and scopes of the session. Mutually exclusive with `--quiet`. |
-| `-q, --quiet`     | Suppress non-error output, including warnings. Mutually exclusive with `--verbose`. |
+| Flag | Description |
+| --- | --- |
+| `-v, --verbose` | Also show the user ID and scopes of the session. Mutually exclusive with `--quiet`. |
+| `-q, --quiet` | Suppress non-error output, including warnings. Mutually exclusive with `--verbose`. |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
 
 !!! note

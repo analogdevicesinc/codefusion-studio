@@ -53,6 +53,8 @@ type TextFieldProps = Readonly<{
 	onBeforeInput?: React.FormEventHandler<HTMLInputElement>;
 	/** Callback invoked when the input receives focus */
 	onFocus?: React.FormEventHandler;
+	/** Callback invoked when the input loses focus */
+	onBlur?: React.FocusEventHandler;
 	/** Maximum number of characters allowed in the input */
 	maxLength?: number;
 	/** Input type. Use 'password' to mask the entered value. Defaults to 'text' */
@@ -62,6 +64,8 @@ type TextFieldProps = Readonly<{
 	 * focusable and selectable and the field keeps its regular appearance
 	 */
 	readOnly?: boolean;
+	/** Additional class name applied to the root container */
+	className?: string;
 }>;
 
 type TextFieldBeforeInputHandler = NonNullable<
@@ -89,9 +93,11 @@ const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
 			onKeyDown,
 			onInputChange,
 			onFocus,
+			onBlur,
 			maxLength,
 			type = 'text',
-			readOnly = false
+			readOnly = false,
+			className
 		},
 		ref
 	) {
@@ -105,7 +111,7 @@ const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
 
 		return (
 			<div
-				className={`${styles.container} ${direction === 'vertical' ? styles.vertical : styles.horizontal} ${fullWidth ? styles['full-width'] : undefined} ${inputVal ? '' : styles.empty} ${styles[size]}`}
+				className={`${styles.container} ${direction === 'vertical' ? styles.vertical : styles.horizontal} ${fullWidth ? styles['full-width'] : undefined} ${inputVal ? '' : styles.empty} ${styles[size]}${className ? ` ${className}` : ''}`}
 			>
 				{label && (
 					<div className={styles.labelContainer}>
@@ -139,6 +145,7 @@ const TextField = forwardRef<HTMLInputElement, TextFieldProps>(
 						onKeyUp={onKeyUp}
 						onKeyDown={onKeyDown}
 						onFocus={onFocus}
+						onBlur={onBlur}
 					>
 						{startSlot && <div slot='start'>{startSlot}</div>}
 						{endSlot && <div slot='end'>{endSlot}</div>}

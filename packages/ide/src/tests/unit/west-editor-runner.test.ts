@@ -13,7 +13,6 @@
  *
  */
 
-import { describe, it } from "mocha";
 import { expect } from "chai";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
@@ -115,6 +114,27 @@ describe("CommandRunner", function () {
     expect(result.stdout).to.equal("from-host");
   });
 
+  it("applies a command's own variables over the host's", async () => {
+    const result = await runner(undefined, {
+      WEST_TEST_VALUE: "from-host",
+    }).run(
+      process.execPath,
+      ["-e", "process.stdout.write(process.env.WEST_TEST_VALUE)"],
+      { cwd: os.tmpdir(), env: { WEST_TEST_VALUE: "from-command" } },
+    );
+
+    expect(result.stdout).to.equal("from-command");
+  });
+
+  it("gives the command no input, so one that waits for it ends at once", async () => {
+    const result = await runScript(
+      "process.stdin.on('end', () => process.stdout.write('eof')); process.stdin.resume()",
+      runner(2_000),
+    );
+
+    expect(result.stdout).to.equal("eof");
+  });
+
   it("passes arguments verbatim, tabs and braces included", async () => {
     const format = "{name}\t{path}";
     const result = await runner().run(
@@ -154,6 +174,22 @@ describe("CommandRunner", function () {
 
     expect(error.kind).to.equal("timeout");
     expect(error.stderr).to.equal("started");
+  });
+
+  it("lets one command run on its own timeout", async () => {
+    const error = await rejection(
+      runner(60_000).run(
+        process.execPath,
+        ["-e", "setTimeout(() => {}, 10000)"],
+        {
+          cwd: os.tmpdir(),
+          timeoutMs: 500,
+        },
+      ),
+    );
+
+    expect(error.kind).to.equal("timeout");
+    expect(error.message).to.contain("500 ms");
   });
 
   it("kills a command when cancelled", async () => {

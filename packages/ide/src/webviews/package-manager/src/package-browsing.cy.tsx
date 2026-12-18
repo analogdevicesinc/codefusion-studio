@@ -18,6 +18,8 @@ import {resetStore, store} from './state/store';
 import {
 	getPackageListRequest,
 	isLoggedInStatusType,
+	packageListRefreshingType,
+	packageManagerRemotesUpdatedType,
 	signInRequest
 } from '@constants/messages/package-manager-messages';
 import {sendMockMessage} from '../../common/test-utils/messenger-mock';
@@ -203,6 +205,382 @@ describe('Package manager - browsing', () => {
 
 			cy.dataTest('onboarding').should('not.exist');
 			cy.dataTest('package-card-test_pkg1').should('exist');
+		});
+
+		it('shows the refresh after a login until the new packages are listed', () => {
+			const pm = mockPackageManager({
+				entries: [entry('test_pkg1')],
+				loggedIn: false
+			});
+
+			mountPackageManager(<App />);
+			cy.dataTest('package-card-test_pkg1').should('exist');
+
+			// The login is announced at once; the new list comes later
+			cy.then(() => {
+				pm.hold(getPackageListRequest.method);
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'user-a',
+					generation: 1
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should(
+				'contain.text',
+				'Your package list is being refreshed, please stand by.'
+			);
+			cy.dataTest('onboarding-sign-in').should('not.exist');
+
+			cy.then(() => {
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: true,
+					authSignature: 'user-a',
+					generation: 1
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should('exist');
+
+			cy.then(() => {
+				pm.flush(getPackageListRequest.method);
+			});
+			cy.dataTest('onboarding').should('not.exist');
+			cy.dataTest('package-card-test_pkg1').should('exist');
+		});
+
+		it('shows the refresh after a logout, then the sign-in prompt', () => {
+			const pm = mockPackageManager({
+				entries: [entry('test_pkg1')],
+				loggedIn: true
+			});
+
+			mountPackageManager(<App />);
+			cy.dataTest('package-card-test_pkg1').should('exist');
+			cy.dataTest('onboarding').should('not.exist');
+
+			// The logout is announced at once; the new list comes later
+			cy.then(() => {
+				pm.hold(getPackageListRequest.method);
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'logged-out',
+					generation: 1
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should('be.visible');
+			cy.dataTest('onboarding-sign-in').should('not.exist');
+
+			cy.then(() => {
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: false,
+					authSignature: 'logged-out',
+					generation: 1
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should('exist');
+
+			cy.then(() => {
+				pm.flush(getPackageListRequest.method);
+			});
+			cy.dataTest('onboarding-refreshing').should('not.exist');
+			cy.dataTest('onboarding-sign-in').should('be.visible');
+		});
+
+		it('prompts again after a login and logout missed while hidden', () => {
+			const pm = mockPackageManager({
+				entries: [entry('test_pkg1')],
+				loggedIn: false
+			});
+
+			mountPackageManager(<App />);
+			cy.dataTest('onboarding-dismiss').click();
+			cy.dataTest('onboarding').should('not.exist');
+
+			// Shown again: the replay has the refresh and the latest status only
+			cy.then(() => {
+				pm.hold(getPackageListRequest.method);
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'logged-out',
+					generation: 2
+				});
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: false,
+					authSignature: 'logged-out',
+					generation: 2
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should('exist');
+
+			cy.then(() => {
+				pm.flush(getPackageListRequest.method);
+			});
+			cy.dataTest('onboarding-sign-in').should('be.visible');
+		});
+
+		it('announces the refresh to screen readers', () => {
+			const pm = mockPackageManager({
+				entries: [entry('test_pkg1')],
+				loggedIn: true
+			});
+
+			mountPackageManager(<App />);
+			cy.get('[role="status"]').should('exist').and('have.text', '');
+
+			cy.then(() => {
+				pm.hold(getPackageListRequest.method);
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'logged-out',
+					generation: 1
+				});
+			});
+			cy.get('[role="status"]').should('not.have.text', '');
+
+			cy.then(() => {
+				pm.flush(getPackageListRequest.method);
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: false,
+					authSignature: 'logged-out',
+					generation: 1
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should('not.exist');
+		});
+
+		it('keeps the refresh until the latest session is listed', () => {
+			const pm = mockPackageManager({
+				entries: [entry('test_pkg1')],
+				loggedIn: false
+			});
+
+			mountPackageManager(<App />);
+			cy.dataTest('package-card-test_pkg1').should('exist');
+
+			// Log in, then log out before the login's list has loaded
+			cy.then(() => {
+				pm.hold(getPackageListRequest.method);
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'user-a',
+					generation: 1
+				});
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: true,
+					authSignature: 'user-a',
+					generation: 1
+				});
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'logged-out',
+					generation: 2
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should('exist');
+
+			// The login's list does not end the logout's refresh
+			cy.then(() => {
+				pm.flush(getPackageListRequest.method);
+			});
+			cy.dataTest('package-card-test_pkg1').should('exist');
+			cy.dataTest('onboarding-refreshing').should('exist');
+
+			cy.then(() => {
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: false,
+					authSignature: 'logged-out',
+					generation: 2
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should('not.exist');
+			cy.dataTest('onboarding-sign-in').should('be.visible');
+		});
+
+		it('keeps the refresh through a login, logout and login of the same account', () => {
+			const pm = mockPackageManager({
+				entries: [entry('test_pkg1')],
+				loggedIn: false
+			});
+
+			mountPackageManager(<App />);
+			cy.dataTest('package-card-test_pkg1').should('exist');
+
+			// All three are announced before the first sync has finished
+			cy.then(() => {
+				pm.hold(getPackageListRequest.method);
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'user-a',
+					generation: 1
+				});
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'logged-out',
+					generation: 2
+				});
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'user-a',
+					generation: 3
+				});
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: true,
+					authSignature: 'user-a',
+					generation: 1
+				});
+			});
+
+			// The first login's list is for the same account, but not the last login
+			cy.then(() => {
+				pm.flush(getPackageListRequest.method);
+			});
+			cy.dataTest('package-card-test_pkg1').should('exist');
+			cy.dataTest('onboarding-refreshing').should('exist');
+
+			cy.then(() => {
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: false,
+					authSignature: 'logged-out',
+					generation: 2
+				});
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: true,
+					authSignature: 'user-a',
+					generation: 3
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should('not.exist');
+			cy.dataTest('package-card-test_pkg1').should('exist');
+		});
+
+		it('ends the refresh with the latest list when an older one answers first', () => {
+			const pm = mockPackageManager({
+				entries: [entry('test_pkg1')],
+				loggedIn: false
+			});
+
+			mountPackageManager(<App />);
+			cy.dataTest('package-card-test_pkg1').should('exist');
+
+			// A remotes change fetches the list again while the login's list loads
+			cy.then(() => {
+				pm.hold(getPackageListRequest.method);
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'user-a',
+					generation: 1
+				});
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: true,
+					authSignature: 'user-a',
+					generation: 1
+				});
+				sendMockMessage(
+					packageManagerRemotesUpdatedType.method,
+					undefined
+				);
+			});
+			cy.then(() => {
+				expect(pm.callCount(getPackageListRequest.method)).to.equal(
+					3
+				);
+			});
+
+			// The login's own list is stale by now: it must not end the refresh
+			cy.then(() => {
+				pm.release(getPackageListRequest.method, 0);
+			});
+			cy.dataTest('onboarding-refreshing').should('exist');
+
+			cy.then(() => {
+				pm.release(getPackageListRequest.method, 1);
+			});
+			cy.dataTest('onboarding-refreshing').should('not.exist');
+			cy.dataTest('package-card-test_pkg1').should('exist');
+		});
+
+		it('ends the refresh with the latest list when it answers first', () => {
+			const pm = mockPackageManager({
+				entries: [entry('test_pkg1')],
+				loggedIn: false
+			});
+
+			mountPackageManager(<App />);
+			cy.dataTest('package-card-test_pkg1').should('exist');
+
+			cy.then(() => {
+				pm.hold(getPackageListRequest.method);
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'user-a',
+					generation: 1
+				});
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: true,
+					authSignature: 'user-a',
+					generation: 1
+				});
+				sendMockMessage(
+					packageManagerRemotesUpdatedType.method,
+					undefined
+				);
+			});
+
+			// The latest list is shown: the stale one is not waited for
+			cy.then(() => {
+				pm.release(getPackageListRequest.method, 1);
+			});
+			cy.wrap(null).should(() => {
+				expect(
+					store.getState().packagesReducer.packageListLoading
+				).to.equal(false);
+			});
+			cy.dataTest('onboarding-refreshing').should('not.exist');
+			cy.dataTest('package-card-test_pkg1').should('exist');
+
+			cy.then(() => {
+				pm.release(getPackageListRequest.method, 0);
+			});
+			cy.dataTest('onboarding-refreshing').should('not.exist');
+		});
+
+		it('shows the refresh after a dismissal, and the prompt again after a logout', () => {
+			const pm = mockPackageManager({
+				entries: [entry('test_pkg1')],
+				loggedIn: false
+			});
+
+			mountPackageManager(<App />);
+			cy.dataTest('onboarding-dismiss').click();
+			cy.dataTest('onboarding').should('not.exist');
+
+			cy.then(() => {
+				pm.hold(getPackageListRequest.method);
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'user-a',
+					generation: 1
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should('be.visible');
+			cy.dataTest('onboarding-dismiss').should('not.exist');
+
+			cy.then(() => {
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: true,
+					authSignature: 'user-a',
+					generation: 1
+				});
+				pm.flush(getPackageListRequest.method);
+			});
+			cy.dataTest('onboarding').should('not.exist');
+
+			// The login ended the dismissal, so the logout ends on the prompt
+			cy.then(() => {
+				pm.hold(getPackageListRequest.method);
+				sendMockMessage(packageListRefreshingType.method, {
+					authSignature: 'logged-out',
+					generation: 2
+				});
+			});
+			cy.dataTest('onboarding-refreshing').should('be.visible');
+			cy.then(() => {
+				sendMockMessage(isLoggedInStatusType.method, {
+					loggedIn: false,
+					authSignature: 'logged-out',
+					generation: 2
+				});
+				pm.flush(getPackageListRequest.method);
+			});
+			cy.dataTest('onboarding-refreshing').should('not.exist');
+			cy.dataTest('onboarding-sign-in').should('be.visible');
 		});
 
 		it('pins one sign-in prompt above both tabs and keeps it dismissed across them', () => {

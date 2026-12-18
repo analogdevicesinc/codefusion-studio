@@ -618,7 +618,7 @@ export async function getSourceConfigDetails(
     sourceStreamPriority(source),
   );
   const sourceStreamPriorityValue =
-    await sourceStreamPriorityElement.getAttribute("current-value");
+    (await sourceStreamPriorityElement.getAttribute("current-value")) ?? "";
 
   // Source Alias
   const sourceAliasElements = await view.findWebElements(
@@ -629,7 +629,7 @@ export async function getSourceConfigDetails(
     (await sourceAliasElements[0].isDisplayed())
   ) {
     sourceStreamAliasValue =
-      await sourceAliasElements[0].getAttribute("current-value");
+      (await sourceAliasElements[0].getAttribute("current-value")) ?? undefined;
   }
 
   // Source Window Interrupt
@@ -641,7 +641,8 @@ export async function getSourceConfigDetails(
     (await sourceWindowInterruptElements[0].isDisplayed())
   ) {
     sourceStreamWindowInterruptValue =
-      await sourceWindowInterruptElements[0].getAttribute("data-checked");
+      (await sourceWindowInterruptElements[0].getAttribute("data-checked")) ??
+      undefined;
   }
 
   // Source Window Size
@@ -654,7 +655,9 @@ export async function getSourceConfigDetails(
       (await sourceWindowSizeInputElements[0].isDisplayed())
     ) {
       sourceStreamWindowSizeValue =
-        await sourceWindowSizeInputElements[0].getAttribute("current-value");
+        (await sourceWindowSizeInputElements[0].getAttribute(
+          "current-value",
+        )) ?? undefined;
     }
 
     // Source Interrupt Priority
@@ -666,7 +669,9 @@ export async function getSourceConfigDetails(
       (await sourceInterruptPriorityElement[0].isDisplayed())
     ) {
       sourceInterruptPriorityValue =
-        await sourceInterruptPriorityElement[0].getAttribute("current-value");
+        (await sourceInterruptPriorityElement[0].getAttribute(
+          "current-value",
+        )) ?? undefined;
     }
 
     // Source Interrupt Line
@@ -678,9 +683,9 @@ export async function getSourceConfigDetails(
       (await sourceInterruptLineDropdownElement[0].isDisplayed())
     ) {
       sourceInterruptLineValue =
-        await sourceInterruptLineDropdownElement[0].getAttribute(
+        (await sourceInterruptLineDropdownElement[0].getAttribute(
           "current-value",
-        );
+        )) ?? undefined;
     }
   }
 
@@ -729,7 +734,8 @@ export async function getDestinationConfigDetails(
     destinationStreamPriorityElement,
   );
   const destinationStreamPriorityValue =
-    await destinationStreamPriorityElement.getAttribute("current-value");
+    (await destinationStreamPriorityElement.getAttribute("current-value")) ??
+    "";
 
   // Destination Alias
   const destinationAliasElements = await view.findWebElements(
@@ -740,7 +746,8 @@ export async function getDestinationConfigDetails(
     (await destinationAliasElements[0].isDisplayed())
   ) {
     destinationStreamAliasValue =
-      await destinationAliasElements[0].getAttribute("current-value");
+      (await destinationAliasElements[0].getAttribute("current-value")) ??
+      undefined;
   }
 
   // Destination Buffer Interrupt
@@ -752,7 +759,9 @@ export async function getDestinationConfigDetails(
     (await destinationBufferInterruptElements[0].isDisplayed())
   ) {
     destinationStreamBufferInterruptValue =
-      await destinationBufferInterruptElements[0].getAttribute("data-checked");
+      (await destinationBufferInterruptElements[0].getAttribute(
+        "data-checked",
+      )) ?? undefined;
   }
 
   // Destination Buffer Size
@@ -765,9 +774,9 @@ export async function getDestinationConfigDetails(
       (await destinationBufferSizeInputElements[0].isDisplayed())
     ) {
       destinationStreamBufferSizeValue =
-        await destinationBufferSizeInputElements[0].getAttribute(
+        (await destinationBufferSizeInputElements[0].getAttribute(
           "current-value",
-        );
+        )) ?? undefined;
     }
   }
 
@@ -780,7 +789,9 @@ export async function getDestinationConfigDetails(
     (await destinationWindowInterruptElements[0].isDisplayed())
   ) {
     destinationStreamWindowInterruptValue =
-      await destinationWindowInterruptElements[0].getAttribute("data-checked");
+      (await destinationWindowInterruptElements[0].getAttribute(
+        "data-checked",
+      )) ?? undefined;
   }
 
   // Destination Window Size
@@ -793,9 +804,9 @@ export async function getDestinationConfigDetails(
       (await destinationWindowSizeInputElements[0].isDisplayed())
     ) {
       destinationStreamWindowSizeValue =
-        await destinationWindowSizeInputElements[0].getAttribute(
+        (await destinationWindowSizeInputElements[0].getAttribute(
           "current-value",
-        );
+        )) ?? undefined;
     }
 
     // Destination Interrupt Priority
@@ -807,9 +818,9 @@ export async function getDestinationConfigDetails(
       (await destinationInterruptPriorityElement[0].isDisplayed())
     ) {
       destinationInterruptPriorityValue =
-        await destinationInterruptPriorityElement[0].getAttribute(
+        (await destinationInterruptPriorityElement[0].getAttribute(
           "current-value",
-        );
+        )) ?? undefined;
     }
 
     // Destination Interrupt Line
@@ -821,9 +832,9 @@ export async function getDestinationConfigDetails(
       (await destinationInterruptLineDropdownElement[0].isDisplayed())
     ) {
       destinationInterruptLineValue =
-        await destinationInterruptLineDropdownElement[0].getAttribute(
+        (await destinationInterruptLineDropdownElement[0].getAttribute(
           "current-value",
-        );
+        )) ?? undefined;
     }
   }
 

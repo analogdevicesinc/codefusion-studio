@@ -203,6 +203,15 @@ export type WestProjectStatus =
   | "untracked-files"
   | "disabled";
 
+/**
+ * How to settle a project whose checkout and manifest differ: write the
+ * checked-out commit into the manifest, or check out what the manifest names.
+ */
+export type WestProjectResolution = "update-manifest" | "update-project";
+
+/** Why each project a resolution could not settle failed, by project name. */
+export type WestProjectResolutionFailures = Record<string, string>;
+
 /** Why the West engine could not answer. */
 export type WestEngineErrorKind =
   | "not-installed"
@@ -232,3 +241,10 @@ export type WestYamlProblem = {
   start: number;
   end: number;
 };
+
+/**
+ * Whether the West Editor may change the open manifest. A manifest outside the
+ * VS Code workspace is read-only until the user unlocks it; `package` stays
+ * read-only and covers installed packages and the tool search folders.
+ */
+export type WestEditorAccess = "editable" | "outside-workspace" | "package";

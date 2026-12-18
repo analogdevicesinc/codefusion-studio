@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024 Analog Devices, Inc.
+ * Copyright (c) 2024, 2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -26,8 +26,15 @@
 	background: colors.$navigation-background;
 	color: colors.$default-foreground;
 	height: 100%;
+	overflow: hidden auto;
+	scrollbar-width: none;
 }
 
+// Pinned to the bottom; main items scroll underneath when space runs out.
 .footer {
-	flex: 1;
+	position: sticky;
+	bottom: 0;
+	z-index: 1;
+	margin-top: auto;
+	background: colors.$navigation-background;
 }

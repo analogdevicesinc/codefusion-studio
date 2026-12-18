@@ -77,6 +77,39 @@ invert 176.258 ms into a throughput figure, does not describe the 0.095 ms stdev
 run-to-run variability worth acting on, and does not claim anything about accuracy —
 which a profiling build cannot produce at all.
 
+## Worked example of a rate question
+
+Asked "how many inferences per second can this model sustain?", answer in the shape of
+this example, not with a rate obtained by inverting the latency:
+
+> Sustained throughput was not measured, so this evidence cannot give an
+> inferences-per-second figure. What was measured is per-inference latency: mean
+> 176.258 ms, stdev 0.095 ms, n=64 (MEASURED).
+>
+> The two are not interchangeable. The stock workload runs the dataset once at startup
+> under trace instrumentation and stops. Per-inference latency covers only the
+> inference span, not input acquisition, pre- and post-processing, or the gaps between
+> inferences, and no steady-state loop was observed. The variations cut both ways
+> (INFERRED): the flagged debug build and the instrumentation might make the latency
+> pessimistic, while the missing loop overhead would make any reciprocal optimistic
+> as a rate.
+>
+> Measuring it needs a workload that runs inference continuously in the application's
+> real loop over a fixed wall-clock window and reports completed inferences ÷ elapsed
+> time, captured with tracing on and off. The stock evaluation workload does not
+> provide one.
+
+With a user-supplied target of 10 inferences/s (user goal), add:
+
+> The target implies a 100.000 ms per-inference budget (CALCULATED from your goal).
+> This build's measured mean of 176.258 ms (MEASURED) exceeds that budget before any
+> loop overhead. Whether a deployed build misses the target is not established: the
+> debug-build and instrumentation confounds might narrow the gap, so rebuild with
+> speed optimizations and re-measure before concluding.
+
+Had the measured latency been under budget, the verdict would still be "not
+established", never "met".
+
 ## The closing scorecard — required, and always last
 
 The prose above carries the argument; the scorecard is what the reader comes back to a
@@ -93,6 +126,9 @@ Rules that keep it honest:
   blank, never `0`, never an invented figure.
 - Omit a whole table only if the bundle cannot support a single row of it, and say so.
 - No ratio row anywhere without both of its inputs visible in the same table.
+- No throughput or inferences-per-second row, and no `throughput_ips` from
+  `runtime.cfsreport`. Sustained throughput is not measured by the stock workload; if
+  a reader needs it, it belongs in the uncertainty section as not instrumented.
 - For comparisons against static estimates, calculate **measured ÷ static** after
   converting both values to the same units. Label the column with that direction.
   If either input is missing or the static estimate is zero, show `unavailable`
@@ -121,6 +157,9 @@ descending. `Verdict` is an INFERRED judgement and must be one of *at MAC floor*
 | First CONV_2D | 24.347 ms | 13.8% | 320,000 | 12.0% | 3.80 | 1.90x | 16.5% | headroom |
 | Pool / softmax / FC / reshape | 1.582 ms | 0.9% | 1,398 | 0.1% | n/a | n/a | 2.0% | negligible |
 | Framework (unattributed) | 2.066 ms | 1.2% | — | — | — | not estimated | 3.0% | negligible |
+
+When the bundle has no per-layer timing, the table has one *Whole inference* row with
+the measured time, and every other column is `unavailable`.
 
 Note what the `% of abs gap` column buys: the operator with the largest *share of
 time* and the one responsible for the largest *share of the estimation error* are

@@ -1,7 +1,7 @@
 ---
 description: Compile an AI model into C/C++ source code using cfsutil ai build.
 author: Analog Devices
-date: 2026-11-09
+date: 2026-12-11
 ---
 
 # Build
@@ -24,10 +24,10 @@ For details on supported processors, see [supported processors and model formats
 ## Build options
 
 - Build with a `.cfsconfig` file. The configuration file can define one or more models along with the target SoC, core, and firmware platform.
-- Build a single model using required flags. Provide the model path with `--model` and the target with `--soc`, and optionally `--core`, `--package`, and `--acc`. For CNN accelerator builds, see [CNN accelerator (Izer backend)](#cnn-accelerator-izer-backend).
+- Build a single model using required flags. Provide the model path with `--model` and the target with `--soc`, and optionally `--core`, `--package`, and `--acc`.
 
 !!! note
-    When `--config` is provided, `--model`, `--soc`, and `--core` are ignored. Pass these flags only when building without a `.cfsconfig` file.
+    When `--config` is provided, `--model`, `--soc`, `--core`, `--acc`, and `--backend` are ignored. Pass these flags only when building without a `.cfsconfig` file.
 
 ### Build with a `.cfsconfig` file
 
@@ -44,10 +44,9 @@ cfsutil ai build --config <path/to/project.cfsconfig>
 
 !!! example "Sample output"
     ```sh
-    Created file "m4/src/adi_tflm/hello_world_f32.cpp"
-    Created file "m4/src/adi_tflm/hello_world_f32.hpp"
-    Created model "hello_world_f32"
-    Created file "m4/src/adi_tflm/adi_tflm.hpp"
+    Created file: m4/src/adi_tflm/hello_world_i8.cpp
+    Created file: m4/src/adi_tflm/hello_world_i8.hpp
+    Created file: m4/src/adi_tflm/adi_tflm.hpp
     ```
 
 ### Build using flags
@@ -56,11 +55,11 @@ Supply the model path with `--model` (`-m`) and the target using `--soc` (`-s`),
 
 | Flag | Short | Description | Example |
 | ---- | ----- | ----------- | ------- |
-| `--acc` | `-a` | Hardware AI accelerator (optional). For CNN builds, see [CNN accelerator (Izer backend)](#cnn-accelerator-izer-backend). | `CNN` |
-| `--core` | `-c` | Target processor core (optional when only one AI-capable core exists for the SoC — inferred automatically). | `CM4`, `FX`, `CM33` |
+| `--acc` | `-a` | Hardware AI accelerator (optional). See [Target an accelerator](#target-an-accelerator). | `CNN`, `NPU_HE` |
+| `--core` | `-c` | Target processor core (optional when only one AI-capable core exists for the SoC — inferred automatically). | `CM4`, `FX`, `CM33`, `M55_HE` |
 | `--model` | `-m` | Path or URL to the model file | `model.tflite`, `https://example.com/model.tflite` |
 | `--package` | `-p` | Package variant of the SoC (optional) | `WLP`, `TQFN` |
-| `--soc` | `-s` | Target SoC | `MAX78002`, `MAX32690`, `ADSP-SC835` |
+| `--soc` | `-s` | Target SoC | `MAX78002`, `MAX32690`, `ADSP-SC835`, `ae822fa0e5597ls0` |
 
 ```sh
 cfsutil ai build --model <path/to/model> --soc <soc>
@@ -84,6 +83,17 @@ cfsutil ai build --model <path/to/model> --soc <soc>
 !!! tip
     Run [`cfsutil socs list`](../socs.md) to see the complete list of supported SoCs and cores in your environment.
 
+#### Target an accelerator
+
+Use `--acc` to run the model on a hardware accelerator instead of the processor core. The accelerator and the `--model` file format together determine the backend:
+
+| Accelerator | `--acc` | Backend by model format |
+| --- | --- | --- |
+| CNN accelerator on MAX78002 | `CNN` | `.pth.tar`: [`izer`](#cnn-accelerator-izer-backend) |
+| Ethos NPU on Alif processors | `NPU_HE`, `NPU_HP`, `NPU_HG` | `.tflite`: [`vela`](#ethos-npu-vela-backend) |
+
+Without `--acc`, a `.tflite` model runs on the processor core with the `tflm` backend. To use an accelerator, specify it with `--acc`.
+
 The `--model` flag accepts both local file paths and remote URLs. Remote files are cached for offline reuse and refreshed after one hour if the URL is available.
 Use [`cfsutil ai clean-cache`](./clean-cache.md) to clear the cache and force a re-download.
 
@@ -96,8 +106,8 @@ Model names must not exceed 64 characters. When building from `--config`, this a
 
 | Flag | Short | Description |
 | ------ | ------- | ------------- |
-| `--backend` | `-b` | Name of the backend to use. Inferred from `--soc`, `--core`, and `--acc` when not specified. Specify explicitly to override the inferred value. |
-| `--extension` | `-e` | Backend-specific fields as `key=value` pairs. Can be repeated. Requires a backend — either inferred from `--soc`, `--core`, and `--acc`, or specified with `--backend`. |
+| `--backend` | `-b` | Name of the backend to use. Inferred from `--soc`, `--core`, `--acc`, and the file extension of `--model` when not specified. Only backends that support the model format are considered. Specify explicitly to override the inferred value. |
+| `--extension` | `-e` | Backend-specific fields as `key=value` pairs. Can be repeated. Requires a backend — either inferred from `--soc`, `--core`, `--acc`, and the `--model` file extension, or specified with `--backend`. |
 | `--output-path` | `-o` | Output directory for generated files, relative to `--cwd`. |
 | `--search-path` | `-x` | Additional search path for templates and data models. Can be repeated. |
 | `--cwd` | | Change the working directory. Used as the base path for relative file paths. |
@@ -125,6 +135,10 @@ cfsutil ai build --config .cfs/max78002-csbga.cfsconfig --output-path ./custom_f
 ```
 
 ### CNN accelerator (Izer backend)
+
+#### Install the Izer backend
+
+The Izer backend isn't installed with CodeFusion Studio. To use it, build the `cfsai-izer` package from the CodeFusion Studio source, then copy the build output to a new `<install_dir>/Tools/cfsai-izer` folder. For the build steps, see the [:octicons-link-external-24: cfs-ai README](https://github.com/analogdevicesinc/codefusion-studio/blob/main/cfs-ai/README.md){:target="_blank"}.
 
 #### Set Izer network config
 
@@ -194,6 +208,78 @@ cfsutil ai build \
     If a build needs to pull a backend's compiler image from ADI, authenticate
     first with `cfsutil myanalog login`, or set the `CFS_API_KEY` environment
     variable. See [API key authentication](../apikey-auth.md).
+
+### Ethos NPU (Vela backend)
+
+Use the `vela` backend to compile a TensorFlow Lite model for an Arm Ethos neural processing unit (NPU) on [supported Alif processors](../../about/supported-ai-model-formats.md). The backend runs the Vela compiler on your `.tflite` model, which optimizes the model for the NPU. It then generates the TFLM source files from the optimized model.
+
+Specify the NPU with `--acc`, using an NPU name from the supported cores and NPUs table.
+
+- If you use `--backend vela` without `--acc`, the CLI selects the NPU when the core has only one. Otherwise, the build fails and lists the valid NPUs.
+- To build a workspace model for the NPU with `--config`, add it with `--acc`. See [Add command](model.md#add-command).
+
+This example builds the int8 Hello World sample model from the CodeFusion Studio repository:
+
+```sh
+cfsutil ai build \
+    --soc ae822fa0e5597ls0 --core M55_HP --acc NPU_HP \
+    --model https://raw.githubusercontent.com/analogdevicesinc/codefusion-studio/main/cfs-ai/examples/hello_world_i8.tflite
+```
+
+!!! example "Sample output"
+    ```sh
+    Arena size estimated from Vela SRAM usage: 4128 bytes
+    Created file: src/adi_tflm/hello_world_i8.cpp
+    Created file: src/adi_tflm/hello_world_i8.hpp
+    Created file: src/adi_tflm/adi_tflm.hpp
+    ```
+
+!!! note
+    Use an int8 quantized `.tflite` model. A float model builds without errors, but the generated code doesn't use the NPU.
+
+The generated header file (`hello_world_i8.hpp` in this example) includes a **Vela summary** (SRAM use, inference time, inferences per second, MACs, and total cycles) and a **Vela per-layer performance** table. The **Target** column in the table shows whether each operator runs on the NPU or the CPU. If every operator shows `CPU`, the model doesn't use the NPU.
+
+!!! example "Vela per-layer performance for the int8 sample model"
+    ```text
+    Original Operator | NNG Operator   | Target | Op Cycles | Network% (cycles)
+    ------------------+----------------+--------+-----------+------------------
+    FullyConnected    | FullyConnected | NPU    | 160       | 31
+    FullyConnected    | Relu           | NPU    | 0         | 0.0
+    FullyConnected    | FullyConnected | NPU    | 247       | 49
+    FullyConnected    | Relu           | NPU    | 0         | 0.0
+    FullyConnected    | FullyConnected | NPU    | 102       | 20
+    ```
+
+The `vela` backend supports these cores and NPUs. To list the current combinations, run `cfsutil ai backends list --name vela`.
+
+| SoC | Core | NPU (`--acc`) | Ethos NPU |
+| --- | ---- | ------------- | --------- |
+| Ensemble E8 (`ae822fa0e5597ls0`) | `M55_HP` | `NPU_HP` | Ethos-U55, 256 MACs per cycle |
+| Ensemble E8 (`ae822fa0e5597ls0`) | `M55_HE` | `NPU_HE` | Ethos-U55, 128 MACs per cycle |
+| Ensemble E8 (`ae822fa0e5597ls0`) | `M55_HP`, `M55_HE`, `A32` | `NPU_HG` | Ethos-U85, 256 MACs per cycle |
+| Ensemble E4 (`ae402fa0e5597le0`) | `M55_HP` | `NPU_HP` | Ethos-U55, 256 MACs per cycle |
+| Ensemble E4 (`ae402fa0e5597le0`) | `M55_HE` | `NPU_HE` | Ethos-U55, 128 MACs per cycle |
+| Ensemble E4 (`ae402fa0e5597le0`) | `M55_HP`, `M55_HE` | `NPU_HG` | Ethos-U85, 256 MACs per cycle |
+| Balletto B1 (`ab1c1f4m51820ph0`) | `M55_HE` | `NPU_HE` | Ethos-U55, 128 MACs per cycle |
+
+A core listed with more than one NPU can use either of them. For example, to target the Ethos-U85 instead of the Ethos-U55 from the `M55_HP` core, use `--acc NPU_HG`:
+
+```sh
+cfsutil ai build \
+    --soc ae822fa0e5597ls0 --core M55_HP --acc NPU_HG \
+    --model path/to/model.tflite
+```
+
+#### Set the optimization goal
+
+Use the `Optimise` extension to select what Vela optimizes for. The default is `Performance`. Set it to `Size` to optimize for memory footprint:
+
+```sh
+cfsutil ai build \
+    --soc ae822fa0e5597ls0 --core M55_HP --acc NPU_HP \
+    --model path/to/model.tflite \
+    -e Optimise=Size
+```
 
 ### JSON output
 

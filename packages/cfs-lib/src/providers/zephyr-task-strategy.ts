@@ -41,7 +41,10 @@ export class ZephyrTaskStrategy implements TaskDiscoveryStrategy {
 	detectsWorkspace(workspacePath: string): boolean {
 		// Check for prj.conf (primary Zephyr project marker)
 		const prjConfPath = path.join(workspacePath, "prj.conf");
-		if (fs.existsSync(prjConfPath)) {
+		// Note that ADI SDK projects also use prj.conf. But they have LD scripts, which
+		// Zephyr projects don't.
+		const memoryLdPath = path.join(workspacePath, "linker/memory.ld");
+		if (fs.existsSync(prjConfPath) && !fs.existsSync(memoryLdPath)) {
 			return true;
 		}
 

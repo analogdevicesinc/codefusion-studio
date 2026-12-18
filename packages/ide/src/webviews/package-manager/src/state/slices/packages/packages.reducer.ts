@@ -176,6 +176,8 @@ type PackagesState = {
 
 	noSelectionError: boolean;
 	isLoggedIn: boolean;
+	/** Set on login or logout until the new session's package list has loaded. */
+	isRefreshingSession: boolean;
 	packageListLoading: boolean;
 	/** Package list-level error. */
 	error?: string;
@@ -296,6 +298,7 @@ const packagesInitialState: PackagesState = {
 
 	noSelectionError: false,
 	isLoggedIn: true,
+	isRefreshingSession: false,
 	packageListLoading: true,
 	error: undefined,
 	packageListRequestId: undefined,
@@ -601,6 +604,9 @@ const packagesSlice = createSlice({
 		},
 		setIsLoggedIn(state, action: PayloadAction<boolean>) {
 			state.isLoggedIn = action.payload;
+		},
+		setIsRefreshingSession(state, action: PayloadAction<boolean>) {
+			state.isRefreshingSession = action.payload;
 		}
 	},
 	extraReducers(builder) {
@@ -953,6 +959,7 @@ export const {
 	setPage,
 	setPageSize,
 	setIsLoggedIn,
+	setIsRefreshingSession,
 	clearFilters
 } = packagesSlice.actions;
 export const packagesReducer = packagesSlice.reducer;

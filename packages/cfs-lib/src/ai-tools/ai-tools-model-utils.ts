@@ -103,7 +103,7 @@ export function getValidationMode(
 		return undefined;
 	}
 
-	return EXPECTED_OUTPUT_METRICS.has(String(metric))
+	return EXPECTED_OUTPUT_METRICS.has(String(metric).toLowerCase())
 		? "expected"
 		: "label";
 }

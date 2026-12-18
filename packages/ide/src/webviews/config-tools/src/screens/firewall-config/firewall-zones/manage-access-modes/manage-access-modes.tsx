@@ -33,7 +33,8 @@ import {
 	FIREWALL_ZONE_ACCESS_MODE_BADGE_APPEARANCE,
 	FIREWALL_ZONE_ACCESS_MODE_IDS,
 	FIREWALL_ZONE_ACCESS_MODE_LABELS,
-	getFirewallZoneAccessMode
+	getFirewallZoneAccessMode,
+	getFirewallZoneAccessModeLabel
 } from '../constants';
 import styles from './manage-access-modes.module.scss';
 
@@ -148,7 +149,8 @@ function ManageAccessModes() {
 										handleToggleMode(id);
 									}}
 								>
-									{l10n?.accessModes?.[id]}
+									{getFirewallZoneAccessModeLabel(id) ??
+										l10n?.accessModes?.[id]}
 								</CheckBox>
 							))}
 						</div>

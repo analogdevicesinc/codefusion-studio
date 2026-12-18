@@ -160,21 +160,16 @@ const gasketsSlice = createSlice({
 				state.GasketBufferSizes[payload?.Source?.Gasket ?? '']
 					?.OutputBufferSizeChoices ?? [];
 
-			/* TO DO: implement this for multiple destinations
-				const destinationSizeChoices =
-					state.GasketBufferSizes[
-						payload?.Destinations?.[0]?.Gasket ?? ''
-					]?.InputBufferSizeChoices ?? []; */
-
 			const defaultSourceOptions = {
 				Gasket: payload?.Source?.Gasket ?? '',
 				Index: payload?.Source?.Index ?? 0,
 				BufferAddress: payload?.Source?.BufferAddress ?? 0,
 				Config: payload?.Source?.Config ?? {},
-				BufferSize:
-					sourceSizeChoices.length === 1
-						? sourceSizeChoices[0]
-						: (payload?.Source?.BufferSize ?? 0)
+				BufferSize: sourceSizeChoices.includes(
+					payload?.Source?.BufferSize ?? 0
+				)
+					? (payload?.Source?.BufferSize ?? 0)
+					: (sourceSizeChoices[0] ?? payload?.Source?.BufferSize ?? 0)
 			};
 			const emptyDestinationOptions = {
 				Gasket: '',
@@ -184,10 +179,21 @@ const gasketsSlice = createSlice({
 				BufferSize: 0
 			};
 
-			const destinations = (payload?.Destinations ?? [])?.map(d => ({
-				...emptyDestinationOptions,
-				...d
-			}));
+			const destinations = (payload?.Destinations ?? []).map(d => {
+				const destinationSizeChoices =
+					state.GasketBufferSizes[d.Gasket]?.InputBufferSizeChoices ??
+					[];
+
+				return {
+					...emptyDestinationOptions,
+					...d,
+					BufferSize: destinationSizeChoices.includes(
+						d.BufferSize ?? 0
+					)
+						? (d.BufferSize ?? 0)
+						: (destinationSizeChoices[0] ?? d.BufferSize ?? 0)
+				};
+			});
 
 			const stream = {
 				StreamId: payload?.StreamId ?? -1,

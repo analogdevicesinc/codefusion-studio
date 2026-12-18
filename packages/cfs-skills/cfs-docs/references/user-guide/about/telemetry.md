@@ -165,7 +165,7 @@ The following example shows telemetry data sent as part of workspace creation. T
                         "firmwarePlatform": "msdk"
                     }
                 ],
-                "cfsVersion": "2.4.0",
+                "cfsVersion": "2.5.0",
                 "vscodeVersion": "1.101.0",
                 "userId": "<USER_ID>",
                 "userType": "External",

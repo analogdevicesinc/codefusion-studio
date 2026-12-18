@@ -98,21 +98,25 @@ export async function inferBackendFromFlags(
     acc?: string;
     soc?: string;
     package?: string;
+    model?: string;
   },
   dataModel: CfsSocDataModel
 ): Promise<string | undefined> {
   return (
     flags.backend ??
     (
-      await aiPlugin.getBackendFromTarget({
-        Core: flags.core,
-        Accelerator: flags.acc,
-        Soc: flags.soc,
-        Package: flags.package,
-        Family: dataModel?.Cores.find((core) =>
-          caseInsensitiveCompare(core.Id, flags.core)
-        )?.Family
-      })
+      await aiPlugin.getBackendFromTarget(
+        {
+          Core: flags.core,
+          Accelerator: flags.acc,
+          Soc: flags.soc,
+          Package: flags.package,
+          Family: dataModel?.Cores.find((core) =>
+            caseInsensitiveCompare(core.Id, flags.core)
+          )?.Family
+        },
+        flags.model
+      )
     )?.Name
   );
 }

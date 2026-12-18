@@ -13,7 +13,7 @@
  *
  */
 
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import {
 	CheckBox,
 	DropDown,
@@ -25,10 +25,13 @@ import type {
 	SlotSizeUnit
 } from '../../../../../types/application-packages';
 import {
+	checkContainerCapacity,
+	formatContainerCapacityMessage,
 	validateHeaderSize,
 	validateSlotCapacity,
 	validateSlotSize
 } from '../../../../../utils/application-package-validation';
+import {useActiveApplicationPackage} from '../../../../../state/slices/application-packages/applicationPackages.selector';
 import {
 	computeSlotSizeChange,
 	computeSlotUnitChange,
@@ -50,6 +53,20 @@ type ImageSizeProps = Readonly<{
 function ImageSize({currentImage, onUpdateImage}: ImageSizeProps) {
 	const l10n: TLocaleContext | undefined =
 		useLocaleContext()?.mcubootConfig?.applicationPackage?.image;
+	const packageL10n: TLocaleContext | undefined =
+		useLocaleContext()?.mcubootConfig?.applicationPackage;
+	const activePackage = useActiveApplicationPackage();
+
+	const containerCapacityError = useMemo(() => {
+		const result = checkContainerCapacity(activePackage?.images);
+
+		return result
+			? formatContainerCapacityMessage(
+					result,
+					packageL10n?.containerCapacity
+				)
+			: undefined;
+	}, [activePackage?.images, packageL10n?.containerCapacity]);
 
 	const [headerSizeError, setHeaderSizeError] = useState<
 		string | undefined
@@ -213,7 +230,7 @@ function ImageSize({currentImage, onUpdateImage}: ImageSizeProps) {
 							step={1}
 							min={0}
 							allowNegative={false}
-							error={slotSizeError}
+							error={slotSizeError ?? containerCapacityError}
 							dataTest={`image:${currentImage.name}-slot-size`}
 							onValueChange={handleSlotSizeChange}
 						/>

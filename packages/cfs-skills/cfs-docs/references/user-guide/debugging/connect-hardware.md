@@ -1,7 +1,7 @@
 ---
 description: Physical hardware connections for debugging, profiling, and serial communication
 author: Analog Devices
-date: 2026-10-21
+date: 2026-12-04
 # Note: This page is linked from AI Hardware Profiling UI (ModelInstructions.tsx lines 83, 95)
 ---
 
@@ -11,11 +11,12 @@ This guide shows how to physically connect debuggers and serial cables to Analog
 
 ## Before you start
 
-Install the appropriate drivers for your debug probe:
+Install the appropriate drivers for your debug probe and board:
 
 - [Install Segger J-Link drivers](debug-drivers/install-jlink-drivers.md) (for J-Link debuggers)
 - [Install ICE drivers](debug-drivers/install-ice-drivers.md) (for SHARC-FX ICE debuggers)
 - [Install Olimex drivers](debug-drivers/install-olimex-drivers.md) (for Olimex JTAG probes)
+- [Install CP210x USB to UART drivers](debug-drivers/install-cp210x-drivers.md) (for SHARC-FX serial output)
 
 Use a data-capable USB cable — some cables are charge-only and won't let your computer recognize the debugger or board, which can cause flashing to fail.
 
@@ -111,6 +112,64 @@ The numbered labels in the diagram below correspond to the physical connections 
 !!! note "Advanced: External debugger"
     For advanced debugging scenarios, you can connect an external J-Link to **J3** (10-pin SWD header). If you experience conflicts with multiple debuggers, you can disable the on-board J-Link by removing the shunt on **JP6**. For details, see [Troubleshooting](troubleshooting.md#max32657-and-max32658-configure-for-an-external-j-link).
 
+### Alif Ensemble E8 (DK-E8)
+
+**Debug connection:**
+
+- **On-board J-Link debugger** (J-Link On-Board E1) through the USB-C connector labeled **PRG USB**
+
+**RTT output:**
+
+Most Zephyr examples send console output over SEGGER Real-Time Transfer (RTT) through the on-board J-Link, so you don't need a serial port. When using RTT, leave **SW4** set to **SE**. See [RTT output](debug-interface.md#rtt-output).
+
+**UART output:**
+
+Examples that use a UART, such as UART Echo, send console output through the on-board USB-to-UART adapter. The adapter and debugger share the **PRG USB** connection, so you don't need a separate adapter or cable.
+
+**SW4** selects which UART connects to the adapter. The default position, **SE**, connects to the Secure Enclave UART, which the Alif Security Toolkit uses. For UART output, set **SW4** to **U2** (UART2) for the M55_HE core or **U4** (UART4) for the M55_HP core.
+
+**Setup:**
+
+1. With the board unpowered, check that the configuration jumpers are in their default positions: **JP5** on pins 1-2 and **JP7** on pins 3-4. For details, see the [:octicons-link-external-24: Alif DK-E8 user guide](https://www.mouser.com/pdfDocs/AUGD0023-Ensemble-E8-DevKit-DK-E8-User-Guide-v10.pdf){:target="_blank"}.
+2. Connect a USB-C data cable from your computer to the **PRG USB** connector (**J3**), on the underside of the board, at the corner. A green LED light activates next to the on-board debugger and the **SW4** switch.
+3. Close any serial monitor before flashing or starting a debug session, and set **SW4** to **SE**. For examples that use a UART, set **SW4** to **U2** or **U4** after flashing or starting the debug session.
+4. For examples that use a UART, identify the serial port (see [Identify your serial port](#identify-your-serial-port)).
+
+![DK-E8 connection diagram showing the PRG USB-C connector (J3), the SW4 UART select switch, the SW1 reset button, and the D6 green LED](images/dk-e8-connections.png)
+
+!!! warning
+    Don't move, remove, or install jumpers while the board has power. This applies only to the jumpers. You can change **SW4** while the board is powered.
+
+### Alif Balletto B1 (DK-B1)
+
+The DK-B1 is a single-board kit that brings out all the signals of the Balletto B1 processor.
+
+**Debug connection:**
+
+- **On-board J-Link debugger** (J-Link On-Board E1) through the USB-C connector labeled **PRG USB**. J-Link tools list it as `J-Link-OB-E1-AlifSemi`.
+
+**RTT output:**
+
+Most Zephyr examples send console output over SEGGER Real-Time Transfer (RTT) through the on-board J-Link, so you don't need a serial port. When using RTT, leave **SW4** set to **SE**. See [RTT output](debug-interface.md#rtt-output).
+
+**UART output:**
+
+Examples that use a UART, such as UART Echo, send console output through the board's built-in USB-to-UART adapter. The adapter shares the debugger's **PRG USB** connection, so you don't need a separate adapter or cable.
+
+**SW4** selects which UART connects to the adapter. The **SE** position connects to the Secure Enclave UART, which the Alif Security Toolkit uses, and **LP** connects to LPUART, the low-power UART. For UART output, set **SW4** to **U2** (UART2).
+
+**Setup:**
+
+1. Connect a USB-C data cable from your computer to the **PRG USB** connector (**J3**), on the left edge of the board.
+2. Set the **SW1** power switch to **PWR ON**.
+3. Close any serial monitor before flashing or starting a debug session, and set **SW4** to **SE**. For examples that use a UART, set **SW4** to **U2** after flashing or starting the debug session.
+4. For examples that use a UART, identify the serial port (see [Identify your serial port](#identify-your-serial-port)).
+
+![DK-B1 connection diagram showing the PRG USB-C connector (J3), the SW1 power switch, the SW4 UART select switch, the SW2 reset button, and the D2 green LED](images/dk-b1-connections.png)
+
+!!! note
+    On the DK-B1, **SW1** is the power switch and the **RESET** button is **SW2**.
+
 ### SHARC-FX (ADSP-SC835W with ICE Debugger)
 
 **ICE emulator connection:**
@@ -123,6 +182,10 @@ The numbered labels in the diagram below correspond to the physical connections 
 
 - Connect USB-C cable to **P1** (power and data)
 - Provides board power and communication with the host computer
+
+**UART drivers:**
+
+The serial port on the board uses a Silicon Labs CP210x USB to UART bridge. To view serial output, [install the CP210x USB to UART drivers](debug-drivers/install-cp210x-drivers.md). Without them, your computer doesn't list the serial port.
 
 **Boot mode:**
 
@@ -183,7 +246,7 @@ After connecting the UART cable, identify which serial port your board is using:
 - Some USB cables are power-only and don't carry data - try a different cable
 - Check that board is powered on
 - On Linux, ensure you have permissions to access serial ports (add user to `dialout` group)
-- Driver may be needed for USB-to-UART chip on your board (check board documentation)
+- Driver may be needed for USB-to-UART chip on your board (check board documentation). For SHARC-FX boards, install the [CP210x USB to UART drivers](debug-drivers/install-cp210x-drivers.md).
 
 **Issue**: Board appears to be stuck or not responding
 

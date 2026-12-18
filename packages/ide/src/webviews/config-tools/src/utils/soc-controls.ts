@@ -196,6 +196,7 @@ export const getFormErrors = (
 			value,
 			minVal: control?.MinimumValue ?? undefined,
 			maxVal: control?.MaximumValue ?? undefined,
+			increment: control?.Increment ?? undefined,
 			base: control?.NumericBase as TNumericBase,
 			pattern: control?.Pattern ?? undefined,
 			persistenceSeparator: control?.PersistenceSeparator ?? undefined

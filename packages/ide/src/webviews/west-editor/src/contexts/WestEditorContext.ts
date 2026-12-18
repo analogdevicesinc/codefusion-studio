@@ -14,6 +14,7 @@
  */
 import {createContext, useContext} from 'react';
 import type {
+	WestEditorAccess,
 	WestManifest,
 	WestProjectStatus,
 	WestYamlProblem
@@ -33,8 +34,14 @@ export type WestEditorContextValue = {
 	problems?: WestYamlProblem[];
 	/** Status of each project by name, a project without one absent; undefined while the first are loading. */
 	statuses?: Record<string, WestProjectStatus>;
-	/** Replaces the manifest and schedules a write-back to the document. */
+	/** Replaces the manifest and schedules a write-back to the document; ignored while read-only. */
 	updateManifest: (next: WestManifest) => void;
+	/** Whether the editor may change the manifest; undefined until the host answers. */
+	access?: WestEditorAccess;
+	/** True until the host allows changes; every editing control is disabled. */
+	readOnly: boolean;
+	/** Makes a manifest outside the workspace editable in this editor. */
+	unlock: () => void;
 };
 
 export const WestEditorContext = createContext<

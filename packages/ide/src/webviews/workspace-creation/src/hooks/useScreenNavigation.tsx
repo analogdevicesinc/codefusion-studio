@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,17 +21,20 @@ import {navigationItems} from '../common/constants/navigation';
 import {
 	useCurrentCoreConfigStep,
 	useEnabledCores,
+	useIsExistingWorkspace,
 	useSelectedBoardPackage,
 	useSelectedCores,
 	useSelectedCoreToConfigId,
 	useSelectedSoc,
 	useWorkspaceConfig,
 	useWorkspaceTemplate,
+	useWorkspaceTemplateCoreId,
 	useWorkspaceTemplateType
 } from '../state/slices/workspace-config/workspace-config.selector';
 import {
 	removeSelectedCores,
 	setConfigErrors,
+	setExistingWorkspacePath,
 	setWorkspaceTemplate,
 	setCoreConfig,
 	setCoreToConfigId,
@@ -46,13 +49,50 @@ import {
 	LOCAL_STORAGE_CORE_CONFIG_ERRORS
 } from '../common/constants/identifiers';
 import type {StatePlatformConfig} from '../common/types/state';
-import {createWorkspace} from '../utils/api';
+import {HOST_EXTENSION} from 'vscode-messenger-common';
+import {messenger} from '@common/contexts/MessengerContext';
+import {checkDirectoryExists} from '@common/api';
+import {createWorkspaceRequest} from '@constants/messages/workspace-creation-messages';
 import {
+	getWorkspaceDirectory,
 	isPathInvalid,
 	isWorkspaceNameInvalid
 } from '../utils/workspace-config';
 
 const CONTINUE_LABEL = 'Continue';
+
+type CoreConfigDraft = {
+	coreId: string;
+	pluginId: string;
+	pluginVersion: string;
+	firmwarePlatform: string;
+	platformConfig: StatePlatformConfig;
+};
+
+/**
+ * Reads the configuration of the core that is being configured. The form keeps
+ * it in the local storage until it is applied to the state. A draft of another
+ * core is ignored, because the form of the previous core can still be there
+ * while the form of the current core is loading.
+ *
+ * @param coreId - ID of the core that is being configured
+ */
+function readCoreConfigDraft(coreId: string | undefined) {
+	const {coreId: draftCoreId, ...config} = JSON.parse(
+		localStorage.getItem(LOCAL_STORAGE_CORE_CONFIG) ?? '{}'
+	) as Partial<CoreConfigDraft>;
+
+	if (!coreId || draftCoreId !== coreId) {
+		return {config: undefined, hasErrors: false};
+	}
+
+	return {
+		config: config as Omit<CoreConfigDraft, 'coreId'>,
+		hasErrors: Boolean(
+			localStorage.getItem(LOCAL_STORAGE_CORE_CONFIG_ERRORS)
+		)
+	};
+}
 
 export default function useScreenNavigation() {
 	const dispatch = useAppDispatch();
@@ -60,6 +100,7 @@ export default function useScreenNavigation() {
 	const selectedWorkspaceCreationPath = useWorkspaceTemplateType();
 	const selectedSoc = useSelectedSoc();
 	const selectedTemplate = useWorkspaceTemplate();
+	const workspaceTemplateCoreId = useWorkspaceTemplateCoreId();
 	const {packageId, boardId} = useSelectedBoardPackage();
 	const coresDict = useSelectedCores();
 	const currentlyConfiguredCoreId = useSelectedCoreToConfigId();
@@ -67,6 +108,7 @@ export default function useScreenNavigation() {
 	const selectedCoresIds = Object.keys(coresDict);
 
 	const workspaceConfig = useWorkspaceConfig();
+	const isExistingWorkspace = useIsExistingWorkspace();
 	const currentStep = useCurrentCoreConfigStep();
 	const [isCreatingWorkspace, setIsCreatingWorkspace] =
 		useState(false);
@@ -214,29 +256,15 @@ export default function useScreenNavigation() {
 			forwardLabel: 'Continue',
 			backLabel: 'Back',
 			forwardAction() {
-				const storedConfig = localStorage.getItem(
-					LOCAL_STORAGE_CORE_CONFIG
+				const {config, hasErrors} = readCoreConfigDraft(
+					currentlyConfiguredCoreId
 				);
 
-				const storedConfigErrors = localStorage.getItem(
-					LOCAL_STORAGE_CORE_CONFIG_ERRORS
-				);
-
-				const appliedConfig = JSON.parse(storedConfig ?? '{}') as {
-					pluginId: string;
-					pluginVersion: string;
-					firmwarePlatform: string;
-					platformConfig: StatePlatformConfig;
-				};
-
-				if (
-					Object.keys(appliedConfig).length &&
-					!storedConfigErrors
-				) {
+				if (config && !hasErrors) {
 					dispatch(
 						setCoreConfig({
 							id: currentlyConfiguredCoreId ?? '',
-							config: appliedConfig
+							config
 						})
 					);
 
@@ -264,6 +292,22 @@ export default function useScreenNavigation() {
 				}
 			},
 			backAction() {
+				// Keep what was entered, so that it is still there when coming back.
+				// An incomplete configuration is not kept, because it would show the
+				// core as configured and would be persisted.
+				const {config, hasErrors} = readCoreConfigDraft(
+					currentlyConfiguredCoreId
+				);
+
+				if (config && !hasErrors) {
+					dispatch(
+						setCoreConfig({
+							id: currentlyConfiguredCoreId ?? '',
+							config
+						})
+					);
+				}
+
 				goToPrevCoreConfigStep();
 				dispatch(
 					setConfigErrors({
@@ -282,6 +326,34 @@ export default function useScreenNavigation() {
 				if (isCreatingWorkspace) return;
 
 				const {name: workspaceName, path} = workspaceConfig;
+
+				if (isExistingWorkspace) {
+					const workspaceDirectory = getWorkspaceDirectory(
+						path,
+						workspaceName
+					);
+
+					checkDirectoryExists(workspaceDirectory)
+						.then(exists =>
+							dispatch(
+								setExistingWorkspacePath({
+									directory: workspaceDirectory,
+									exists
+								})
+							)
+						)
+						.catch(() =>
+							dispatch(
+								setExistingWorkspacePath({
+									directory: workspaceDirectory,
+									exists: false
+								})
+							)
+						);
+
+					return;
+				}
+
 				const invalidName = isWorkspaceNameInvalid(workspaceName);
 				const invalidPath = isPathInvalid(path);
 				const {
@@ -292,25 +364,29 @@ export default function useScreenNavigation() {
 				if (workspaceName && path && !invalidName && !invalidPath) {
 					setIsCreatingWorkspace(true);
 
-					createWorkspace({
-						soc: selectedSoc,
-						package: packageId,
-						workspacePluginId,
-						workspacePluginVersion,
-						workspaceName,
-						location: path,
-						board: boardId,
-						projects: Object.values(coresDict)
-					}).catch(error => {
-						// Stay disabled on success; the extension opens the new workspace.
-						setIsCreatingWorkspace(false);
-						dispatch(
-							setConfigErrors({
-								id: configErrors.workspaceDetails,
-								notifications: [error.message]
-							})
-						);
-					});
+					messenger
+						.sendRequest(createWorkspaceRequest, HOST_EXTENSION, {
+							soc: selectedSoc,
+							package: packageId,
+							workspacePluginId,
+							workspacePluginVersion,
+							workspaceName,
+							location: path,
+							board: boardId,
+							projects: Object.values(coresDict),
+							coreId: workspaceTemplateCoreId
+						})
+						.catch(error => {
+							// Stay disabled on success; the extension opens the new workspace.
+							setIsCreatingWorkspace(false);
+
+							dispatch(
+								setConfigErrors({
+									id: configErrors.workspaceDetails,
+									messages: [error.message]
+								})
+							);
+						});
 				} else {
 					dispatch(
 						setConfigErrors({

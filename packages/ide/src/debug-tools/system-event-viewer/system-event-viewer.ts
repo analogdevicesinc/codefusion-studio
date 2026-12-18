@@ -18,7 +18,6 @@ import { EventTreeDataProvider } from "./tree-provider";
 import { EventContentProvider } from "./content-provider";
 import { EventEditorProvider } from "./custom-editor";
 import { CfsDataModelManager } from "cfs-lib";
-import { CfsDebugManager } from "../debug-manager";
 import {
   SEV_OPEN_COMMAND_ID,
   SEV_EDITOR_ID,
@@ -51,7 +50,6 @@ export class SystemEventViewer {
 
   constructor(
     context: vscode.ExtensionContext,
-    debugManager: CfsDebugManager,
     traceManager: TraceManager,
     dmManager: CfsDataModelManager,
   ) {
@@ -66,13 +64,11 @@ export class SystemEventViewer {
     this.traceManager = traceManager;
 
     // Tree View Setup
-    const treeDataProvider = new EventTreeDataProvider(
-      this.traceManager,
-      debugManager,
-    );
+    const treeDataProvider = new EventTreeDataProvider(this.traceManager);
+    this.disposables.push(treeDataProvider);
 
     const eventWebviewProvider = new SystemEventViewerWebviewProvider(
-      debugManager,
+      this.traceManager,
       treeDataProvider,
       context.extensionUri,
     );
@@ -145,10 +141,25 @@ export class SystemEventViewer {
         // EventContentProvider.URI uses a path segment ('/events') so the custom
         // editor selector matches against the full path, not only the filename:
         // https://github.com/microsoft/vscode/blob/b1975ec3582252503e58265bdeced9969a598cb6/src/vs/workbench/services/editor/common/editorResolverService.ts#L221
+
+        // If the tab is already open in any group, focus it in its current
+        // column instead of opening a duplicate.
+        const targetUri = EventContentProvider.URI.toString();
+        const existingGroup = vscode.window.tabGroups.all.find((g) =>
+          g.tabs.some(
+            (t) =>
+              typeof t.input === "object" &&
+              t.input !== null &&
+              "uri" in t.input &&
+              (t.input as { uri: vscode.Uri }).uri.toString() === targetUri,
+          ),
+        );
+
         vscode.commands.executeCommand(
           "vscode.open",
           EventContentProvider.URI,
           {
+            viewColumn: existingGroup?.viewColumn,
             preview: false,
           },
         );
@@ -156,10 +167,7 @@ export class SystemEventViewer {
     );
 
     // Content Provider
-    const eventContentProvider = new EventContentProvider(
-      debugManager,
-      traceManager,
-    );
+    const eventContentProvider = new EventContentProvider(this.traceManager);
     this.disposables.push(
       vscode.workspace.registerTextDocumentContentProvider(
         SEV_SCHEMA,

@@ -20,11 +20,11 @@ Before you install CodeFusion Studio (CFS), select the option that applies to yo
 
 ### Download
 
-Download the CodeFusion Studio installer (version 2.4.0) for your operating system:
+Download the CodeFusion Studio installer (version 2.5.0) for your operating system:
 
-- [:octicons-link-external-24: Windows](https://download.analog.com/codefusion-studio/2.4.0/CodeFusionStudio_2.4.0.exe){:target="_blank"}
-- [:octicons-link-external-24: Linux](https://download.analog.com/codefusion-studio/2.4.0/CodeFusionStudio_2.4.0.run){:target="_blank"}
-- [:octicons-link-external-24: macOS](https://download.analog.com/codefusion-studio/2.4.0/CodeFusionStudio_2.4.0.dmg){:target="_blank"}
+- [:octicons-link-external-24: Windows](https://download.analog.com/codefusion-studio/2.5.0/CodeFusionStudio_2.5.0.exe){:target="_blank"}
+- [:octicons-link-external-24: Linux](https://download.analog.com/codefusion-studio/2.5.0/CodeFusionStudio_2.5.0.run){:target="_blank"}
+- [:octicons-link-external-24: macOS](https://download.analog.com/codefusion-studio/2.5.0/CodeFusionStudio_2.5.0.dmg){:target="_blank"}
 
 ### Option 1: Install using the setup wizard
 
@@ -62,7 +62,7 @@ Download the CodeFusion Studio installer (version 2.4.0) for your operating syst
     1. Grant the downloaded installer execute permissions from a terminal:
 
         ``` bash
-        chmod a+x CodeFusionStudio_2.4.0.run
+        chmod a+x CodeFusionStudio_2.5.0.run
         ```
 
     2. Install the packages that the installer requires to run:
@@ -74,7 +74,7 @@ Download the CodeFusion Studio installer (version 2.4.0) for your operating syst
     3. Run the installer from the terminal to open the setup wizard:
 
         ``` bash
-        ./CodeFusionStudio_2.4.0.run
+        ./CodeFusionStudio_2.5.0.run
         ```
 
         ![CodeFusion Studio Setup wizard welcome screen](images/installer-setup-linux.png)
@@ -150,7 +150,7 @@ To run the installer from the command line, use the following:
     Run the command from an elevated command prompt (right-click **Command Prompt** and select **Run as administrator**).
 
     ``` bash
-    CodeFusionStudio_2.4.0.exe install --am --al -c
+    CodeFusionStudio_2.5.0.exe install --am --al -c
     ```
 
 === "Linux"
@@ -159,15 +159,15 @@ To run the installer from the command line, use the following:
 
     ``` bash
     sudo apt install libfontconfig1 libdbus-1-3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxkbcommon-x11-0 libgl1
-    chmod a+x CodeFusionStudio_2.4.0.run
-    ./CodeFusionStudio_2.4.0.run install --am --al -c
+    chmod a+x CodeFusionStudio_2.5.0.run
+    ./CodeFusionStudio_2.5.0.run install --am --al -c
     ```
 
 === "macOS"
 
     ``` bash
-    hdiutil mount CodeFusionStudio_2.4.0.dmg -mountpoint cfs
-    cfs/CodeFusionStudio_2.4.0.app/Contents/MacOS/CodeFusionStudio_2.4.0 install --am --al -c
+    hdiutil mount CodeFusionStudio_2.5.0.dmg -mountpoint cfs
+    cfs/CodeFusionStudio_2.5.0.app/Contents/MacOS/CodeFusionStudio_2.5.0 install --am --al -c
     hdiutil unmount cfs
     ```
 

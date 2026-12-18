@@ -43,7 +43,7 @@ For symbol names, the viewer resolves the symbol to a memory address using a hal
 If the input cannot be resolved or the session is not in a state that allows a read, the **Go to** field shows an inline error:
 
 | Error | Message |
-|---|---|
+| --- | --- |
 | Invalid address | Enter a valid hex or decimal address (e.g., 0x2000 or 1024). |
 | Symbol not found | Could not find symbol in the current context. |
 | Symbol lookup timed out | Symbol query timed out. |
@@ -153,7 +153,7 @@ To set up a retrospective session, see [Core Dump Analysis](../core-dump-analysi
 When memory cannot be displayed, the viewer shows a message explaining why:
 
 | State | Title | Description |
-|---|---|---|
+| --- | --- | --- |
 | No debug session | No active debug session | Start a debug session to view memory. |
 | Target running | Execution is running | Halt execution to read memory. Memory can only be read when the target is halted. |
 | No address entered | No memory loaded | Enter an address in 'Go to' (e.g., 0x20000000) to inspect target memory. |

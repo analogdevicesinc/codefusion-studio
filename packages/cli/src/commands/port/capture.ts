@@ -16,9 +16,12 @@ import {Flags} from '@oclif/core';
 
 import {BaseCommand} from '../../utils/base-command.js';
 import {
+  type DataSourceConfig,
   type RecordingFormat,
-  type SerialSourceConfig,
-  Recording
+  Recording,
+  TcpSourceConfig,
+  createAiProfilingSourceConfig,
+  JLINK_RTT_PORT
 } from 'cfs-lib';
 import path from 'node:path';
 
@@ -76,6 +79,8 @@ export interface PortCaptureResult {
   convertedFiles: {ctfFile: string; tefFile: string}[];
 }
 
+type CaptureInterface = 'rtt' | 'serial';
+
 export default class Capture extends BaseCommand<typeof Capture> {
   static description =
     'Capture data from a connected board into trace files.';
@@ -83,14 +88,54 @@ export default class Capture extends BaseCommand<typeof Capture> {
   static override examples = [
     '<%= config.bin %> <%= command.id %> --port /dev/ttyUSB0',
     '<%= config.bin %> <%= command.id %> --port COM3 --capture-dir ./traces --capture-format txt --timeout 30',
-    '<%= config.bin %> <%= command.id %> --port COM3 --workspace my-workspace --project m4 --convert'
+    '<%= config.bin %> <%= command.id %> --port COM3 --workspace my-workspace --project m4 --convert',
+    '<%= config.bin %> <%= command.id %> --interface rtt --rtt-port 19021'
   ];
 
   static flags = {
+    interface: Flags.string({
+      summary:
+        'The interface to capture from. "serial" requires --port. "rtt" reads the RTT telnet server of a running J-Link GDB server on 127.0.0.1, see --rtt-port',
+      required: false,
+      options: ['serial', 'rtt'],
+      default: 'serial',
+      relationships: [
+        {
+          type: 'all',
+          flags: [
+            {
+              name: 'port',
+              when: async (flags) => flags.interface === 'serial'
+            }
+          ]
+        }
+      ]
+    }),
     port: Flags.string({
       char: 'p',
-      summary: 'The serial port to capture from (e.g., COM3)',
-      required: true
+      summary:
+        'The serial port to capture from (e.g., COM3). Required with --interface serial',
+      required: false,
+      relationships: [
+        {
+          type: 'none',
+          flags: [
+            {
+              name: 'interface',
+              when: async (flags) => flags.interface === 'rtt'
+            }
+          ]
+        }
+      ]
+    }),
+    'rtt-port': Flags.integer({
+      summary:
+        'The local port of the RTT telnet server to capture from with --interface rtt. Defaults to the J-Link GDB server default, 19021',
+      required: false,
+      min: 1,
+      max: 65535,
+      default: JLINK_RTT_PORT,
+      exclusive: ['port']
     }),
     'capture-dir': Flags.string({
       summary:
@@ -167,10 +212,16 @@ export default class Capture extends BaseCommand<typeof Capture> {
     const outputFolder = path.resolve(flags['capture-dir']);
 
     const source = this.resolveSource(
+      flags.interface as CaptureInterface,
       flags.port,
+      flags['rtt-port'],
       workspacePath,
       flags.project
     );
+    const sourceName =
+      source instanceof TcpSourceConfig
+        ? `RTT port ${source.host}:${source.port}`
+        : flags.port;
 
     let recording: Recording;
     try {
@@ -181,13 +232,13 @@ export default class Capture extends BaseCommand<typeof Capture> {
       });
     } catch (error) {
       this.error(
-        `Failed to start capture on ${flags.port}: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to start capture on ${sourceName}: ${error instanceof Error ? error.message : String(error)}`,
         {code: 'CAPTURE_START_FAILED'}
       );
     }
 
     this.log(
-      `Capturing ${format} data from ${flags.port} into ${outputFolder}.`
+      `Capturing ${format} data from ${sourceName} into ${outputFolder}.`
     );
     if (format === 'ctf') {
       this.log('Waiting for the CTF trace start tag...');
@@ -198,7 +249,7 @@ export default class Capture extends BaseCommand<typeof Capture> {
       flags.timeout
     );
 
-    this.log('\nClosing port...');
+    this.log('\nStopping capture...');
     await recording.dispose();
 
     this.reportCapturedFiles(recording, format);
@@ -302,20 +353,35 @@ export default class Capture extends BaseCommand<typeof Capture> {
   }
 
   /**
-   * Build the serial source config, using the project serial settings from
-   * the workspace `.cfsconfig` when a project is given.
-   * @param port - The serial port.
+   * Build the data source config for the requested interface. Serial
+   * captures use the project serial settings from the workspace
+   * `.cfsconfig` when a project is given. RTT captures read the RTT telnet
+   * server of the debug server, which `ai e2e` configures from the
+   * workspace's AI hardware profiling setup. Flag combinations are
+   * validated by oclif, see the flag definitions.
+   * @param captureInterface - The interface to capture from.
+   * @param port - The serial port, set for serial captures.
+   * @param rttPort - The RTT port, defaults to the J-Link default.
    * @param workspacePath - Absolute workspace path.
    * @param project - Optional project id.
-   * @returns The serial source config.
+   * @returns The data source config.
    */
   private resolveSource(
-    port: string,
+    captureInterface: CaptureInterface,
+    port: string | undefined,
+    rttPort: number | undefined,
     workspacePath: string,
     project: string | undefined
-  ): SerialSourceConfig {
+  ): DataSourceConfig {
+    if (captureInterface === 'rtt') {
+      return createAiProfilingSourceConfig({
+        outputInterface: 'RTT',
+        rttPort
+      });
+    }
+
     try {
-      return portCaptureDeps.resolveSerialSourceConfig(port, {
+      return portCaptureDeps.resolveSerialSourceConfig(port ?? '', {
         workspacePath,
         project
       });

@@ -18,12 +18,16 @@ import * as chai from "chai";
 import sinon from "sinon";
 import { expect } from "chai";
 import chaiAsPromised from "chai-as-promised";
-import { CfsPluginManager } from "../../src/managers/cfs-plugin-manager.js";
+import {
+	CfsPluginManager,
+	type PluginSocContext
+} from "../../src/managers/cfs-plugin-manager.js";
 import type {
 	CfsPluginInfo,
 	CfsFeatureScope,
 	CfsConfig,
-	CfsSocDataModel
+	CfsSocDataModel,
+	CfsWorkspace
 } from "cfs-types";
 import path, { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,8 +35,22 @@ import fs, { promises as fsp } from "node:fs";
 import os from "node:os";
 import { CfsDataModelManager } from "../../src/index.js";
 import { getHostPlatform } from "../../src/utils/node-utils.js";
+import {
+	getRequiredConfigPlugins,
+	getRequiredWorkspacePlugins
+} from "../../src/utils/plugin-requirements.js";
 
 chai.use(chaiAsPromised);
+
+const validateConfigPlugins = (
+	manager: CfsPluginManager,
+	config: CfsConfig,
+	socContext?: PluginSocContext
+) =>
+	manager.validatePluginAvailability(
+		getRequiredConfigPlugins(config),
+		socContext
+	);
 
 const pluginDirs = [
 	path.join(dirname(fileURLToPath(import.meta.url)), "dummyPlugin")
@@ -176,6 +194,107 @@ describe("CfsPluginManager", () => {
 				projects: undefined
 			})
 		).to.be.rejected;
+	});
+
+	describe("generateWorkspace - failure", () => {
+		let location: string;
+
+		const createManager = () =>
+			new CfsPluginManager(dataModelManagerMock, undefined, {
+				pluginsCustomSearchPaths: [...pluginDirs, ...dataModelDirs]
+			});
+
+		// The workspace itself is generated, the plugin of the project
+		// is only looked up afterwards and does not exist.
+		const failingWorkspace = (workspaceName: string) => ({
+			...dummyWorkspace,
+			workspaceName,
+			location,
+			projects: [
+				{
+					...projects[0],
+					id: "proj",
+					isEnabled: true,
+					pluginId: "com.nonexistent.plugin"
+				}
+			]
+		});
+
+		beforeEach(async () => {
+			location = await fsp.mkdtemp(
+				path.join(os.tmpdir(), "cfs-generate-failure-")
+			);
+		});
+
+		afterEach(async () => {
+			await fsp.rm(location, { recursive: true, force: true });
+		});
+
+		it("should remove the workspace folder if generating fails", async () => {
+			await expect(
+				createManager().generateWorkspace(failingWorkspace("failing"))
+			).to.be.rejectedWith(MissingDependencyError);
+
+			expect(fs.existsSync(path.join(location, "failing"))).to.be
+				.false;
+			expect(fs.existsSync(location)).to.be.true;
+		});
+
+		it("should keep an existing folder untouched", async () => {
+			const existing = path.join(location, "existing");
+			await fsp.mkdir(existing);
+			await fsp.writeFile(path.join(existing, "keep.txt"), "keep");
+
+			await expect(
+				createManager().generateWorkspace(
+					failingWorkspace("existing")
+				)
+			).to.be.rejectedWith("already exists");
+
+			expect(
+				await fsp.readFile(path.join(existing, "keep.txt"), "utf8")
+			).to.equal("keep");
+		});
+
+		it("should keep a dangling symlink untouched", async function () {
+			if (process.platform === "win32") this.skip();
+
+			const link = path.join(location, "dangling");
+			await fsp.symlink(path.join(location, "nowhere"), link);
+
+			await expect(
+				createManager().generateWorkspace(
+					failingWorkspace("dangling")
+				)
+			).to.be.rejectedWith("already exists");
+
+			expect(fs.lstatSync(link).isSymbolicLink()).to.be.true;
+		});
+
+		it("should let only one of two concurrent calls generate into the same folder", async () => {
+			const workspace = {
+				...dummyWorkspace,
+				workspaceName: "concurrent",
+				location
+			};
+
+			const results = await Promise.allSettled([
+				createManager().generateWorkspace(workspace),
+				createManager().generateWorkspace(workspace)
+			]);
+
+			expect(
+				results.map((result) => result.status).sort()
+			).to.deep.equal(["fulfilled", "rejected"]);
+			const rejected = results.find(
+				(result) => result.status === "rejected"
+			) as PromiseRejectedResult;
+			expect(rejected.reason.message).to.contain("already exists");
+			expect(
+				fs.existsSync(path.join(location, "concurrent", ".cfs")),
+				"the output of the successful call should be kept"
+			).to.be.true;
+		});
 	});
 
 	it("generateWorkspace skips configureSystem when the primary core is disabled", async () => {
@@ -529,9 +648,11 @@ describe("CfsPluginManager", () => {
 
 			const payload = spy.firstCall.args[0] as {
 				boardDts?: unknown;
+				boardDtsReturnCode?: string;
 			};
 
 			expect(payload.boardDts).to.be.an("object");
+			expect(payload.boardDtsReturnCode).to.equal("ok");
 			expect(JSON.stringify(payload.boardDts)).to.include(
 				"zephyr,mapped-partition"
 			);
@@ -552,10 +673,12 @@ describe("CfsPluginManager", () => {
 			);
 
 			const payload = spy.firstCall.args[0] as {
+				boardDtsReturnCode: any;
 				boardDts?: unknown;
 			};
 
 			expect(payload.boardDts).to.be.an("object");
+			expect(payload.boardDtsReturnCode).to.equal("ok");
 		});
 
 		it("omits boardDts when the DTS cannot be parsed (missing path fallback)", async () => {
@@ -578,6 +701,7 @@ describe("CfsPluginManager", () => {
 			>;
 
 			expect("boardDts" in payload).to.be.false;
+			expect(payload.boardDtsReturnCode).to.equal("not-found");
 		});
 
 		it("omits boardDts when no zephyrBase is available", async () => {
@@ -599,6 +723,7 @@ describe("CfsPluginManager", () => {
 			>;
 
 			expect("boardDts" in payload).to.be.false;
+			expect(payload.boardDtsReturnCode).to.equal("not-found");
 		});
 
 		it("omits boardDts when the project has no Zephyr board name", async () => {
@@ -622,7 +747,7 @@ describe("CfsPluginManager", () => {
 		});
 	});
 
-	describe("validateConfigPlugins()", () => {
+	describe("validatePluginAvailability() for configs", () => {
 		it("should validate successfully when all plugins exist", async () => {
 			const manager = new CfsPluginManager(
 				dataModelManagerMock,
@@ -648,7 +773,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			// Should not throw
-			await manager.validateConfigPlugins(config);
+			await validateConfigPlugins(manager, config);
 		});
 
 		it("should skip externally managed projects", async () => {
@@ -683,7 +808,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			// Should not throw because externally managed project is skipped
-			await manager.validateConfigPlugins(config);
+			await validateConfigPlugins(manager, config);
 		});
 
 		it("should throw MissingDependencyError for single missing plugin", async () => {
@@ -711,7 +836,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			try {
-				await manager.validateConfigPlugins(config);
+				await validateConfigPlugins(manager, config);
 				expect.fail("Expected MissingDependencyError to be thrown");
 			} catch (error) {
 				expect(error).to.be.instanceOf(MissingDependencyError);
@@ -757,7 +882,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			try {
-				await manager.validateConfigPlugins(config);
+				await validateConfigPlugins(manager, config);
 				expect.fail("Expected MissingDependencyError to be thrown");
 			} catch (error) {
 				const pluginError = error as MissingDependencyError;
@@ -799,7 +924,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			try {
-				await manager.validateConfigPlugins(config);
+				await validateConfigPlugins(manager, config);
 				expect.fail("Expected MissingDependencyError to be thrown");
 			} catch (error) {
 				expect(error).to.be.instanceOf(MissingDependencyError);
@@ -837,7 +962,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			try {
-				await manager.validateConfigPlugins(config);
+				await validateConfigPlugins(manager, config);
 				expect.fail("Expected MissingDependencyError to be thrown");
 			} catch (error) {
 				const pluginError = error as MissingDependencyError;
@@ -867,7 +992,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			// Should not throw for empty projects
-			await manager.validateConfigPlugins(config);
+			await validateConfigPlugins(manager, config);
 		});
 	});
 
@@ -940,6 +1065,210 @@ describe("CfsPluginManager", () => {
 		});
 	});
 
+	describe("validatePluginAvailability() for workspaces", () => {
+		const socPluginDirs = [
+			path.join(
+				dirname(fileURLToPath(import.meta.url)),
+				"dummyPluginSocAware"
+			)
+		];
+
+		const createManager = (dirs: string[] = pluginDirs) =>
+			new CfsPluginManager(dataModelManagerMock, undefined, {
+				pluginsCustomSearchPaths: dirs
+			});
+
+		const createProject = (
+			overrides: Record<string, unknown> = {}
+		) => ({
+			id: "proj1",
+			name: "proj1",
+			isEnabled: true,
+			pluginId: "com.analog.test.dummy.plugin",
+			pluginVersion: "1.0.0",
+			...overrides
+		});
+
+		const createWorkspace = (
+			projects: Record<string, unknown>[] | undefined,
+			overrides: Record<string, unknown> = {}
+		) =>
+			({
+				workspaceName: "test-workspace",
+				location: "./test",
+				soc: "test-soc",
+				package: "test-package",
+				projects,
+				...overrides
+			}) as unknown as CfsWorkspace;
+
+		const validateWorkspace = (
+			manager: CfsPluginManager,
+			workspace: CfsWorkspace
+		) =>
+			manager.validatePluginAvailability(
+				getRequiredWorkspacePlugins(workspace),
+				CfsPluginManager.buildSocContext(
+					workspace.soc,
+					workspace.package,
+					undefined
+				)
+			);
+
+		const getMissingPlugins = async (
+			validation: Promise<void>
+		): Promise<Record<string, unknown>[]> => {
+			const error = await validation.then(
+				() => undefined,
+				(e: unknown) => e
+			);
+
+			expect(error).to.be.instanceOf(MissingDependencyError);
+			const { details, dependencyType } =
+				error as MissingDependencyError;
+			expect(dependencyType).to.equal("plugin");
+
+			return details.plugins as Record<string, unknown>[];
+		};
+
+		it("should pass when all enabled project plugins exist", async () => {
+			await validateWorkspace(
+				createManager(),
+				createWorkspace([createProject()])
+			);
+		});
+
+		it("should report a plugin that does not exist", async () => {
+			const plugins = await getMissingPlugins(
+				validateWorkspace(
+					createManager(),
+					createWorkspace([
+						createProject({ pluginId: "com.nonexistent.plugin" })
+					])
+				)
+			);
+
+			expect(plugins).to.deep.equal([
+				{
+					id: "com.nonexistent.plugin",
+					version: "1.0.0",
+					availableVersions: undefined
+				}
+			]);
+		});
+
+		it("should report the available versions when the requested version is missing", async () => {
+			const plugins = await getMissingPlugins(
+				validateWorkspace(
+					createManager(),
+					createWorkspace([createProject({ pluginVersion: "2.0.0" })])
+				)
+			);
+
+			expect(plugins).to.deep.equal([
+				{
+					id: "com.analog.test.dummy.plugin",
+					version: "2.0.0",
+					availableVersions: ["1.0.0"]
+				}
+			]);
+		});
+
+		it("should report every missing plugin once", async () => {
+			const plugins = await getMissingPlugins(
+				validateWorkspace(
+					createManager(),
+					createWorkspace([
+						createProject({ id: "a", pluginId: "com.missing.a" }),
+						createProject({ id: "b", pluginId: "com.missing.a" }),
+						createProject({ id: "c", pluginId: "com.missing.b" }),
+						createProject({ id: "d" })
+					])
+				)
+			);
+
+			expect(plugins.map((plugin) => plugin.id)).to.deep.equal([
+				"com.missing.a",
+				"com.missing.b"
+			]);
+		});
+
+		it("should report the normalized version of a missing plugin", async () => {
+			const plugins = await getMissingPlugins(
+				validateWorkspace(
+					createManager(),
+					createWorkspace([
+						createProject({
+							pluginId: "com.nonexistent.plugin",
+							pluginVersion: "undefined"
+						})
+					])
+				)
+			);
+
+			expect(plugins[0].version).to.be.undefined;
+		});
+
+		it("should resolve project plugins regardless of the board", async () => {
+			await validateWorkspace(
+				createManager(socPluginDirs),
+				createWorkspace(
+					[
+						createProject({
+							pluginId: "com.analog.test.soc.plugin"
+						})
+					],
+					{
+						soc: "max32690",
+						package: "WLP",
+						board: "a-board-the-plugin-does-not-list"
+					}
+				)
+			);
+		});
+
+		it("should report a plugin that does not support the workspace SoC", async () => {
+			const plugins = await getMissingPlugins(
+				validateWorkspace(
+					createManager(socPluginDirs),
+					createWorkspace(
+						[
+							createProject({
+								pluginId: "com.analog.test.soc.plugin"
+							})
+						],
+						{ soc: "max32670", package: "TQFN" }
+					)
+				)
+			);
+
+			expect(plugins).to.have.lengthOf(1);
+			expect(plugins[0].id).to.equal("com.analog.test.soc.plugin");
+		});
+
+		it("should not write anything to disk", async () => {
+			const location = await fsp.mkdtemp(
+				path.join(os.tmpdir(), "cfs-validate-")
+			);
+
+			try {
+				await getMissingPlugins(
+					validateWorkspace(
+						createManager(),
+						createWorkspace(
+							[createProject({ pluginId: "com.nonexistent.plugin" })],
+							{ location }
+						)
+					)
+				);
+
+				expect(fs.readdirSync(location)).to.be.empty;
+			} finally {
+				await fsp.rm(location, { recursive: true, force: true });
+			}
+		});
+	});
+
 	describe("SoC-aware plugin resolution", () => {
 		// Single fixture with multiple supportedSocs entries:
 		//   {name: "max32690", board: "EvKit_V1", package: "WLP"}
@@ -983,7 +1312,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			// Should succeed: plugin has a supportedSocs entry for max32690
-			await manager.validateConfigPlugins(config, {
+			await validateConfigPlugins(manager, config, {
 				name: "max32690",
 				package: "WLP"
 			});
@@ -1015,7 +1344,7 @@ describe("CfsPluginManager", () => {
 
 			// Should throw: no supportedSocs entry for max32670
 			try {
-				await manager.validateConfigPlugins(config, {
+				await validateConfigPlugins(manager, config, {
 					name: "max32670",
 					package: "TQFN"
 				});
@@ -1050,7 +1379,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			try {
-				await manager.validateConfigPlugins(config, {
+				await validateConfigPlugins(manager, config, {
 					name: "max32670"
 				});
 				expect.fail(
@@ -1091,7 +1420,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			// Should succeed with uppercase SoC name
-			await manager.validateConfigPlugins(config, {
+			await validateConfigPlugins(manager, config, {
 				name: "MAX32690",
 				package: "wlp"
 			});
@@ -1122,7 +1451,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			// Without SoC context, should resolve (backward compat)
-			await manager.validateConfigPlugins(config);
+			await validateConfigPlugins(manager, config);
 		});
 
 		it("should match a no-board entry when only package is specified", async () => {
@@ -1150,7 +1479,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			// The BGA entry has no board — should match with package only
-			await manager.validateConfigPlugins(config, {
+			await validateConfigPlugins(manager, config, {
 				name: "max32690",
 				package: "BGA"
 			});
@@ -1182,7 +1511,7 @@ describe("CfsPluginManager", () => {
 
 			// The BGA entry has no board, but it should still match when
 			// the context specifies a board
-			await manager.validateConfigPlugins(config, {
+			await validateConfigPlugins(manager, config, {
 				name: "max32690",
 				package: "BGA",
 				board: "EvKit_V1"
@@ -1214,7 +1543,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			// The TQFN entry has board "EvKit_V1" — should match exact board
-			await manager.validateConfigPlugins(config, {
+			await validateConfigPlugins(manager, config, {
 				name: "max32690",
 				package: "TQFN",
 				board: "EvKit_V1"
@@ -1247,7 +1576,7 @@ describe("CfsPluginManager", () => {
 
 			// The TQFN entry has board "EvKit_V1" — should also match when
 			// only the package is specified (board undefined)
-			await manager.validateConfigPlugins(config, {
+			await validateConfigPlugins(manager, config, {
 				name: "max32690",
 				package: "TQFN"
 			});
@@ -1278,7 +1607,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			// Backward compatibility: LGA request should resolve against TQFN declaration
-			await manager.validateConfigPlugins(config, {
+			await validateConfigPlugins(manager, config, {
 				name: "MAX32675C",
 				package: "LGA"
 			});
@@ -1411,7 +1740,7 @@ describe("CfsPluginManager", () => {
 			} as unknown as CfsConfig;
 
 			// v1.0.0 supports max32690 — should succeed
-			await manager.validateConfigPlugins(config, {
+			await validateConfigPlugins(manager, config, {
 				name: "max32690",
 				package: "WLP",
 				board: "EvKit_V1"
@@ -1444,7 +1773,7 @@ describe("CfsPluginManager", () => {
 
 			// v2.0.0 only supports max32655 — should fail for max32690
 			try {
-				await manager.validateConfigPlugins(config, {
+				await validateConfigPlugins(manager, config, {
 					name: "max32690",
 					package: "WLP",
 					board: "EvKit_V1"
@@ -1766,7 +2095,7 @@ describe("CfsPluginManager", () => {
 			});
 		});
 
-		describe("getAvailableVersions (via validateConfigPlugins)", () => {
+		describe("getAvailableVersions (via validatePluginAvailability)", () => {
 			it("should only list platform-compatible versions", async () => {
 				const manager = new CfsPluginManager(
 					dataModelManagerMock,
@@ -1794,7 +2123,7 @@ describe("CfsPluginManager", () => {
 				} as unknown as CfsConfig;
 
 				try {
-					await manager.validateConfigPlugins(config);
+					await validateConfigPlugins(manager, config);
 					expect.fail("Expected MissingDependencyError");
 				} catch (error) {
 					const pluginError = error as MissingDependencyError;
@@ -1848,7 +2177,7 @@ describe("CfsPluginManager", () => {
 				} as unknown as CfsConfig;
 
 				try {
-					await manager.validateConfigPlugins(config);
+					await validateConfigPlugins(manager, config);
 					expect.fail("Expected MissingDependencyError");
 				} catch (error) {
 					const pluginError = error as MissingDependencyError;

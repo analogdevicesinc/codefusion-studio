@@ -14,7 +14,7 @@
 			"AdvancedTools": false,
 			"Description": "ai8x-izer generation for MAX78002 CNN",
 			"Formats": [".pth.tar"],
-			"Package": "cfsai",
+			"Package": "cfsai-izer",
 			"Module": "cfsai_backend_izer",
 			"MaxModels": 1,
 			"Slow": false,

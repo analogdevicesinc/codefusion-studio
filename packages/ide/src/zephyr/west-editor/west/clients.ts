@@ -39,29 +39,41 @@ export type ProjectRevisions = {
   manifestRev?: string;
 };
 
-/** Local changes in a project's working tree. */
-export type ProjectChanges = {
-  /** Tracked files changed, staged or not. */
-  modified: boolean;
-  /** Files neither tracked nor ignored. */
-  untracked: boolean;
-};
-
-/** Reads the resolved workspace. */
+/** Reads and updates the resolved workspace. */
 export interface WestClient {
   /** Every project in the workspace at `topdir`, active or not. */
   listProjects(
     topdir: string,
     signal?: AbortSignal,
   ): Promise<WestProjectInfo[]>;
+  /** Runs `west update` for project `name`, checking out the revision the saved manifest names. */
+  update(topdir: string, name: string, signal?: AbortSignal): Promise<void>;
 }
 
-/** Reads a project's checkout. */
+/** Reads a project's checkout, and moves its `manifest-rev`. */
 export interface GitClient {
   /** The commits HEAD and `manifest-rev` point to in the repository at `dir`. */
   revisions(dir: string, signal?: AbortSignal): Promise<ProjectRevisions>;
-  /** Whether the working tree at `dir` has modified or untracked files. */
-  changes(dir: string, signal?: AbortSignal): Promise<ProjectChanges>;
+  /**
+   * Whether tracked files at `dir` changed, staged or not.
+   *
+   * @param exclude Paths relative to `dir` to skip, such as nested projects.
+   */
+  modified(
+    dir: string,
+    exclude: string[],
+    signal?: AbortSignal,
+  ): Promise<boolean>;
+  /**
+   * Whether `dir` holds files neither tracked nor ignored.
+   *
+   * @param exclude Paths relative to `dir` to skip, such as nested projects.
+   */
+  untracked(
+    dir: string,
+    exclude: string[],
+    signal?: AbortSignal,
+  ): Promise<boolean>;
   /** The commit a tag or SHA `revision` names locally, a full SHA not in the repository
    * as written; undefined for a branch or an unknown name. */
   resolve(
@@ -69,4 +81,28 @@ export interface GitClient {
     revision: string,
     signal?: AbortSignal,
   ): Promise<string | undefined>;
+  /**
+   * The commits of the local and remote-tracking branches named `branch`;
+   * empty when there is none.
+   */
+  branchTips(
+    dir: string,
+    branch: string,
+    signal?: AbortSignal,
+  ): Promise<string[]>;
+  /**
+   * The names `FETCH_HEAD` records as fetched at `commit`, branches and tags
+   * alike; undefined when nothing was ever fetched.
+   */
+  fetchedNames(
+    dir: string,
+    commit: string,
+    signal?: AbortSignal,
+  ): Promise<string[] | undefined>;
+  /** Points `manifest-rev` at `commit`, as `west update` does once it checked the commit out. */
+  setManifestRev(
+    dir: string,
+    commit: string,
+    signal?: AbortSignal,
+  ): Promise<void>;
 }

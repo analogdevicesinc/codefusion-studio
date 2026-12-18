@@ -57,11 +57,9 @@ import {
 	isHighlightsAPISupported
 } from '../../../../../../common/utils/highlightApi';
 import styles from './firewall-zones-sidebar.module.scss';
+import {getCollator} from '@common/utils/collation';
 
-const collator = new Intl.Collator(undefined, {
-	numeric: true,
-	sensitivity: 'base'
-});
+const collator = getCollator('natural');
 
 function FirewallZonesSidebar() {
 	const l10n: TLocaleContext | undefined =

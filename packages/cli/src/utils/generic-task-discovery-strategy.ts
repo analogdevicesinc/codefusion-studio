@@ -87,7 +87,8 @@ export class GenericTaskDiscoveryStrategy implements TaskDiscoveryStrategy {
    * Converts a standard tasks.json task to Task.Definition format.
    *
    * Handling differences:
-   * - tasks.json may have `args` array that needs to be joined with command
+   * - tasks.json may have a separate `args` array, which is preserved
+   *   as-is for the caller to combine with the command
    * - tasks.json uses same platform override structure
    * - Shell options are compatible between formats
    *
@@ -108,19 +109,14 @@ export class GenericTaskDiscoveryStrategy implements TaskDiscoveryStrategy {
       return undefined;
     }
 
-    // Build command from command + args if present
-    let command = String(task.command ?? '');
-    if (Array.isArray(task.args)) {
-      const argsStr = task.args
-        .filter((arg): arg is string => typeof arg === 'string')
-        .join(' ');
-      command = `${command} ${argsStr}`.trim();
-    }
-
+    // Discovery only: keep command and args separate. Combining them
+    // (and quoting args as needed) is the caller's responsibility when the
+    // task is run or displayed. The `args` array is carried through
+    // unchanged by the "preserve additional properties" loop below.
     const taskDefinition: Task.Definition = {
       label: task.label,
       type: task.type,
-      command,
+      command: String(task.command ?? ''),
       options: task.options as Task.Definition['options'],
       windows: task.windows as Task.Definition['windows'],
       linux: task.linux as Task.Definition['linux'],
@@ -131,7 +127,7 @@ export class GenericTaskDiscoveryStrategy implements TaskDiscoveryStrategy {
       dependsOn: task.dependsOn as Task.Definition['dependsOn']
     };
 
-    // Preserve any additional properties
+    // Preserve any additional properties (including `args`)
     for (const [key, value] of Object.entries(task)) {
       if (!(key in taskDefinition) && value !== undefined) {
         taskDefinition[key] = value;

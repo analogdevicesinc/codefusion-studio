@@ -27,8 +27,8 @@ import {
 	filterFirewallNodes,
 	getConfiguredEntryKeys,
 	getEntryKey,
-	getFirewallInitiators,
-	getFirewallResponders
+	getSortedFirewallInitiators,
+	getSortedFirewallResponders
 } from '../../../firewall-data';
 import {useFirewallZones} from '../../../../../state/slices/firewall/firewall.selector';
 import {createSearchPattern} from '../../../../../../../common/utils/highlightApi';
@@ -68,8 +68,8 @@ function ManageInitiatorResponderTable({
 		setActiveColumn(initialColumn);
 	}, [initialColumn]);
 	const [openRows, setOpenRows] = useState<string[]>(() => [
-		...getFirewallInitiators().map(node => node.name),
-		...getFirewallResponders().map(node => node.name)
+		...getSortedFirewallInitiators().map(node => node.name),
+		...getSortedFirewallResponders().map(node => node.name)
 	]);
 
 	const zones = useFirewallZones();
@@ -86,8 +86,8 @@ function ManageInitiatorResponderTable({
 	const visibleNodes = useMemo<FirewallNode[]>(() => {
 		const nodes =
 			activeColumn === 'initiators'
-				? getFirewallInitiators()
-				: getFirewallResponders();
+				? getSortedFirewallInitiators()
+				: getSortedFirewallResponders();
 
 		// When both or neither config filters are active, no config-based
 		// filtering is applied.

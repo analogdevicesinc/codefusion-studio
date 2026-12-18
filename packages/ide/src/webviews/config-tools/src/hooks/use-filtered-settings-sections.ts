@@ -23,8 +23,8 @@ import {getSettingsChildVisibility} from '../screens/workspace-settings/settings
  * Visibility is decided per child rather than per section, since the
  * "Security" section groups controls with different conditions:
  *  - Firewall settings show when the SoC supports Firewall.
- *  - MCUboot settings and Sign Key Management show when a Zephyr project
- *    exists and the SoC is MCUboot-supported.
+ *  - MCUboot settings and Sign Key Management show when the SoC is
+ *    MCUboot-supported.
  *
  * A section is shown only when it has at least one visible child.
  *

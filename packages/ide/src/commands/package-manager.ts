@@ -1184,7 +1184,7 @@ async function authRemoteAction(
   } catch (err) {
     console.error(err);
     void vscode.window.showErrorMessage(
-      `CFS: Failed to set authentication for remote. ${err instanceof Error ? err.message : String(err)}`,
+      `CFS: Failed to set authentication for remote.${formatErrorForDisplay(err)}`,
     );
   }
 }

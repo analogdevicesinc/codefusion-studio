@@ -75,7 +75,7 @@ export const TELEMETRY_ACTIONS = {
   SEV_EVENT_ENABLED: "sev_event_enabled",
   SEV_EVENT_DISABLED: "sev_event_disabled",
   SEV_FILE_STATISTICS: "sev_file_statistics",
-  SEV_READ_EVENTS: "sev_read_events",
+  TRACE_READ_BUFFER: "trace_read_buffer",
   SRU_INPUT_CONNECTION_MODIFIED: "sru_input_connection_modified",
   SRU_OUTPUT_CONNECTION_MODIFIED: "sru_output_connection_modified",
   SRU_PIN_BUFFER_INPUT_SIGNAL_MODIFIED: "sru_pin_buffer_input_signal_modified",

@@ -36,6 +36,7 @@ import temp from "temp";
 import {
 	getValidExtensions,
 	resolveSource,
+	getModelFileName,
 	getGeneratedFileComment,
 	addFileCreatedEvent,
 	generateProfilingReport
@@ -63,6 +64,7 @@ import {
 	type TflmDeferredHeaders
 } from "./tflm/tflm.js";
 import { generateVela } from "./vela/vela.js";
+import { generateExecutorch } from "./executorch/executorch.js";
 import type { CfsCancellationToken } from "../utils/cancellation.js";
 import {
 	assertValidFileExtension,
@@ -274,7 +276,8 @@ export default class AIToolsPlugin {
 	}
 
 	async getBackendFromTarget(
-		target: AiTarget
+		target: AiTarget,
+		modelFilePath?: string
 	): Promise<AiBackend | undefined> {
 		const aiData: AiToolsData | undefined =
 			await this.readBackendJson();
@@ -282,7 +285,11 @@ export default class AIToolsPlugin {
 			throw new Error("Failed to read configuration JSON.");
 		}
 
-		const explicitlySupportedBackends: AiBackend[] = Object.values(
+		const modelFormat = modelFilePath
+			? getModelFileName(modelFilePath)
+			: undefined;
+
+		let explicitlySupportedBackends: AiBackend[] = Object.values(
 			aiData.SupportedBackends
 		).filter((b) =>
 			b.Targets.find(
@@ -296,6 +303,16 @@ export default class AIToolsPlugin {
 			)
 		);
 
+		// Filter by model format if model file path is provided
+		if (modelFormat) {
+			explicitlySupportedBackends =
+				explicitlySupportedBackends.filter((b) =>
+					b.Formats.some((fmt) =>
+						modelFormat.toLowerCase().endsWith(fmt.toLowerCase())
+					)
+				);
+		}
+
 		let backend =
 			explicitlySupportedBackends.find((b) => b.Default) ??
 			explicitlySupportedBackends.at(0);
@@ -303,19 +320,100 @@ export default class AIToolsPlugin {
 		// Look for a generic family match if no exact match found
 		// Not applicable to accelerators since they can vary even within the same family.
 		if (!backend && !target.Accelerator) {
-			const supportedFamilyBackends: AiBackend[] = Object.values(
+			let supportedFamilyBackends: AiBackend[] = Object.values(
 				aiData.SupportedBackends
 			).filter((b) =>
 				b.Targets.find((t) =>
 					caseInsensitiveCompare(t.Hardware.Family, target.Family)
 				)
 			);
+
+			// Filter by model format if model file path is provided
+			if (modelFormat) {
+				supportedFamilyBackends = supportedFamilyBackends.filter(
+					(b) =>
+						b.Formats.some((fmt) =>
+							modelFormat.toLowerCase().endsWith(fmt.toLowerCase())
+						)
+				);
+			}
+
 			backend =
 				supportedFamilyBackends.find((b) => b.Default) ??
 				supportedFamilyBackends.at(0);
 		}
 
 		return backend;
+	}
+
+	/**
+	 * Resolve the accelerator for the Vela backend. Vela targets are
+	 * defined per SoC/Core/Accelerator, so when no accelerator is
+	 * provided and the core has exactly one, that one is selected.
+	 * @param backend - Vela backend definition
+	 * @param soc - SoC identifier
+	 * @param core - Core identifier
+	 * @param accelerator - Requested accelerator, if any
+	 * @returns The accelerator name as defined by the backend targets
+	 * @throws Error if the SoC/Core/Accelerator combination is not
+	 * supported, or if no accelerator is provided and the core has more
+	 * than one
+	 */
+	public resolveVelaAccelerator(
+		backend: AiBackend,
+		soc: string,
+		core: string,
+		accelerator?: string
+	): string {
+		const accelerators: string[] = [];
+
+		if (backend.Targets.length === 0) {
+			throw new Error(`Backend '${backend.Name}' has no targets.`);
+		}
+
+		for (const t of backend.Targets) {
+			const acc = t.Hardware.Accelerator;
+
+			if (
+				acc &&
+				caseInsensitiveCompare(t.Hardware.Soc, soc) &&
+				caseInsensitiveCompare(t.Hardware.Core, core) &&
+				!accelerators.some((a) => caseInsensitiveCompare(a, acc))
+			) {
+				accelerators.push(acc);
+			}
+		}
+
+		if (accelerator) {
+			const match = accelerators.find((a) =>
+				caseInsensitiveCompare(a, accelerator)
+			);
+
+			if (match) {
+				return match;
+			}
+
+			throw new Error(
+				`Backend '${backend.Name}' does not support accelerator '${accelerator}' on SoC '${soc}', Core '${core}'.` +
+					(accelerators.length > 0
+						? ` Valid accelerators: ${accelerators.join(", ")}.`
+						: "")
+			);
+		}
+
+		if (accelerators.length === 1) {
+			return accelerators[0];
+		}
+
+		if (accelerators.length > 1) {
+			throw new Error(
+				`Backend '${backend.Name}' requires an accelerator (--acc) for SoC '${soc}', Core '${core}'. Valid accelerators: ${accelerators.join(", ")}.`
+			);
+		}
+
+		throw new Error(
+			`Backend '${backend.Name}' does not support SoC '${soc}', Core '${core}'.`
+		);
 	}
 
 	public async isBackendSlow(target: AiTarget): Promise<boolean> {
@@ -486,7 +584,10 @@ export default class AIToolsPlugin {
 		);
 
 		const modelHash = await hashFile(model);
-		const be = await this.getBackendFromTarget(ai.Target as AiTarget);
+		const be = await this.getBackendFromTarget(
+			ai.Target as AiTarget,
+			model
+		);
 
 		assertValidFileExtension(model, be?.Formats ?? []);
 
@@ -585,7 +686,10 @@ export default class AIToolsPlugin {
 		);
 
 		const modelHash = await hashFile(model);
-		const be = await this.getBackendFromTarget(ai.Target as AiTarget);
+		const be = await this.getBackendFromTarget(
+			ai.Target as AiTarget,
+			model
+		);
 
 		assertValidFileExtension(model, be?.Formats ?? []);
 
@@ -787,6 +891,8 @@ export default class AIToolsPlugin {
 					aiModel.Target.Accelerator
 				);
 
+				let accelerator = aiModel.Target.Accelerator;
+
 				if (specifiedBackend) {
 					be = await this.getBackendFromName(specifiedBackend);
 					if (!be) {
@@ -797,8 +903,38 @@ export default class AIToolsPlugin {
 
 					backendName = be.Name;
 					backendPackage = be.Package;
+
+					if (be.Package === "cfs-lib" && be.Module === "vela") {
+						const requestedAccelerator = accelerator;
+
+						accelerator = this.resolveVelaAccelerator(
+							be,
+							cfsconfig.Soc,
+							ai.Target.Core,
+							requestedAccelerator
+						);
+
+						if (!requestedAccelerator) {
+							// Ensure the selected accelerator is valid for the data model
+							this.getAIDataFromSOCModel(
+								dataModel,
+								cfsconfig.Soc,
+								cfsconfig.Package,
+								project.CoreId,
+								accelerator
+							);
+
+							output.events.push({
+								type: "INFO",
+								message: `No accelerator specified for model '${aiModel.Name}', using '${accelerator}' on Core '${ai.Target.Core}'.`
+							});
+						}
+					}
 				} else {
-					be = await this.getBackendFromTarget(ai.Target);
+					be = await this.getBackendFromTarget(
+						ai.Target,
+						aiModel.Files["Model"]
+					);
 
 					if (be) {
 						backendName = be.Name;
@@ -887,7 +1023,7 @@ export default class AIToolsPlugin {
 					target: {
 						Soc: cfsconfig.Soc,
 						Core: ai.Target.Core,
-						Accelerator: aiModel.Target.Accelerator
+						Accelerator: accelerator
 					},
 					backend: this.sanitizeBackend(backend)
 				};
@@ -963,6 +1099,21 @@ export default class AIToolsPlugin {
 					output.events.push(...velaResult.events);
 					output.artifacts?.files.push(
 						...(velaResult.artifacts?.files ?? [])
+					);
+				} else if (vcfgs.backend.Module === "executorch") {
+					const executorchResult = await generateExecutorch(
+						vcfgs.backend,
+						vcfgs.items,
+						{
+							cfsAiPath: this.cfsAiPath,
+							cwd,
+							resolveConfigPath: (soc) => this.getIniFromSoc(soc)
+						}
+					);
+					output.code = executorchResult.code;
+					output.events.push(...executorchResult.events);
+					output.artifacts?.files.push(
+						...(executorchResult.artifacts?.files ?? [])
 					);
 				} else {
 					throw new Error(
@@ -1044,7 +1195,7 @@ export default class AIToolsPlugin {
 		const packageFiles = await fg(
 			(packages ?? []).map((pkg) =>
 				path
-					.join(pkg.path, "**", "cfsai", "backends", `*.${ext}`)
+					.join(pkg.path, "cfsai", "backends", `*.${ext}`)
 					.replace(/\\/g, "/")
 			)
 		);
@@ -1065,7 +1216,7 @@ export default class AIToolsPlugin {
 
 		// Check sdk for backends
 		const configPathPattern = path
-			.join(this.cfsAiPath, "backends", "*")
+			.join(this.cfsAiPath, "backends", "*.json")
 			.replace(/\\/g, "/");
 
 		files.push(...(await fg(configPathPattern)));
@@ -1137,8 +1288,9 @@ export default class AIToolsPlugin {
 			{ properties: {}, SupportedBackends: {} }
 		);
 
-		// Cache the contents for future lookups
-		this.cachedData = combinedConfig;
+		if (this.pkgManager) {
+			this.cachedData = combinedConfig;
+		}
 
 		return combinedConfig;
 	}

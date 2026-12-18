@@ -110,8 +110,8 @@ To start debugging:
 
 ## Troubleshooting
 
-| **Error Message**                                                                                                        | **Solution**                                                                     |
-|--------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| `Failed to launch GDB: could not connect (error 138): The system tried to join a drive to a directory on a joined drive` | Start debugging with the SHARC-FX core first.                                    |
-| `Cannot find: "C:/analog/cfs/<version>/Tools/xtensa/RJ-2024.4/XtensaTools"`                                                  | Ensure you install the Xtensa toolchain package.                                 |
-| `OpenOCD: GDB Server Quit Unexpectedly.`                                                                                 | Update the `.vscode/settings.json` for each project with the correct ICE emulator model |
+| **Error Message** | **Solution** |
+| --- | --- |
+| `Failed to launch GDB: could not connect (error 138): The system tried to join a drive to a directory on a joined drive` | Start debugging with the SHARC-FX core first. |
+| `Cannot find: "C:/analog/cfs/<version>/Tools/xtensa/RJ-2024.4/XtensaTools"` | Ensure you install the Xtensa toolchain package. |
+| `OpenOCD: GDB Server Quit Unexpectedly.` | Update the `.vscode/settings.json` for each project with the correct ICE emulator model |

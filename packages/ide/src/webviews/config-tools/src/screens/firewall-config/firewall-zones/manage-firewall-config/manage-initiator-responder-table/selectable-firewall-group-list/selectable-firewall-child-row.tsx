@@ -14,7 +14,10 @@
  */
 
 import {Badge, CheckBox} from 'cfs-react-library';
-import {SUPPORTED_MODE_LABELS} from '../../../../firewall-data';
+import {
+	formatAccessModeBadgeLabel,
+	getInitiatorBadgeModeIds
+} from '../../../../firewall-data';
 import styles from './selectable-firewall-group-list.module.scss';
 
 type SelectableFirewallChildRowProps = {
@@ -24,6 +27,7 @@ type SelectableFirewallChildRowProps = {
 	readonly isSelected: boolean;
 	readonly isConfigured: boolean;
 	readonly hasModes: boolean;
+	readonly supportedAccessModes: readonly string[];
 	readonly onToggle: (childKey: string, selected: boolean) => void;
 };
 
@@ -34,6 +38,7 @@ function SelectableFirewallChildRow({
 	isSelected,
 	isConfigured,
 	hasModes,
+	supportedAccessModes,
 	onToggle
 }: SelectableFirewallChildRowProps) {
 	return (
@@ -50,16 +55,22 @@ function SelectableFirewallChildRow({
 			</CheckBox>
 			{hasModes ? (
 				<span className={styles.modesCell}>
-					{SUPPORTED_MODE_LABELS.map(mode => (
-						<Badge
-							key={mode}
-							className={styles.modeBadge}
-							appearance='secondary'
-							dataTest={`firewall-zones:manage-firewall-view:initiator-responder-table:mode-${parentName}-${childName}-${mode}`}
-						>
-							{mode}
-						</Badge>
-					))}
+					{getInitiatorBadgeModeIds(supportedAccessModes).map(
+						modeId => {
+							const label = formatAccessModeBadgeLabel(modeId);
+
+							return (
+								<Badge
+									key={modeId}
+									className={styles.modeBadge}
+									appearance='secondary'
+									dataTest={`firewall-zones:manage-firewall-view:initiator-responder-table:mode-${parentName}-${childName}-${label}`}
+								>
+									{label}
+								</Badge>
+							);
+						}
+					)}
 				</span>
 			) : null}
 		</div>

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2024 Analog Devices, Inc. All rights reserved.
+ * Copyright (c) 2024-2026 Analog Devices, Inc. All rights reserved.
  */
 
 /* Hide the redundant section titles when rendering the site as a single page */
@@ -12,6 +12,13 @@
 #print-site-page .toc-nav-section-title-level-6 {
 	display: none;
 } */
+
+/* Version shown on the generated PDF cover page */
+.cover-version {
+	font-size: 14pt;
+	font-weight: 600;
+	margin-top: 1em;
+}
 
 /* Table of Contents styling */
 #print-site-page ul.toc-section-line-border {
@@ -37,7 +44,7 @@
 	counter-increment: page;
 
 	@bottom-center {
-		content: "Copyright © 2024–2025 Analog Devices Inc. All Rights Reserved.";
+		content: "Copyright © 2024–2026 Analog Devices Inc. All Rights Reserved.";
 		font-size: 10pt;
 		font-family: var(--md-text-font-family, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif);
 	}

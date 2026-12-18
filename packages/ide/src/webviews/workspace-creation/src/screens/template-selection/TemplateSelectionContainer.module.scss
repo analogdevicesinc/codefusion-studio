@@ -70,6 +70,13 @@
 	.highlightable::highlight(template-search-highlight) {
 		background-color: colors.$button-background;
 	}
+
+	.corePicker {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		margin-top: 12px;
+	}
 }
 
 .templatesNotification {

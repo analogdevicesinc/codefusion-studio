@@ -35,7 +35,7 @@ const MOCK_TRACE_FILE = path.resolve(
   "tests",
   "fixtures",
   "traces",
-  "mock-trace.tef"
+  "mock-trace.tef",
 );
 
 async function main() {
@@ -54,15 +54,12 @@ async function main() {
   );
 
   try {
-    let socsPath = path.resolve(process.cwd(), "..", "cfs-data-models", "socs");
-
     let zephelinPath = path.resolve(process.env.ZEPHELIN_PATH);
     let pythonPath = isWin
       ? path.resolve(zephelinPath, ".venv", "Scripts", "python.exe")
       : path.resolve(zephelinPath, ".venv", "bin", "python");
 
     if (isWin) {
-      socsPath = socsPath.replace(/\\/g, "\\\\");
       zephelinPath = zephelinPath.replace(/\\/g, "\\\\");
       pythonPath = pythonPath.replace(/\\/g, "\\\\");
     }
@@ -70,7 +67,7 @@ async function main() {
     // ui-test-zephelin does not consume plugins, so use empty search directories
     const settings = {
       "cfs.plugins.searchDirectories": [],
-      "cfs.plugins.dataModelSearchDirectories": [socsPath],
+      "cfs.plugins.dataModelSearchDirectories": [],
       "zephelin.backendPath": zephelinPath,
       "zephelin.pythonPath": pythonPath,
       "cfs.traceCapture.configuration": {
@@ -99,14 +96,11 @@ async function main() {
 
     await tester.setupRequirements({
       vscodeVersion: "max",
-      useYarn: false,
       installDependencies: false,
     });
 
     await tester.runTests(
-      [
-        path.resolve(__dirname, "general/cfs-ztv-integration-test.js"),
-      ],
+      [path.resolve(__dirname, "general/cfs-ztv-integration-test.js")],
       {
         config: path.resolve(process.cwd(), ".mocharc.js"),
         resources: [],
@@ -118,9 +112,7 @@ async function main() {
     );
 
     await tester.runTests(
-      [
-        path.resolve(__dirname, "general/gather-traces.js"),
-      ],
+      [path.resolve(__dirname, "general/gather-traces.js")],
       {
         config: path.resolve(process.cwd(), ".mocharc.js"),
         resources: [],

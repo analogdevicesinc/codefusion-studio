@@ -1,7 +1,7 @@
 ---
 description: Full reference for AI Debug Assistant tools and diagnostic workflows.
 author: Analog Devices
-date: "2026-09-24"
+date: "2026-11-20"
 ---
 
 # Tools and workflows reference
@@ -30,14 +30,14 @@ In Claude Code, run `/mcp` to review all available CFS Debug Assistant tools.
 Direct GDB command execution with built-in safety guards.
 
 | Tool | Description | Parameters |
-|---|---|---|
+| --- | --- | --- |
 | `debug_execute_gdb_command` | Execute a single GDB command. Destructive commands (`quit`, `kill`, `detach`, `file`, `target`) are blocked. | `command` |
 | `debug_execute_gdb_sequence` | Execute a sequence of GDB commands in order. The session must be halted. | `commands` (array, 1–20), `stopOnError` (optional) |
 
 ### Session lifecycle
 
 | Tool | Description | Parameters |
-|---|---|---|
+| --- | --- | --- |
 | `debug_get_active_session` | Get information about the active debug session (ID, name, type). | — |
 | `debug_start` | Start a debug session with an optional configuration name. | `configName` (optional) |
 | `debug_stop` | Stop the current debug session. | — |
@@ -46,7 +46,7 @@ Direct GDB command execution with built-in safety guards.
 ### Execution control
 
 | Tool | Description | Parameters |
-|---|---|---|
+| --- | --- | --- |
 | `debug_continue` | Continue program execution. | — |
 | `debug_step_over` | Step over the current line. | — |
 | `debug_step_into` | Step into a function call. | — |
@@ -58,7 +58,7 @@ Direct GDB command execution with built-in safety guards.
 ### Breakpoints and watchpoints
 
 | Tool | Description | Parameters |
-|---|---|---|
+| --- | --- | --- |
 | `debug_set_breakpoint` | Set a breakpoint at a specific file and line, with an optional condition. | `file`, `line`, `condition` (optional) |
 | `debug_remove_breakpoints` | Remove breakpoints from a file, or remove all breakpoints. | `file` (optional), `line` (optional) |
 | `debug_list_breakpoints` | List all active breakpoints. | — |
@@ -68,15 +68,15 @@ Direct GDB command execution with built-in safety guards.
 ### Memory
 
 | Tool | Description | Parameters |
-|---|---|---|
+| --- | --- | --- |
 | `debug_read_memory` | Read memory bytes from the target at a specific address. | `address`, `count` (1–1024 bytes) |
-| `debug_write_memory` | Write a value to a memory address. The write is verified by read-back. | `address`, `value` (hex), `size` (optional) |
+| `debug_write_memory` | Write a value to a memory address. The write is verified by read-back. The agent asks you to confirm the address and value before it writes. | `address`, `value` (hex), `size` (optional) |
 | `debug_search_memory` | Search for a byte pattern in a memory region. | `startAddress`, `length` (1–1,048,576 bytes), `pattern` |
 
 ### Analysis
 
 | Tool | Description | Parameters |
-|---|---|---|
+| --- | --- | --- |
 | `debug_get_context` | Get comprehensive debug context: backtrace, registers, and local variables. | — |
 | `debug_analyze_fault` | Read fault status registers and provide a structured fault diagnosis. Supports ARM Cortex-M (CFSR, HFSR, BFAR, MMFAR) and RISC-V (mcause, mtval, mepc). | `architecture` (`arm` or `riscv`) |
 
@@ -89,7 +89,7 @@ In Claude Code, run `/mcp` to browse all available prompts.
 ### State and crash
 
 | Prompt | What it does | Parameters |
-|---|---|---|
+| --- | --- | --- |
 | `basic-state-awareness` | Starts a debug session and reports the execution state, program counter, and stack pointer. | — |
 | `crash-diagnosis` | Starts a debug session, waits for a crash, reads fault registers, decodes the exception type, inspects the faulting address, walks the call stack, and identifies the offending function. | — |
 | `timeout-handling` | Sets a breakpoint on a specified function and reports what happens — useful for testing timeout and error-handling paths. | `functionName` |
@@ -97,7 +97,7 @@ In Claude Code, run `/mcp` to browse all available prompts.
 ### Breakpoint and stepping
 
 | Prompt | What it does | Parameters |
-|---|---|---|
+| --- | --- | --- |
 | `breakpoint-and-inspect` | Sets a breakpoint at a specified location, continues execution, and reports local variables when the breakpoint is hit. | `file`, `line` |
 | `conditional-breakpoint` | Sets a conditional breakpoint, catches it twice, reads a variable each time, and compares the values. | `condition`, `variable` (optional) |
 | `step-and-disassemble` | Steps through N instructions, showing disassembly and a register value at each step. | `steps` (optional), `register` (optional) |
@@ -105,7 +105,7 @@ In Claude Code, run `/mcp` to browse all available prompts.
 ### Watchpoint and memory
 
 | Prompt | What it does | Parameters |
-|---|---|---|
+| --- | --- | --- |
 | `watchpoint-trigger` | Watches a variable for writes, continues execution, and reports what wrote to it with the full call stack. | `variable` |
 | `memory-inspection` | Reads a memory region and determines whether it contains ASCII strings, structured data, or byte patterns. | `address`, `length` (optional) |
 | `autonomous-investigation` | Autonomously investigates memory corruption end-to-end: locates the struct in the ELF symbol table, sets a hardware watchpoint, traces the root cause, and disassembles suspicious code. | `variable` |
@@ -113,7 +113,7 @@ In Claude Code, run `/mcp` to browse all available prompts.
 ## Settings reference
 
 | Setting | Description | Default |
-|---|---|---|
+| --- | --- | --- |
 | `cfs.mcp.runOnActivation` | Automatically start the MCP server when the CodeFusion Studio extension activates. | `false` |
 | `cfs.mcp.port` | Port number for the MCP server. Set to `0` to let the OS assign an available port automatically. | `0` |
 

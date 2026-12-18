@@ -1,7 +1,7 @@
 ---
 description: Tasks available in a configured CFS workspace.
 author: Analog Devices
-date: 2026-09-25
+date: 2026-12-02
 ---
 
 # Build, clean, flash, and debug tasks
@@ -73,7 +73,7 @@ The erase task erases all of the application code in the flash memory bank using
 
 The **CFS: debug** task will launch the previous debug session. This may run the [CFS: flash](#cfs-flash) command before running the application and halting at the breakpoint at `main()`. The executable file will need to be built using the [CFS: build](#cfs-build) command before debugging. Care should be made to ensure the executable is up to date before debugging.  
 
-Using the activity view you can select a debug session to launch. See [Debugging an application](../debugging/debug-an-application.md) for more information.
+You can also start a debug session from the **Actions** view. See [Start a debug session from the Actions view](../debugging/debug-an-application.md#start-a-debug-session-from-the-actions-view).
 !!! Note
     The debug task is available with the shortcut on the left-hand side of the status bar.  
     ![CFS Debug Task Status Bar](images/status-bar-debug-dark.png#only-dark)

@@ -194,6 +194,44 @@ describe('TokenAuthorizer tests', () => {
         nockScope.done();
     });
 
+    // Covers the .yarn/patches node-fetch port check (BDSA-2026-44653)
+    for (const [port, forwarded] of [
+        [8443, true],
+        [9443, false],
+    ] as const) {
+        it(`should ${forwarded ? 'keep' : 'drop'} the Authorization header on a redirect to ${forwarded ? 'the same' : 'a different'} port`, async () => {
+            const origin = 'http://api.test.me:8443';
+            const target = `http://api.test.me:${port}`;
+            const client = new CfsApiClient({
+                ...options,
+                baseUrl: origin,
+                authorizer: new TokenAuthorizer({
+                    accessToken: 'mytoken',
+                }),
+            });
+            const auth = {
+                [TokenAuthorizer.DEFAULT_HTTP_HEADER]:
+                    'Bearer mytoken',
+            };
+            const originScope = nock(origin, { reqheaders: auth })
+                .get('/pingAuth')
+                .reply(302, '', { Location: `${target}/redirected` });
+            const targetScope = nock(
+                target,
+                forwarded
+                    ? { reqheaders: auth }
+                    : { badheaders: ['authorization'] },
+            )
+                .get('/redirected')
+                .reply(200, { message: 'test' });
+
+            const resp = await client.fetch.GET('/pingAuth');
+            expect(resp.data).to.deep.equal({ message: 'test' });
+            originScope.done();
+            targetScope.done();
+        });
+    }
+
     it('should refresh the token and retry the request on 401 response (access token string)', async () => {
         const client = new CfsApiClient({
             ...options,

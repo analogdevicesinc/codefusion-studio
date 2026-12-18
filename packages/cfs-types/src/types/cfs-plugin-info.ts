@@ -14,7 +14,7 @@
  */
 
 import type { CfsPluginProperty } from "./cfs-plugin-property.js";
-import type { CfsFeature, CfsFeatureScope } from "./cfs-feature.js";
+import type { CfsFeatures, CfsFeatureScope } from "./cfs-feature.js";
 import type { CfsSocInfo } from "./cfs-soc-info.js";
 
 /**
@@ -89,12 +89,12 @@ export interface CfsPluginInfo {
 	/**
 	 * Map of CfsFeatures supported by the plugin
 	 */
-	features: Record<CfsFeatureScope, CfsFeature>;
+	features: CfsFeatures;
 
 	/**
 	 * Plugin properties to display in the UI, by scope
 	 */
-	properties?: Record<CfsFeatureScope, CfsPluginProperty[]>;
+	properties?: Partial<Record<CfsFeatureScope, CfsPluginProperty[]>>;
 
 	/**
 	 * CfsConfig default overrides

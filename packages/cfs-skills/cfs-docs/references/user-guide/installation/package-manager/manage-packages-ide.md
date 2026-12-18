@@ -66,7 +66,7 @@ Enter a package name, SoC, or description in the search bar to filter packages. 
 The following filters are available:
 
 | Filter | Options |
-|---|---|
+| --- | --- |
 | **Required** | Show only packages required by the current workspace, as declared in its `.cfsdependencies` manifests |
 | **Status** | Installed, Not Installed, Update Available |
 | **SoC** | Filter by supported processor |
@@ -74,7 +74,7 @@ The following filters are available:
 
 Select multiple options within a filter to broaden results. Combine filters to narrow the list.
 
-The **Required** filter combines requirements from every `.cfsdependencies` manifest in the open workspace, including nested directories but excluding `node_modules` and `.git`. The standard workspace manifest is in the `.cfs` directory, for example: `C:\Users\<username>\cfs\2.4.0\my-sample-workspace\.cfs\.cfsdependencies`. The manifest also drives the notification that appears when you open a workspace with missing packages, which offers to install them. For the manifest format, see [Manifest files](../../cfsutil/package-manager.md#manifest-files).
+The **Required** filter combines requirements from every `.cfsdependencies` manifest in the open workspace, including nested directories but excluding `node_modules` and `.git`. The standard workspace manifest is in the `.cfs` directory, for example: `C:\Users\<username>\cfs\2.5.0\my-sample-workspace\.cfs\.cfsdependencies`. The manifest also drives the notification that appears when you open a workspace with missing packages, which offers to install them. For the manifest format, see [Manifest files](../../cfsutil/package-manager.md#manifest-files).
 
 ### Select All
 
@@ -137,8 +137,6 @@ CodeFusion Studio checks for newer versions of the installed packages listed in 
 1. Select the delete icon to the right of the package card (installed packages only).
 2. If the package has dependent packages that will also be removed, a confirmation modal lists them.
 3. Select **Uninstall** (or **Yes, Uninstall All** when dependent packages are listed) to confirm, or **Cancel** to exit without changes.
-
-Select **Don't show this message again** in the confirmation modal to skip the confirmation dialog for future uninstalls where the package has no dependents. The confirmation dialog always appears when dependent packages will also be removed.
 
 !!! tip
     To remove cached packages after uninstalling, use the **(CFS) Delete Package from Cache** command in the Command Palette. See [Manage packages from the Command Palette](manage-packages-command-palette.md#delete-a-package-from-cache).

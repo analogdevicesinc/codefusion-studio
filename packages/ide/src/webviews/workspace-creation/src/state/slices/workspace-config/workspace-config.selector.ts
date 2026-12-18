@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024-2025 Analog Devices, Inc.
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,6 +15,7 @@
 
 import type {ConfigErrors} from '../../../common/types/state';
 import {useAppSelector} from '../../store';
+import {getWorkspaceDirectory} from '../../../utils/workspace-config';
 
 export const useSelectedSoc = () =>
 	useAppSelector(state => state.workspaceConfigReducer.socId);
@@ -62,6 +63,11 @@ export const useWorkspaceTemplate = () =>
 	useAppSelector(
 		state => state.workspaceConfigReducer.workspaceTemplate
 	);
+
+export const useWorkspaceTemplateCoreId = () =>
+	useAppSelector(
+		state => state.workspaceConfigReducer.workspaceTemplateCoreId
+	);
 export const useWorkspacePath = () =>
 	useAppSelector(
 		state => state.workspaceConfigReducer.workspaceConfig.path
@@ -76,6 +82,26 @@ export const useWorkspaceConfig = () =>
 	useAppSelector(
 		state => state.workspaceConfigReducer.workspaceConfig
 	);
+
+/**
+ * Whether the workspace with the current name and location already exists.
+ * Only a directory that was checked for the current name and location counts,
+ * so the result is never outdated while the name or location changes.
+ */
+export const useIsExistingWorkspace = () =>
+	useAppSelector(state => {
+		const {existingWorkspacePath, workspaceConfig} =
+			state.workspaceConfigReducer;
+
+		return (
+			existingWorkspacePath !== undefined &&
+			existingWorkspacePath ===
+				getWorkspaceDirectory(
+					workspaceConfig.path,
+					workspaceConfig.name
+				)
+		);
+	});
 
 export const useConfigurationErrors = (id: keyof ConfigErrors) =>
 	useAppSelector(

@@ -140,14 +140,15 @@ export function StreamConfigSidePanel() {
 	>();
 
 	useEffect(() => {
-		/* NOTE: Reset errors when active stream changes.
+		/**
 		 * We don't expect errors to be present in existing streams being edited
 		 * as users cannot create new streams with errors.
 		 */
 		setErrors({});
-		setAdditionalStreamConfigErrors({});
 
 		if (activeStream === undefined) {
+			// Reset additional validation state when the panel closes.
+			setAdditionalStreamConfigErrors({});
 			setAdditionalAvailableInputGaskets(new Set());
 			setAdditionalAvailableOutputGaskets(new Set());
 		}
@@ -412,9 +413,12 @@ export function StreamConfigSidePanel() {
 				.map(g => ({
 					label: g.Name,
 					value: g.Name,
-					disabled: !availableInputGaskets[g.Name]
+					disabled:
+						(g.Name === activeStream?.Source.Gasket && // Filter out the source gasket if it cannot route to itself
+							!g.CanRouteToSelf) ||
+						!availableInputGaskets[g.Name]
 				})),
-		[gaskets, availableInputGaskets]
+		[gaskets, availableInputGaskets, activeStream?.Source.Gasket]
 	);
 
 	return (
@@ -457,7 +461,11 @@ export function StreamConfigSidePanel() {
 								? 'sidepanel-edit-stream'
 								: 'sidepanel-create-stream'
 						}
-						disabled={!streamExists && !streamModified}
+						disabled={
+							(!streamExists && !streamModified) ||
+							hasAdditionalStreamConfigErrors ||
+							Object.keys(errors).length > 0
+						}
 						onClick={handleStreamSubmit}
 					>
 						{streamExists
@@ -482,7 +490,12 @@ export function StreamConfigSidePanel() {
 							options={gaskets.map(g => ({
 								label: g.Name,
 								value: g.Name,
-								disabled: !availableOutputGaskets[g.Name]
+								disabled:
+									!availableOutputGaskets[g.Name] ||
+									(activeStream.Destinations.some(
+										destination => destination.Gasket === g.Name
+									) &&
+										!g.CanRouteToSelf) // Filter out gaskets that cannot route to themselves
 							}))}
 							onHandleDropdown={e => {
 								setValue({

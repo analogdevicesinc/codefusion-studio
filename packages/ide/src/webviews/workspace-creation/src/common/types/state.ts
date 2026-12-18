@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024-2025 Analog Devices, Inc.
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,8 +21,11 @@ export type WorkspaceConfigState = {
 	cores: Record<string, StateProject>;
 	coreToConfigId: string | undefined;
 	workspaceTemplate: Partial<CfsPluginInfo> | undefined;
+	// The core a predefined template targets, when it lists any
+	workspaceTemplateCoreId: string | undefined;
 	workspaceConfig: WorkspaceConfig;
 	configErrors: ConfigErrors;
+	existingWorkspacePath: string | undefined;
 	currentCoreConfigStep: number;
 };
 
@@ -48,6 +51,7 @@ export type ConfigErrors = {
 
 export type Errors = {
 	notifications: string[];
+	messages?: string[];
 	form?: Record<string, unknown>;
 };
 

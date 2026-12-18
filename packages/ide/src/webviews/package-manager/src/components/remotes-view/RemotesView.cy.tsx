@@ -51,13 +51,12 @@ const seedRemotes = (): PackageManagerRemote[] => [
 		auth: 'usernamePassword',
 		username: 'jane'
 	},
+	// Disabled outside of CodeFusion Studio, so its credentials are unknown.
 	{
 		name: 'old-remote',
 		url: 'https://example.com/old/',
 		disabled: true,
-		custom: true,
-		auth: 'usernamePassword',
-		username: 'joe'
+		custom: true
 	},
 	{
 		name: 'cfs-restricted',
@@ -801,8 +800,25 @@ describe('RemotesView', () => {
 			);
 		});
 
-		it('shows no authentication for a disabled custom remote', () => {
-			// The extension doesn't report credentials for those.
+		it('keeps showing the authentication of a custom remote once disabled', () => {
+			cy.dataTest('remote-card:my-remote:toggle-span').click();
+
+			toggleOf('my-remote').should(
+				'have.attr',
+				'aria-label',
+				'Enable remote'
+			);
+			cy.dataTest('remote-card:my-remote:auth').should(
+				'have.text',
+				'No Auth'
+			);
+			cy.dataTest('remote-card:my-remote:configure').should(
+				'have.attr',
+				'disabled'
+			);
+		});
+
+		it('shows no authentication for a disabled custom remote whose credentials are unknown', () => {
 			cy.dataTest('remote-card:old-remote').should('exist');
 			cy.dataTest('remote-card:old-remote:auth').should('not.exist');
 			cy.dataTest('remote-card:old-remote:configure').should(
@@ -920,8 +936,11 @@ describe('RemotesView', () => {
 					candidate => candidate.name === 'old-remote'
 				);
 
+				// Once enabled, its credentials are reported again.
 				if (remote) {
 					remote.disabled = false;
+					remote.auth = 'usernamePassword';
+					remote.username = 'joe';
 				}
 
 				pm.recover(getRemotesRequest.method);

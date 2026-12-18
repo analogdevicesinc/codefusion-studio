@@ -50,18 +50,23 @@ export class CfsShellEnvProvider {
 	/**
 	 * Computes environment variables from installed tool definitions.
 	 *
-	 * Iterates tools and joins env var paths with tool root directory
-	 * when the env var is marked as a path.
+	 * Iterates tools and performs variable concatenation for the
+	 * variables that request it.
+	 *
+	 * Note that this method does not include existing environment variables from the process,
+	 * and since it drops the information about the append flag on the variable definition from
+	 * the tool, a consumer of this method needs to decide whether to append all the variables
+	 * with ones existing on the process, or overwrite all the existing ones.
+	 *
+	 * If this is a problem, an optional flag could be added to this method
+	 * to indicate whether to merge with the existing process environment or not.
 	 */
 	public getToolEnvVars(tools: ToolInfo[]): Record<string, string> {
 		const env: Record<string, string> = {};
 
 		for (const tool of tools) {
-			if (tool.envVars) {
-				for (const envVar of tool.envVars) {
-					const variableValue = envVar.isPath
-						? path.join(tool.rootPath, envVar.value)
-						: envVar.value;
+			if (tool.env) {
+				for (const envVar of tool.env) {
 					if (
 						envVar.append === true ||
 						typeof envVar.append === "string"
@@ -72,10 +77,10 @@ export class CfsShellEnvProvider {
 								: path.delimiter;
 						// Note this avoids the delimiter if the env var was set to an empty string.
 						env[envVar.name] = env[envVar.name]
-							? `${env[envVar.name]}${delimiter}${variableValue}`
-							: variableValue;
+							? `${env[envVar.name]}${delimiter}${envVar.value}`
+							: (env[envVar.name] = envVar.value);
 					} else {
-						env[envVar.name] = variableValue;
+						env[envVar.name] = envVar.value;
 					}
 				}
 			}
@@ -98,27 +103,31 @@ export class CfsShellEnvProvider {
 			paths.push(options.jlinkPath);
 		}
 
+		// Note that this method overwrites the "append" behavior of PATH variables from the tools.
+		// This is done in order to preserve legacy behavior, but could potentially be revisited
+		// in the future for a simpler and more consistent solution.
 		for (const tool of tools) {
-			if (tool.paths?.length) {
-				for (const relativePath of tool.paths) {
-					paths.push(path.join(tool.rootPath, relativePath));
-				}
-			} else if (tool.resolvedPaths.length) {
-				for (const toolPath of tool.resolvedPaths) {
-					paths.push(toolPath);
-				}
-			} else if (tool.binaryPath) {
-				paths.push(tool.binaryPath);
-			} else {
-				// Fallback to 'bin' directory if no paths specified
-				paths.push(path.join(tool.rootPath, "bin"));
+			const toolPaths =
+				tool.env
+					?.filter((e) => e.name === "PATH")
+					.map((e) => e.value) ?? [];
+
+			if (toolPaths.length === 0 && tool.variables?.binaryPath) {
+				toolPaths.push(tool.variables.binaryPath);
 			}
+			if (toolPaths.length === 0) {
+				// Fallback to 'bin' directory if no paths specified
+				toolPaths.push(path.join(tool.path, "bin"));
+			}
+			paths.push(...toolPaths);
 		}
 
 		if (options?.sdkPath) {
 			paths.push(options.sdkPath);
 		}
 
+		// Note that this is one of the exceptions of the tool variables being appended to
+		// process environment instead of overwriting them.
 		paths.push(process.env.PATH ?? "");
 
 		return paths.join(path.delimiter);
@@ -151,6 +160,7 @@ export class CfsShellEnvProvider {
 		if (options.cmakePrefixPath) {
 			let cmakePrefix = options.cmakePrefixPath;
 
+			// This is another exception of a process environment being appended to the tool environment.
 			if (process.env.CMAKE_PREFIX_PATH) {
 				cmakePrefix += path.delimiter + process.env.CMAKE_PREFIX_PATH;
 			}

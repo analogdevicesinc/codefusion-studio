@@ -19,11 +19,8 @@ import {configurePreloadedStore} from '../../../../../state/store';
 import {addFirewallZone} from '../../../../../state/slices/firewall/firewall.reducer';
 import type {FirewallZone} from '../../../../../types/firewall';
 import {
-	INITIATOR_GROUP_NAME,
-	SUPPORTED_MODE_LABELS
-} from '../../../firewall-data';
-import {
 	initializeFirewallTestData,
+	OPEN_TEST_ACCESS_MODES,
 	withFirewallTestData,
 	FIREWALL_TEST_DATA
 } from '../../../firewall-test-data';
@@ -35,9 +32,28 @@ const soc = withFirewallTestData(
 
 initializeFirewallTestData();
 
-const ALL_INITIATOR_KEYS = FIREWALL_TEST_DATA.Initiators.map(
-	initiator =>
-		`initiators::${INITIATOR_GROUP_NAME}::${initiator.Name}`
+// The group holding the dma_dde_* initiators these tests select.
+const INITIATOR_GROUP_NAME = 'DMA';
+
+const byName = (a: {Name: string}, b: {Name: string}) =>
+	a.Name.localeCompare(b.Name, undefined, {
+		numeric: true,
+		sensitivity: 'base'
+	});
+
+// Groups and initiators are listed alphabetically, so keys follow that order.
+const ALL_INITIATOR_KEYS = [...FIREWALL_TEST_DATA.InitiatorGroups]
+	.sort(byName)
+	.flatMap(group =>
+		[...group.Initiators]
+			.sort(byName)
+			.map(
+				initiator => `initiators::${group.Name}::${initiator.Name}`
+			)
+	);
+
+const DMA_INITIATOR_KEYS = ALL_INITIATOR_KEYS.filter(key =>
+	key.startsWith(`initiators::${INITIATOR_GROUP_NAME}::`)
 );
 
 const TABLE =
@@ -50,12 +66,7 @@ const createZoneWithSelections = (
 	name: 'Test Zone',
 	description: '',
 	accessMode: 'open',
-	accessModes: {
-		nonSecureNonPrivileged: true,
-		nonSecurePrivileged: true,
-		secureNonPrivileged: true,
-		securePrivileged: true
-	},
+	accessModes: OPEN_TEST_ACCESS_MODES,
 	selectedFirewalls
 });
 
@@ -107,7 +118,7 @@ describe('ManageInitiatorResponderTable', () => {
 		cy.dataTest(`${TABLE}:tab-initiators`).should('exist');
 		cy.dataTest(`${TABLE}:tab-responders`).should('exist');
 
-		// The data model has no initiator groups, so all 9 sit in one group.
+		// 9 initiators across the DMA, Misc, Core and Peripheral groups.
 		cy.dataTest(`${TABLE}:count-initiators`).should(
 			'contain.text',
 			'9'
@@ -125,7 +136,9 @@ describe('ManageInitiatorResponderTable', () => {
 			'UNCONFIGURED'
 		);
 
-		cy.contains(INITIATOR_GROUP_NAME).should('exist');
+		FIREWALL_TEST_DATA.InitiatorGroups.forEach(group => {
+			cy.contains(group.Name).should('exist');
+		});
 		cy.contains('dma_dde_0').should('exist');
 		cy.contains('nss_nne').should('exist');
 	});
@@ -141,18 +154,37 @@ describe('ManageInitiatorResponderTable', () => {
 		cy.contains('dma_dde_0').should('not.exist');
 	});
 
-	it('should render the supported mode badges for a child entry', () => {
+	it('should render the access modes each initiator supports', () => {
 		const reduxStore = configurePreloadedStore(soc);
 
 		cy.mount(<TestManageInitiatorResponderTable />, reduxStore);
 
-		SUPPORTED_MODE_LABELS.forEach(mode => {
+		const modeBadge = (
+			parent: string,
+			child: string,
+			label: string
+		) => `${TABLE}:mode-${parent}-${child}-${label}`;
+
+		['NS, NP', 'NS, P', 'S, NP', 'S, P'].forEach(label => {
+			cy.dataTest(modeBadge(INITIATOR_GROUP_NAME, 'dma_dde_0', label))
+				.should('exist')
+				.and('contain.text', label);
+			cy.dataTest(modeBadge('Misc', 'd2d', label)).should('exist');
+		});
+		cy.dataTest(
+			modeBadge(INITIATOR_GROUP_NAME, 'dma_dde_0', 'ALLOW')
+		).should('not.exist');
+
+		['NP', 'P'].forEach(label => {
 			cy.dataTest(
-				`${TABLE}:mode-${INITIATOR_GROUP_NAME}-dma_dde_0-${mode}`
+				modeBadge(INITIATOR_GROUP_NAME, 'nss_hifi_dma', label)
 			)
 				.should('exist')
-				.and('contain.text', mode);
+				.and('contain.text', label);
 		});
+		cy.dataTest(
+			modeBadge(INITIATOR_GROUP_NAME, 'nss_hifi_dma', 'NS, NP')
+		).should('not.exist');
 	});
 
 	it('should reflect the selected count badge and checkbox state for selected entries', () => {
@@ -170,7 +202,7 @@ describe('ManageInitiatorResponderTable', () => {
 
 		cy.dataTest(
 			`${TABLE}:selected-count-${INITIATOR_GROUP_NAME}`
-		).should('contain.text', '2/9');
+		).should('contain.text', '2/6');
 		cy.dataTest(
 			`${TABLE}:select-${INITIATOR_GROUP_NAME}-dma_dde_0`
 		).should('have.attr', 'current-checked', 'true');
@@ -216,7 +248,7 @@ describe('ManageInitiatorResponderTable', () => {
 
 		cy.get('@onEntriesChange').should(
 			'have.been.calledWith',
-			ALL_INITIATOR_KEYS,
+			DMA_INITIATOR_KEYS,
 			true
 		);
 	});

@@ -35,7 +35,7 @@ export type RecordingFormat = "ctf" | "txt";
  * Configuration options for a recording session.
  */
 export interface RecordingOptions {
-	/** Data source configuration (serial or USB) */
+	/** Data source configuration (serial, USB or TCP) */
 	source: DataSourceConfig;
 	/** Path to the output folder where data files will be saved */
 	outputFolder: string;
@@ -134,18 +134,23 @@ export class Recording {
 				recursive: true
 			});
 
-			// Open the data source connection
-			await recording.dataSource.open();
-
-			// Text capture never waits for a start tag, so the file can be
-			// opened immediately, regardless of how streaming is triggered.
+			// Open the file before the data source: a source can deliver
+			// data as soon as it is open (e.g. an already running RTT
+			// server), and anything arriving while no file is open would
+			// be dropped.
 			if (options.format === "txt") {
+				// Text capture never waits for a start tag, so the file can
+				// be opened immediately, regardless of how streaming is
+				// triggered.
 				recording.currentFile = await recording.openTraceFile("txt");
 			} else if (options.sendEnableCommand) {
 				// There are no start tags in this mode, so the file has to be
 				// opened here.
 				recording.currentFile = await recording.openTraceFile();
 			}
+
+			// Open the data source connection
+			await recording.dataSource.open();
 
 			// Signal the device to start streaming traces.
 			if (options.sendEnableCommand) {
@@ -155,6 +160,7 @@ export class Recording {
 			// Since we will not return the instance,
 			// we need to clean up any resources we created
 			await recording.dispose();
+			await recording.removeCapturedFiles();
 			throw error;
 		}
 
@@ -340,6 +346,22 @@ export class Recording {
 			await this.dataSource.dispose();
 			this.errorEmitter.removeAllListeners();
 		}
+	}
+
+	/**
+	 * Deletes the trace files created by this recording. Used when
+	 * {@link Recording.start} fails, since the caller never gets the
+	 * instance and so never learns about the files.
+	 */
+	private async removeCapturedFiles(): Promise<void> {
+		await Promise.all(
+			this._capturedFiles.map((filePath) =>
+				fsPromises.rm(filePath, { force: true }).catch(() => {
+					console.debug(`Could not remove trace file ${filePath}.`);
+				})
+			)
+		);
+		this._capturedFiles.length = 0;
 	}
 
 	/**

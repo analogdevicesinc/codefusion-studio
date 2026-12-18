@@ -16,6 +16,10 @@ import * as path from "path";
 import { ExTester } from "vscode-extension-tester";
 import * as fs from "fs";
 import { findVsix } from "../ui-test-utils/vsix-utils";
+import {
+  startStaticServer,
+  type LocalStaticServer,
+} from "../ui-test-utils/local-static-server";
 
 const EXTENSIONS_DIR = path.resolve(
   process.cwd(),
@@ -30,10 +34,13 @@ const COMMON_SETTINGS_PATH = path.resolve(
   "tests",
   "common-settings.json",
 );
+// The mock AI workspace plugin writes no .code-workspace, so opening the new workspace raises a native dialog the tests can't dismiss.
+process.env.SKIP_OPEN_WORKSPACE = "true";
 
 async function main() {
   const settingsPath =
     process.env.SETTINGS_PATH ?? path.join(EXTENSIONS_DIR, "settings.json");
+  let modelZooServer: LocalStaticServer | undefined;
 
   try {
     const commonSettingsRaw = await fs.promises.readFile(
@@ -44,6 +51,48 @@ async function main() {
       string,
       unknown
     >;
+
+    // Fixture catalog with the TEST* SoCs; the default ~/cfs/<version>/.catalog is empty on a clean machine.
+    settingsObj["cfs.catalogManager.catalogLocation"] = path.resolve(
+      process.cwd(),
+      "src",
+      "tests",
+      "ui-test-workspace-creation",
+      ".catalog",
+    );
+
+    // Render file dialogs as a quick input so tests can drive them (native dialogs are not automatable).
+    settingsObj["files.simpleDialog.enable"] = true;
+
+    // Mock project/workspace-template/AI plugins; without them the Cores step shows "no plugins installed" and the AI wizard lists no SoCs.
+    const fixturesRoot = path.resolve(
+      process.cwd(),
+      "..",
+      "..",
+      "test-fixtures",
+    );
+    settingsObj["cfs.plugins.searchDirectories"] = [
+      path.join(fixturesRoot, "plugins", "project"),
+      path.join(fixturesRoot, "plugins", "workspace-templates"),
+      path.join(fixturesRoot, "plugins", "ai-workspace-templates"),
+    ];
+    settingsObj["cfs.plugins.dataModelSearchDirectories"] = [
+      path.join(fixturesRoot, "cfs-data-model", "socs"),
+    ];
+
+    // Fixture cfsai SDK and Model Zoo, so the AI Model wizard works offline with models that match the TEST* SoCs.
+    const aiToolsFixture = path.resolve(
+      process.cwd(),
+      "src",
+      "tests",
+      "ui-test-config-tools",
+      "ai-tools-fixture",
+    );
+    settingsObj["cfs.sdk.path"] = aiToolsFixture;
+    modelZooServer = await startStaticServer(
+      path.join(aiToolsFixture, "model-zoo"),
+    );
+    settingsObj["cfs.modelZoo.urls"] = [modelZooServer.url];
 
     await fs.promises.writeFile(
       settingsPath,
@@ -110,6 +159,7 @@ async function main() {
     console.error("Failed to run tests", err);
     process.exit(1);
   } finally {
+    await modelZooServer?.close();
     await fs.promises.unlink(settingsPath);
   }
 }

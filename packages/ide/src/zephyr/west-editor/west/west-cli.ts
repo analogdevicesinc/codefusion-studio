@@ -23,7 +23,10 @@ const FIELDS = ["name", "path", "abspath", "revision", "cloned"] as const;
 /** The manifest repository's reserved name; it is not a project card. */
 const MANIFEST_PROJECT = "manifest";
 
-/** Reads the resolved workspace through the `west` command line. */
+/** `west update` may fetch from the network, so it gets far longer than a read. */
+export const UPDATE_TIMEOUT_MS = 10 * 60_000;
+
+/** Reads and updates the resolved workspace through the `west` command line. */
 export class WestCli implements WestClient {
   constructor(
     private readonly runner: Pick<CommandRunner, "run">,
@@ -54,6 +57,21 @@ export class WestCli implements WestClient {
     }
 
     return this.listWithoutActiveKey(topdir, signal);
+  }
+
+  /** Runs `west update` for project `name`, checking out the revision the saved manifest names. */
+  async update(
+    topdir: string,
+    name: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const result = await this.runner.run(this.command, ["update", name], {
+      cwd: topdir,
+      signal,
+      timeoutMs: UPDATE_TIMEOUT_MS,
+    });
+
+    if (result.exitCode !== 0) throw this.failure(result, "update");
   }
 
   /** West before 1.4 has no `active` key: inactive projects are those only `--all` lists. */
@@ -94,10 +112,10 @@ export class WestCli implements WestClient {
     });
   }
 
-  private failure(result: CommandResult): WestEngineError {
+  private failure(result: CommandResult, subcommand = "list"): WestEngineError {
     return new WestEngineError(
       "failed",
-      `west list exited with code ${result.exitCode}`,
+      `west ${subcommand} exited with code ${result.exitCode}`,
       result.stderr,
     );
   }

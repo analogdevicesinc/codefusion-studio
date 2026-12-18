@@ -1,7 +1,7 @@
 ---
 description: CFSUtil - Workspace
 author: Analog Devices
-date: 2026-10-10
+date: 2026-12-14
 ---
 
 # Workspace
@@ -20,10 +20,12 @@ Before configuring a workspace, you will need the following information:
 Use the following commands to discover these values:
 
 | Command | Purpose |
-|---------|---------|
+| --- | --- |
 | [`cfsutil socs list`](./socs.md#list) | List all available SoCs and their packages |
 | [`cfsutil socs info <SOC> --boards --packages --cores`](./socs.md#info) | Display boards, packages, and cores for a specific SoC |
 | [`cfsutil cfsplugins list --soc <SOC>`](./cfs-plugins.md#list) | List available plugins and their template IDs for a specific SoC |
+
+Install the template plugins and SoC data model, or provide their directories with [`--search-path`](#optional-configure-a-workspace-using-local-plugins-and-data-models). `cfsutil workspace configure` requires the model. With `cfsutil workspace create`, you can omit it when you select a workspace template that needs no model and your input declares no separate projects. For installation instructions, see [Install](./package-manager.md#install).
 
 ## Configure workspace
 
@@ -42,21 +44,21 @@ Generates a workspace configuration file from command-line options. The file can
 !!! note
     `--name` and `-o` are optional flags but must be provided either here or edited into the generated file before passing it to `workspace create`. Without them, `workspace create` will fail.
 
-| Flag                            | Description                                                                                                    |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Flag | Description |
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
-| `-o, --output=<value>`          | Sets the `Location` field in the generated configuration file, which determines where the workspace will be created. **Recommended**.                                           |
-| `-s, --search-path=<value>...`  | Additional search path for plugins and data models. Can be used multiple times.                                |
-| `-v, --verbose`                 | Print a template validation message for each core. Mutually exclusive with `--quiet`. |
-| `-q, --quiet`                   | Suppress non-error output, including warnings. Mutually exclusive with `--verbose`. |
-| `-w, --workspace-file=<value>`  | Name of the generated workspace configuration file. Default: `cfsworkspace.json`.                              |
-| `--board=<value>`               | Board name. Required unless `--package` is specified.                                                          |
-| `--core=<value>`                | **Required.** Core name. Repeat for each core, each followed by `--template-id`.                               |
-| `--name=<value>`                | Name for the new workspace. **Recommended**.                                                                     |
-| `--package=<value>`             | Package name. Required unless `--board` is specified. When only `--board` is given, the package is inferred from the board.  |
-| `--soc=<value>`                 | **Required.** SoC name.                                                                                        |
-| `--template-id=<value>`         | **Required.** Template ID for the preceding `--core`. Must be specified for each `--core`.                     |
-| `--template-version=<value>`    | Optional template version for the preceding `--template-id`. Can be specified more than once.                  |
+| `-o, --output=<value>` | Sets the `Location` field in the generated configuration file, which determines where the workspace will be created. **Recommended**. |
+| `-s, --search-path=<value>...` | Additional search path for plugins and data models. Can be used multiple times. |
+| `-v, --verbose` | Print a template validation message for each core. Mutually exclusive with `--quiet`. |
+| `-q, --quiet` | Suppress non-error output, including warnings. Mutually exclusive with `--verbose`. |
+| `-w, --workspace-file=<value>` | Name of the generated workspace configuration file. Default: `cfsworkspace.json`. |
+| `--board=<value>` | Board name. Required unless `--package` is specified. |
+| `--core=<value>` | **Required.** Core name. Repeat for each core, each followed by `--template-id`. |
+| `--name=<value>` | Name for the new workspace. **Recommended**. |
+| `--package=<value>` | Package name. Required unless `--board` is specified. When only `--board` is given, the package is inferred from the board. |
+| `--soc=<value>` | **Required.** SoC name. |
+| `--template-id=<value>` | **Required.** Template ID for the preceding `--core`. Must be specified for each `--core`. |
+| `--template-version=<value>` | Optional template version for the preceding `--template-id`. Can be specified more than once. |
 
 !!! example "Single-core project"
     ```sh
@@ -86,10 +88,10 @@ Generates a workspace configuration file from command-line options. The file can
 Specify additional directories to search for plugins and data models using `--search-path`. This option can be used with either workspace creation method.
 
 !!! tip
-    Plugin directories must contain valid CFS plugins; data model directories must include a generated data model index file. For information on developing CFS plugins, see the [:octicons-link-external-24: CFS Plugins repository](https://github.com/analogdevicesinc/cfs-plugins/blob/main/DEVELOPMENT.md){:target="_blank"}. For information on generating a data model index file, see the [:octicons-link-external-24: CodeFusion Studio GitHub repository](https://github.com/analogdevicesinc/codefusion-studio/blob/main/packages/cli/DEVELOPMENT.md){:target="_blank"}.
+    Plugin directories must contain valid CFS plugins; data model directories must include a `.cfsdatamodels` index file. For information on developing CFS plugins, see the [:octicons-link-external-24: CFS Plugins repository](https://github.com/analogdevicesinc/cfs-plugins/blob/main/DEVELOPMENT.md){:target="_blank"}.
 
-| Flag                         | Description                                                                              |
-| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| Flag | Description |
+| --- | --- |
 | `-s, --search-path=<path>...` | Additional directories to search for plugins and data models. Can be used multiple times |
 
 !!! example
@@ -109,7 +111,7 @@ Specify additional directories to search for plugins and data models using `--se
 ## Create workspace
 
 ```sh
-cfsutil workspace create [-s <value>...] [-i <value>] [-o <value>] [--name <value>] [--soc <value>] [--board <value>] [--package <value>] [--template-id <value>] [--template-version <value>]
+cfsutil workspace create [-s <value>...] [-i <value>] [-o <value>] [--name <value>] [--soc <value>] [--board <value>] [--package <value>] [--template-id <value>] [--template-version <value>] [--core <value>]
 ```
 
 Creates a CFS workspace from an existing `.cfsworkspace` file or with command-line parameters.
@@ -160,13 +162,13 @@ Generates a workspace from an existing `.cfsworkspace` file.
         - Edit the `WorkspaceName` or `Location` fields in the `.cfsworkspace` file
     - This prevents the error: `A folder with this name already exists`.
 
-| Flag                         | Description                                                                              |
-| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| Flag | Description |
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
-| `-i, --input=<path>`         | Path to an existing `.cfsworkspace` file                                                 |
-| `--name=<value>`             | Optional. Override the `WorkspaceName` field in the `.cfsworkspace` file, or fill it in if empty |
-| `-o, --output=<path>`        | Optional. Override the `Location` field in the `.cfsworkspace` file, or fill it in if empty |
-| `-s, --search-path=<path>...`   | Optional. Additional directories to search for plugins and data models. Can be used multiple times |
+| `-i, --input=<path>` | Path to an existing `.cfsworkspace` file |
+| `--name=<value>` | Optional. Override the `WorkspaceName` field in the `.cfsworkspace` file, or fill it in if empty |
+| `-o, --output=<path>` | Optional. Override the `Location` field in the `.cfsworkspace` file, or fill it in if empty |
+| `-s, --search-path=<path>...` | Optional. Additional directories to search for plugins and data models. Can be used multiple times |
 
 !!! example "Sample .cfsworkspace file"
     ```json
@@ -177,7 +179,7 @@ Generates a workspace from an existing `.cfsworkspace` file.
         "Package": "WLP",
         "Board": "AD-APARD32690-SL",
         "WorkspaceName": "Apard_ws",
-        "Location": "C:\\Users\\<username>\\cfs\\2.4.0",
+        "Location": "C:\\Users\\<username>\\cfs\\2.5.0",
         "WorkspacePluginId": "",
         "WorkspacePluginVersion": "",
         "Projects": [
@@ -211,18 +213,28 @@ Generates a workspace from an existing `.cfsworkspace` file.
 
 Generates a workspace from command-line parameters. The generated workspace path is determined by combining `--output` and `--name`.
 
-| Flag                         | Description                                                                           |
-| ---------------------------- | ------------------------------------------------------------------------------------- |
+| Flag | Description |
+| --- | --- |
 | `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](index.md#json-output-envelope). |
-| `-o, --output=<path>`        | **Required**. Output directory for the new workspace (excluding workspace name).          |
-| `--board=<value>`            | **Required**. Board name.                                                                 |
-| `--name=<value>`             | **Required**. Name of the new workspace.                                                  |
-| `--package=<value>`          | Optional. Package name. If not specified, defaults to the board name.                 |
-| `--soc=<value>`              | **Required**. SoC name.                                                                   |
-| `--template-id=<value>`      | **Required**. Template ID.                                                                |
-| `--template-version=<value>` | Optional. Template version. If not specified, uses the latest available version.      |
+| `-o, --output=<path>` | **Required**. Output directory for the new workspace (excluding workspace name). |
+| `--board=<value>` | **Required**. Board name. |
+| `--name=<value>` | **Required**. Name of the new workspace. |
+| `--package=<value>` | Optional. Package name. If not specified, defaults to the board name. |
+| `--soc=<value>` | **Required**. SoC name. |
+| `--template-id=<value>` | **Required**. Template ID. |
+| `--template-version=<value>` | Optional. Template version. If not specified, uses the latest available version. |
+| `-c, --core=<value>` | Optional. Target core. Required when the template supports more than one core for the selected SoC. If the template supports only one core, that core is used automatically. |
+
+!!! note "Templates that support multiple cores"
+
+    If the template supports more than one core for the selected SoC and you omit `--core`, the command fails and lists the supported cores. Rerun the command with `--core` set to one of them.
 
 !!! example
     ```sh
-    cfsutil workspace create -o "C:/Users/<username>/cfs/2.4.0" --name myNewWorkspace --soc MAX32690 --board AD-APARD32690-SL --template-id com.analog.multicore.msdk.helloworld
+    cfsutil workspace create -o "C:/Users/<username>/cfs/2.5.0" --name myNewWorkspace --soc MAX32690 --board AD-APARD32690-SL --template-id com.analog.multicore.msdk.helloworld
+    ```
+
+!!! example "Select a core"
+    ```sh
+    cfsutil workspace create -o "C:/Users/<username>/cfs/2.5.0" --name myNewWorkspace --soc AE822FA0E5597LS0 --board DevKit-E8 --template-id com.analog.zephyr.workspace.tflm.prof.alif --core M55_HP
     ```

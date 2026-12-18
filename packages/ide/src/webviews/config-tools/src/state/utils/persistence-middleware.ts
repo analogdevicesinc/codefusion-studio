@@ -110,6 +110,16 @@ export const persistedActions: Array<ActionCreatorWithPayload<any>> =
 		setSignalDescription
 	];
 
+// Peripheral actions that can change clock expressions via ${Allocated:...} or ${Control:PeripheralConfig:...}.
+const clockAffectingPeripheralActions = [
+	setPeripheralAssignment,
+	removePeripheralAssignment,
+	setSignalAssignment,
+	setSignalGroupAssignment,
+	removeSignalAssignment,
+	setPeripheralConfig
+];
+
 let lastModifiedClockNode:
 	| {
 			Name: string;
@@ -126,12 +136,12 @@ type ClockPersistenceContext = {
 	peripheralConfig: Record<string, Record<string, PeripheralConfig>>;
 };
 
-function computeNodeStatuses(
-	clockNodes: ClockNodesDictionary,
-	assignedPins: PinState[],
-	pinConfig: Record<string, AppliedSignal>,
-	peripheralConfig: Record<string, Record<string, PeripheralConfig>>
-): Record<string, ClockNodeStatus> {
+function computeNodeStatuses({
+	clockNodes,
+	assignedPins,
+	pinConfig,
+	peripheralConfig
+}: ClockPersistenceContext): Record<string, ClockNodeStatus> {
 	const globalConfig = {
 		clockconfig: clockNodes,
 		pinconfig: pinConfig,
@@ -139,11 +149,9 @@ function computeNodeStatuses(
 		assignedPins
 	};
 
-	const computedFrequencies = computeFrequencies(globalConfig);
-
 	return computeClockNodesStatus(
 		clockNodes,
-		computedFrequencies,
+		computeFrequencies(globalConfig),
 		globalConfig
 	);
 }
@@ -241,64 +249,55 @@ export function getPersistenceListenerMiddleware(
 				let updatedPins;
 				let updatedProjects;
 				let clockFrequencies;
-				const removesPeripheralAssignment =
+				const isClockAction = action.type.includes('ClockConfig');
+				const updatesPins =
+					action.type.includes('Pins') ||
 					removePeripheralAssignment.match(action);
 
+				if (isClockAction) {
+					const payload = action.payload as ClockNodeSet;
+
+					if (payload.name) {
+						lastModifiedClockNode =
+							formatClockNodePersistencePayload(payload);
+					}
+
+					if (lastModifiedClockNode === undefined) return;
+
+					updatedClockNode = lastModifiedClockNode;
+					initialControlValues =
+						state.clockNodesReducer.clockNodes[
+							lastModifiedClockNode.Name
+						].initialControlValues;
+
+					lastModifiedClockNode = undefined;
+				}
+
 				if (
-					action.type.includes('Pins') ||
-					action.type.includes('ClockConfig') ||
-					removesPeripheralAssignment
+					isClockAction ||
+					updatesPins ||
+					clockAffectingPeripheralActions.some(a => a.match(action))
 				) {
-					const assignedPins = selectAssignedPins(state);
-					const pinConfig = selectAppliedSignalsMap(state);
-					const peripheralConfig = selectPeripheralAllocations(state);
-
-					modifiedClockNodes = getModifiedClockNodes({
+					const context: ClockPersistenceContext = {
 						clockNodes: state.clockNodesReducer.clockNodes,
-						assignedPins,
-						pinConfig,
-						peripheralConfig
-					});
+						assignedPins: selectAssignedPins(state),
+						pinConfig: selectAppliedSignalsMap(state),
+						peripheralConfig: selectPeripheralAllocations(state)
+					};
+					// Refreshes the shared frequency dictionary, so must run before getModifiedClockNodes.
+					const nodeStatuses = computeNodeStatuses(context);
 
-					if (
-						action.type.includes('Pins') ||
-						removesPeripheralAssignment
-					) {
-						updatedPins = formatPinPersistencePayload(
-							state.pinsReducer.pins
-						);
-					}
+					clockFrequencies = filterClockFrequencies(
+						nodeStatuses,
+						getClockFrequencyDictionary()
+					);
+					modifiedClockNodes = getModifiedClockNodes(context);
+				}
 
-					if (action.type.includes('ClockConfig')) {
-						const payload = action.payload as ClockNodeSet;
-						const {name} = payload;
-
-						if (name) {
-							lastModifiedClockNode =
-								formatClockNodePersistencePayload(payload);
-						}
-
-						if (lastModifiedClockNode === undefined) return;
-
-						const nodeStatuses = computeNodeStatuses(
-							state.clockNodesReducer.clockNodes,
-							assignedPins,
-							pinConfig,
-							peripheralConfig
-						);
-
-						clockFrequencies = filterClockFrequencies(
-							nodeStatuses,
-							getClockFrequencyDictionary()
-						);
-						updatedClockNode = lastModifiedClockNode;
-						initialControlValues =
-							state.clockNodesReducer.clockNodes[
-								lastModifiedClockNode.Name
-							].initialControlValues;
-
-						lastModifiedClockNode = undefined;
-					}
+				if (updatesPins) {
+					updatedPins = formatPinPersistencePayload(
+						state.pinsReducer.pins
+					);
 				}
 
 				if (

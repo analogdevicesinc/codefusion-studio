@@ -29,7 +29,7 @@ export function ColorsProvider({children}: PropsWithChildren) {
 		return {
 			borderColor: getStyle('--vscode-commandCenter-inactiveBorder'),
 			dotColor: getStyle('--vscode-button-background'),
-			hoverDotColor: getStyle('--vscode-button-background'),
+			hoverDotColor: getStyle('--vscode-button-hoverBackground'),
 			editorWidgetBackground: getStyle(
 				'--vscode-editorWidget-background'
 			),

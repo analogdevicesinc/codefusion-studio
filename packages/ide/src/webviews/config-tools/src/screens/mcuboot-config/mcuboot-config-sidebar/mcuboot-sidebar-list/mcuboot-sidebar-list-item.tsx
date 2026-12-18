@@ -37,8 +37,10 @@ import {
 	validateCustomTlvValue
 } from '../../custom-tlv/validate-custom-tlv-value';
 import {
+	countContainerCapacityErrors,
 	countImageValidationErrors,
 	validatePackageCoreId,
+	validatePackageImages,
 	validatePackageVersion
 } from '../../../../utils/application-package-validation';
 import {isPrimaryCore} from '../../../../utils/config';
@@ -100,11 +102,16 @@ function MCUBootSidebarListItem({
 	const hasError = useMemo(() => {
 		if (validatePackageCoreId(applicationPackage.coreId)) return true;
 
+		if (validatePackageImages(applicationPackage.images)) return true;
+
 		if (
-			(applicationPackage.images?.length ?? 0) > 1 &&
+			(applicationPackage.images?.length ?? 0) > 0 &&
 			isPrimaryCore(applicationPackage.coreId) &&
 			validatePackageVersion(applicationPackage.version)
 		)
+			return true;
+
+		if (countContainerCapacityErrors(applicationPackage.images) > 0)
 			return true;
 
 		const errorMessages = {

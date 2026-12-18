@@ -123,7 +123,7 @@ describe('Profiling Configuration View', () => {
 		setupMessengerMock();
 	});
 
-	it('should render localized profiling header and beta badge', () => {
+	it('should render localized profiling header and no beta badge', () => {
 		const store = createTestStore();
 
 		cy.mount(<TestComponent store={store} />);
@@ -132,7 +132,7 @@ describe('Profiling Configuration View', () => {
 		cy.contains('p', l10n.cfgtools.profiling.subtitle).should(
 			'exist'
 		);
-		cy.contains('BETA').should('exist');
+		cy.contains('BETA').should('not.exist');
 	});
 
 	it('should render project sections from base cfsconfig', () => {

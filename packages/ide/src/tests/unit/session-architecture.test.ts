@@ -13,7 +13,6 @@
  *
  */
 
-import { describe, it } from "mocha";
 import { expect } from "chai";
 import type { GdbToolboxScript } from "../../debug-tools/gdb-toolbox/types/types";
 import {

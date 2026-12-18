@@ -101,7 +101,8 @@ import {
   ContextPanelProvider,
   PackageExplorerProvider,
 } from "./view-container";
-import { extractSessionId, getWorkspaceRoot } from "./utils/utils";
+import { getWorkspaceRoot } from "./utils/utils";
+import { extractSessionId } from "./utils/session-id";
 import {
   ADI_CONFIGURE_WORKSPACE_SETTING,
   BOARD,
@@ -177,13 +178,22 @@ import { WestEditor } from "./zephyr/west-editor/west-editor";
 import {
   CfsDataModelManager,
   CfsToolManager,
+  filterUnsatisfiedPackages,
+  isVersionSatisfied,
   setTelemetryLogger,
   type TokenAuthSession,
 } from "cfs-lib";
 import { resolveVariables } from "./utils/resolveVariables";
 import { installGitRemoteHelper } from "./git-remote/helper-launcher";
 import { registerGDBToolboxValidator } from "./debug-tools/gdb-toolbox/scripts/config-validator";
-import * as fg from "fast-glob";
+import {
+  findWorkspaceManifestPaths,
+  invalidateManifestCache,
+} from "./utils/manifest-discovery";
+import {
+  runPostActionsStartup,
+  type PostActionsStartupStep,
+} from "./utils/post-actions-startup";
 import { CfsIDETaskProvider } from "./providers/cfs-ide-task-provider";
 import { CortexDebugConfigurationProvider } from "./providers/cortex-debug-configuration-provider";
 import {
@@ -328,14 +338,19 @@ function registerPackageExplorerWatchers(
   const handleManifestChange = debounce(() => {
     packageExplorerProvider.refresh();
   }, 200);
+  const onManifestChange = (): void => {
+    invalidateManifestCache();
+    handleManifestChange();
+  };
 
-  manifestWatcher.onDidCreate(handleManifestChange);
-  manifestWatcher.onDidChange(handleManifestChange);
-  manifestWatcher.onDidDelete(handleManifestChange);
+  manifestWatcher.onDidCreate(onManifestChange);
+  manifestWatcher.onDidChange(onManifestChange);
+  manifestWatcher.onDidDelete(onManifestChange);
 
   context.subscriptions.push(
     manifestWatcher,
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      invalidateManifestCache();
       packageExplorerProvider.refresh();
     }),
   );
@@ -382,40 +397,27 @@ export async function activate(
 
   await SdkPath.verifyPathSettings();
 
-  // The SdkPath.verifyPathSettings call may update the SDK path by replacing
-  // Windows path separators with Unix separators. To avoid triggering another
-  // extension host restart, we use a flag to track if a restart has already
-  // been requested.
-  let restartRequested = false;
-
+  let askForRestartAfterSdkChange = false;
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration(
       async (event: vscode.ConfigurationChangeEvent) => {
-        if (
-          !event.affectsConfiguration(`${EXTENSION_ID}.${SDK_PATH}`) ||
-          restartRequested
-        ) {
-          return;
-        }
-
-        restartRequested = true;
-
-        try {
-          await SdkPath.verifyPathSettings();
-        } catch (error) {
-          restartRequested = false;
-          logger.error(`Failed to verify SDK path: ${String(error)}`);
-          return;
-        }
-
-        try {
-          await vscode.commands.executeCommand(
-            "workbench.action.restartExtensionHost",
-          );
-        } catch (error) {
-          logger.error(`Failed to restart extension host: ${String(error)}`);
-        } finally {
-          restartRequested = false;
+        if (event.affectsConfiguration(`${EXTENSION_ID}.${SDK_PATH}`)) {
+          const isValidSdk = await SdkPath.verifyPathSettings();
+          if (isValidSdk && !askForRestartAfterSdkChange) {
+            askForRestartAfterSdkChange = true;
+            const choice = await vscode.window.showWarningMessage(
+              vscode.l10n.t(
+                "CFS SDK path has been modified, in order to apply the changes you need to restart the extension.",
+              ),
+              vscode.l10n.t("restart"),
+            );
+            askForRestartAfterSdkChange = false;
+            if (choice === vscode.l10n.t("restart")) {
+              vscode.commands.executeCommand(
+                "workbench.action.restartExtensionHost",
+              );
+            }
+          }
         }
       },
     ),
@@ -437,7 +439,7 @@ export async function activate(
 
   const configuration = vscode.workspace.getConfiguration(EXTENSION_ID);
 
-  let installDir = configuration.get<string>(SDK_PATH);
+  const cfsInstallDir = Utils.getSdkPath() || undefined;
 
   // The conan config files are copied to out/conan-config at build time, as
   // the package manager can't locate them next to its own bundled source.
@@ -446,10 +448,10 @@ export async function activate(
     "out",
     "conan-config",
   );
-  let pkgManagerConfig: ConstructorParameters<typeof ConanPkgManager>[0] =
-    installDir
-      ? { cfsInstallDir: installDir, conanConfigPath }
-      : { conanConfigPath };
+  let pkgManagerConfig: ConstructorParameters<typeof ConanPkgManager>[0] = {
+    cfsInstallDir,
+    conanConfigPath,
+  };
   let packageManagerRemotesProvider: CfsPackageRemotesProvider | undefined;
   let packageManagerLicenseReporter: CfsPackageLicenseReporter | undefined;
   let packageManagerAuthSignature: string | undefined;
@@ -693,6 +695,7 @@ export async function activate(
     ElfEditor.register(context),
     WorkspaceCreationEditor.register(
       context,
+      messenger,
       dataModelManager,
       toolManager,
       authService,
@@ -714,7 +717,7 @@ export async function activate(
     ),
     SigmaStudioPlusProjectEditor.register(context),
     ReportViewer.register(context, messenger),
-    WestEditor.register(context, messenger, shellEnvProvider),
+    WestEditor.register(context, messenger, shellEnvProvider, pkgManager),
   );
 
   // Register Memory Viewer if feature flag is enabled at build time
@@ -800,14 +803,13 @@ export async function activate(
 
   const systemEventViewer = new SystemEventViewer(
     context,
-    debugManager,
     traceManager,
     dataModelManager,
   );
   context.subscriptions.push(systemEventViewer);
 
   // Initialize CTI Config view
-  const ctiConfig = new CfsCtiConfigView(context, traceManager, debugManager);
+  const ctiConfig = new CfsCtiConfigView(context, traceManager);
   context.subscriptions.push(ctiConfig);
 
   /**
@@ -885,33 +887,68 @@ export async function activate(
       // will trigger a tasks refresh after installation is complete.
       await actionsViewProvider.taskActionsInit();
 
-      if (pkgManager !== undefined) {
-        // Handle workspace package manifest files processing
-        await handleWorkspacePackageManifests(pkgManager, toolManager);
+      // The remaining work runs in the background as one ordered list of steps.
+      // The manifests step can wait on a prompt or an install, and the update
+      // check goes last so it never queues ahead of user-initiated package
+      // manager calls. To extend the startup, add a step at the right position.
+      const packageManager = pkgManager;
+      // `configuration` is already scoped to the extension section.
+      const checkForUpdatesEnabled = configuration.get<boolean>(
+        PACKAGE_MANAGER_CHECK_FOR_UPDATES,
+        true,
+      );
+      const startupSteps: PostActionsStartupStep[] = [];
 
-        // Check for package updates in background (non-blocking) if enabled
-        const checkForUpdatesEnabled = configuration.get<boolean>(
-          `${PACKAGE_MANAGER_CHECK_FOR_UPDATES}`,
-          true,
-        );
-        if (checkForUpdatesEnabled) {
-          checkForPackageUpdates(pkgManager, toolManager, false);
-        }
+      if (packageManager) {
+        startupSteps.push({
+          name: "workspace package manifests",
+          run: () =>
+            handleWorkspacePackageManifests(packageManager, toolManager),
+        });
       }
 
-      // Deferred opening of system planner after manifests are checked.
-      vscode.commands.executeCommand(SHOW_SYSTEM_PLANNER_AT_STARTUP_COMMAND_ID);
-
-      // Deferred opening of AI profiling view after workspace generation is checked.
-      vscode.commands.executeCommand(
-        SHOW_AI_PROFILING_VIEW_AT_STARTUP_COMMAND_ID,
+      startupSteps.push(
+        // Deferred opening of system planner after manifests are checked.
+        {
+          name: "system planner",
+          run: () =>
+            vscode.commands.executeCommand(
+              SHOW_SYSTEM_PLANNER_AT_STARTUP_COMMAND_ID,
+            ),
+        },
+        // Deferred opening of the AI profiling view, so the missing packages prompt shows first.
+        {
+          name: "AI profiling view",
+          run: () =>
+            vscode.commands.executeCommand(
+              SHOW_AI_PROFILING_VIEW_AT_STARTUP_COMMAND_ID,
+            ),
+        },
+        // Update c_cpp_properties.json without delaying readiness
+        {
+          name: "C++ properties",
+          run: () => updateCppProperties(toolManager),
+          background: true,
+        },
+        // set extension ready context for other features that need to wait for workspace or task activation to complete
+        {
+          name: "extension ready",
+          run: () => Utils.extensionReadyDeferred.resolve(),
+        },
       );
 
-      // Update c_cpp_properties.json
-      updateCppProperties(toolManager);
+      // Check for package updates (non-blocking) if enabled
+      if (packageManager && checkForUpdatesEnabled) {
+        startupSteps.push({
+          name: "package update check",
+          run: () => checkForPackageUpdates(packageManager, toolManager, false),
+          awaitBackground: true,
+        });
+      }
 
-      // set extension ready context for other features that need to wait for workspace or task activation to complete
-      Utils.extensionReadyDeferred.resolve();
+      runPostActionsStartup(startupSteps, (step, error) =>
+        logger.error(`Startup step "${step}" failed:`, error),
+      ).catch((error) => console.error(error));
     }, 0);
   } catch (error) {
     console.error(error);
@@ -1519,13 +1556,14 @@ async function registerCommands(
 
   context.subscriptions.push(
     vscode.commands.registerCommand("cfs.migrateMsdkProjects", async () => {
-      const conf = vscode.workspace.getConfiguration(EXTENSION_ID);
-      const sdkPath = conf.get(SDK_PATH);
+      const msdkPath = await toolManager.getToolPath("msdk");
       const options: vscode.OpenDialogOptions = {
         canSelectMany: false,
         canSelectFiles: false,
         canSelectFolders: true,
-        defaultUri: vscode.Uri.file(sdkPath + "/SDK/MAX/Examples"),
+        defaultUri: msdkPath
+          ? vscode.Uri.file(path.join(msdkPath, "Examples"))
+          : undefined,
         openLabel: "Select folder",
       };
 
@@ -1592,8 +1630,11 @@ async function registerCommands(
 }
 
 /**
- * Handles package manifests for the current workspace
+ * Handles package manifests for the current workspace. Declared packages that
+ * are already installed are filtered out locally before the install plan is
+ * requested, as the plan takes the package manager lock and may reach the network.
  * @param pkgManager - The package manager instance
+ * @param toolManager - The tool manager instance
  */
 async function handleWorkspacePackageManifests(
   pkgManager: CfsPackageManagerProvider | undefined,
@@ -1611,41 +1652,42 @@ async function handleWorkspacePackageManifests(
       return;
     }
 
-    // First filter out packages already available via toolManager fallback
+    // Packages already in the package index need neither a tool discovery nor the
+    // install plan. At startup everything is usually installed, so this lets most
+    // runs finish without the locked, networked install plan. When the index cannot
+    // be read, every package is checked as before.
+    let unsatisfiedPackages: CfsPackageReference[] = allDeclaredPackages;
+    try {
+      unsatisfiedPackages = filterUnsatisfiedPackages(
+        allDeclaredPackages,
+        await pkgManager.list(),
+      );
+    } catch (error) {
+      logger.warn(
+        "Could not read the installed packages, falling back to the install plan:",
+        error,
+      );
+    }
+
+    // Then filter out packages available via toolManager fallback
     // This avoids unnecessary remote access for tools/SDKs in custom search paths
     const packagesNeedingCheck: CfsPackageReference[] = [];
-    const rangeOperatorPattern = /[~^><|*xX]|>=|<=|\s-\s/;
-    for (const pkg of allDeclaredPackages) {
+    for (const pkg of unsatisfiedPackages) {
       // Given that we are still supporting fallback for tools and SDKs in the install dir,
       // we need to check if the package (package name/version) is already discoverable by
       // the tool manager in the custom search paths.
       const installedTool = await toolManager.getInstalledToolById(pkg.name);
-      if (installedTool) {
-        const installedVersion = installedTool.version;
-        if (installedVersion === pkg.version) {
-          // Skip if exact version already installed.
-          continue;
-        }
-        try {
-          // If version contains range operators (^, ~, >, <, >=, <=, ||, *, x, X),
-          // do a semver comparison, and skip if the requirement is satisfied.
-          if (
-            rangeOperatorPattern.test(pkg.version) &&
-            semver.satisfies(installedVersion, pkg.version, {
-              loose: true,
-            })
-          ) {
-            continue;
-          }
-        } catch {
-          // Ignore
-        }
+      if (
+        installedTool &&
+        isVersionSatisfied(installedTool.version, pkg.version)
+      ) {
+        continue;
       }
       packagesNeedingCheck.push(pkg);
     }
 
     if (packagesNeedingCheck.length === 0) {
-      // All packages are already available via toolManager fallback
+      // All packages are already installed or available via toolManager fallback
       return;
     }
 
@@ -1817,23 +1859,14 @@ async function collectWorkspacePackages(): Promise<
     return undefined;
   }
 
-  // Step 1: Get the workspace root path
-  let workspaceRootPath: string;
-  if (vscode.workspace.workspaceFile) {
-    workspaceRootPath = path.dirname(vscode.workspace.workspaceFile.fsPath);
-  } else {
-    workspaceRootPath = vscode.workspace.workspaceFolders[0]?.uri.fsPath;
-  }
-
-  if (workspaceRootPath === undefined) return undefined;
-
-  // Step 2: Find all .cfsdependencies files across workspace
-  const allManifestPaths = await fg.async(`**${MANIFEST_FILE_NAME}`, {
-    cwd: workspaceRootPath,
-    absolute: true,
-    dot: true,
-    onlyFiles: true,
-  });
+  // Step 1: Find all .cfsdependencies files in the configured workspace folders
+  // and next to the workspace file
+  const workspaceFile = vscode.workspace.workspaceFile;
+  const allManifestPaths = await findWorkspaceManifestPaths(
+    vscode.workspace.workspaceFolders.map((folder) => folder.uri.fsPath),
+    MANIFEST_FILE_NAME,
+    workspaceFile ? path.dirname(workspaceFile.fsPath) : undefined,
+  );
 
   if (allManifestPaths.length === 0) {
     return undefined; // No manifests found
@@ -1897,34 +1930,42 @@ async function checkForPackageUpdates(
       return; // No workspace, manifests, or packages found
     }
 
-    // Step 2: Batch search for all package versions in parallel
-    const searchPromises = allDeclaredPackages.map(async (pkg) => ({
+    // Step 2: Search for all package versions. Calls are serialized because each
+    // one takes the package manager lock, and calls take it in the order they are
+    // made: queuing every search at once would put any user-initiated operation
+    // behind all of them, while serializing lets it interleave between searches.
+    // A package declared with several constraints is searched only once.
+    const versionsByName = new Map<
+      string,
+      Awaited<ReturnType<typeof pkgManager.search>>
+    >();
+    for (const { name } of allDeclaredPackages) {
+      if (!versionsByName.has(name)) {
+        versionsByName.set(name, await pkgManager.search(`${name}/*`));
+      }
+    }
+    const searchResults = allDeclaredPackages.map((pkg) => ({
       pkg,
-      versions: await pkgManager.search(`${pkg.name}/*`),
+      versions: versionsByName.get(pkg.name) ?? [],
     }));
 
-    const searchResults = await Promise.all(searchPromises);
+    // Step 3: Check installed versions. The package manager's installed list is
+    // read once instead of once per package.
+    const installedPackages = await pkgManager.list();
+    const installedPackageVersions = new Map(
+      installedPackages.map((installed) => [installed.name, installed.version]),
+    );
 
-    // Step 3: Batch check installed versions in parallel
-    const installedChecks = searchResults.map(async ({ pkg, versions }) => {
-      let installedVersion: string | undefined;
+    const installedResults = await Promise.all(
+      searchResults.map(async ({ pkg, versions }) => {
+        // First check toolManager (for fallback tools/SDKs)
+        const installedTool = await toolManager.getInstalledToolById(pkg.name);
+        const installedVersion =
+          installedTool?.version ?? installedPackageVersions.get(pkg.name);
 
-      // First check toolManager (for fallback tools/SDKs)
-      const installedTool = await toolManager.getInstalledToolById(pkg.name);
-      if (installedTool) {
-        installedVersion = installedTool.version;
-      } else {
-        // Check package manager's installed list
-        const installedPackages = await pkgManager.list(pkg.name);
-        if (installedPackages.length > 0) {
-          installedVersion = installedPackages[0].version;
-        }
-      }
-
-      return { pkg, versions, installedVersion };
-    });
-
-    const installedResults = await Promise.all(installedChecks);
+        return { pkg, versions, installedVersion };
+      }),
+    );
 
     // Step 4: Process results and find packages with updates
     // Use the same logic as the Package Manager UI: compare installed vs. latest available

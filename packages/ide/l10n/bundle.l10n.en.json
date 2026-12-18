@@ -1044,6 +1044,8 @@
       "duplicateZoneName": "A zone named '{name}' already exists.",
       "zoneOverlapBanner": "{count} programmable regions in this zone have overlapping addresses.",
       "accessModeConflict": "{initiator} and {responder} are in {zones} with different access modes.",
+      "unresolvedEntriesBanner": "This zone references {entries}, which this SoC does not define. Remove them to generate code.",
+      "removeUnresolvedEntries": "Remove",
       "warningModal": {
         "description": "Deleting a Firewall Zone will lose all configuration related to it. ",
         "dismiss": "Don't show this message again.",
@@ -1120,10 +1122,10 @@
     },
     "mcubootConfig": {
       "title": "MCUboot Config",
-      "description": "<p>Configure MCUboot and manage single or multi-image application packages. An <strong>application package</strong> is a combined firmware image containing one or more binaries for single or multi-core applications. Packages can optionally be signed at the package level, the image level, or both.</p><br /><h2>Application packages</h2><p>Add an App Pack using the <strong>+</strong> button in the sidebar, or the <strong>Add an App Pack</strong> button in the main view. Click a package name or description to edit it.</p><p>Each package requires a <strong>Core</strong> selection — this determines which processor runs the application package. A primary-core package containing multiple images also requires a <strong>Version</strong>.</p><br /><h2>Signing keys</h2><p>Signing is optional. You can assign a sign key at the package level, the image level, or both — or select <strong>No key</strong> to generate an unsigned package. Generate and manage keys in <strong>Security Settings</strong> (cog icon in the sidebar, or the Security Settings link in the Sign Key section).</p><br /><h2>Images</h2><p>Add the first image using the <strong>Add Image</strong> button, or the <strong>+</strong> icon in the top right for additional images. Required fields for each image:</p><ul><li><strong>Name</strong>: Descriptive name for the image.</li><li><strong>Binary Path</strong>: Path to a <code>.bin</code> firmware file.</li><li><strong>Location Address</strong>: Hex address where the image is loaded.</li><li><strong>Image Version</strong>: Firmware version string (for example, 1.0.0).</li><li><strong>Slot Size</strong>: Flash slot size. Must be sector-aligned (multiple of 4,096 bytes) and large enough for the binary, header, and TLVs.</li><li><strong>Header Size</strong>: MCUboot header size (32–4,096 bytes; default: 32). Must be less than slot size and a multiple of swap alignment.</li><li><strong>Swap Alignment</strong>: Memory alignment for image swapping (default: 4 bytes).</li></ul><br /><h3>Custom TLVs</h3><p>Click the <strong>+</strong> icon to add a custom TLV (Type-Length-Value) field. Custom TLVs embed additional metadata in the image's TLV area. Each TLV requires a unique <strong>Tag</strong> (0x00A0–0xFFFE) and a <strong>Value</strong> (plain text or hex with <code>0x</code> prefix).</p><br /><h2>Build output</h2><p>After generating code and building, combined <code>.bin</code> packages are written to <code>build/zephyr/package/</code>. Output filenames match the app pack names you configured.</p>",
+      "description": "<p>Configure MCUboot and manage single or multi-image application packages. An <strong>application package</strong> is a combined firmware image containing one or more binaries for single or multi-core applications. Packages can optionally be signed at the package level, the image level, or both.</p><br /><h2>Application packages</h2><p>Add an App Pack using the <strong>+</strong> button in the sidebar, or the <strong>Add an App Pack</strong> button in the main view. Click a package name or description to edit it.</p><p>Each package requires a <strong>Core</strong> selection — this determines which processor runs the application package. A primary-core package containing at least one image also requires a <strong>Version</strong>.</p><br /><h2>Signing keys</h2><p>Signing is optional. You can assign a sign key at the package level, the image level, or both — or select <strong>No key</strong> to generate an unsigned package. Generate and manage keys in <strong>Security Settings</strong> (cog icon in the sidebar, or the Security Settings link in the Sign Key section).</p><br /><h2>Images</h2><p>Add the first image using the <strong>Add Image</strong> button, or the <strong>+</strong> icon in the top right for additional images. Required fields for each image:</p><ul><li><strong>Name</strong>: Descriptive name for the image.</li><li><strong>Binary Path</strong>: Path to a <code>.bin</code> firmware file.</li><li><strong>Location Address</strong>: Hex address where the image is loaded.</li><li><strong>Image Version</strong>: Firmware version string (for example, 1.0.0).</li><li><strong>Slot Size</strong>: Flash slot size. Must be sector-aligned (multiple of 4,096 bytes) and large enough for the binary, header, and TLVs.</li><li><strong>Header Size</strong>: MCUboot header size (32–4,096 bytes; default: 32). Must be less than slot size and a multiple of swap alignment.</li><li><strong>Swap Alignment</strong>: Memory alignment for image swapping (default: 4 bytes).</li></ul><br /><h3>Custom TLVs</h3><p>Click the <strong>+</strong> icon to add a custom TLV (Type-Length-Value) field. Custom TLVs embed additional metadata in the image's TLV area. Each TLV requires a unique <strong>Tag</strong> (0x00A0–0xFFFE) and a <strong>Value</strong> (plain text or hex with <code>0x</code> prefix).</p><br /><h2>Build output</h2><p>After generating code and building, combined <code>.bin</code> packages are written to <code>build/zephyr/package/</code> in the case of zephyr projects, or <code>build</code> otherwise. Output filenames match the app pack names you configured.</p>",
       "banner": {
         "disabled": "MCUboot configuration is disabled. System Planner will not generate any App Packs.",
-        "default": "MCUboot configuration is set to default. System Planner will use the default Zephyr configuration.",
+        "default": "MCUboot configuration is set to default. System Planner will use the default configuration from the plugin.",
         "settingsLink": "MCUboot Settings"
       },
       "help": {
@@ -1176,7 +1178,8 @@
             "startTypingPlaceholder": "Start typing..."
           },
           "validation": {
-            "coreIdRequired": "Core is required."
+            "coreIdRequired": "Core is required.",
+            "imagesRequired": "At least one image is required. Add an image to this App Pack."
           }
         },
         "warningModal": {
@@ -1190,6 +1193,9 @@
         },
         "applicationPackageError": {
           "title": "This App Pack has error(s)"
+        },
+        "containerCapacity": {
+          "error": "Signed images need an estimated {estimate} bytes including headers, signatures and trailer, which exceeds the container slot size of {limit} bytes (the largest image slot size). Increase the largest image slot size or remove images."
         },
         "customTlv": {
           "title": "Custom TLV",
@@ -1383,7 +1389,7 @@
     },
     "settings": {
       "title": "Workspace Settings",
-      "description": "<p>Configure workspace-level security settings for MCUboot, including the MCUboot state and signing key management.</p><br /><h2>MCUboot state</h2><p>Select the MCUboot state to control how System Planner handles MCUboot during the build:</p><ul><li><strong>Enabled</strong>: System Planner generates MCUboot build flags based on your MCUboot Config settings.</li><li><strong>Default</strong>: Uses Zephyr's default MCUboot configuration. Your MCUboot Config settings are not applied during the build.</li><li><strong>Disabled</strong>: Explicitly disables application package generation.</li></ul><p>When MCUboot is set to <strong>Default</strong> or <strong>Disabled</strong>, you can still configure options in MCUboot Config, but the settings are not applied during the build.</p><br /><h2>Sign Key Management</h2><p>Create and manage the signing keys used to sign your application packages and images.</p><br /><h3>Generate New Key</h3><p>Click <strong>Generate New Key</strong> and fill in the following fields:</p><ul><li><strong>Key Name</strong>: Descriptive name that appears in the Sign Key dropdown in MCUboot Config.</li><li><strong>Destination Path</strong>: Existing directory where the generated key file is saved. Paths containing spaces are not supported.</li><li><strong>Algorithm</strong>: Signing algorithm — rsa-2048, rsa-3072, ecdsa-p256, or ed25519.</li><li><strong>Description</strong>: Optional notes about the key.</li></ul><p>Click <strong>Generate</strong> to create the key. It will be available in the Sign Key dropdown in MCUboot Config.</p><br /><h3>Add Existing Key</h3><p>Click <strong>Add Existing Key</strong> to import a key generated outside of CodeFusion Studio:</p><ul><li><strong>Path to Key</strong>: Full path to an existing <code>.pem</code> key file. Paths containing spaces are not supported.</li><li><strong>Description</strong>: Optional notes about the key.</li></ul><p>Click <strong>Apply</strong> to add the key. It will be available in the Sign Key dropdown in MCUboot Config.</p>",
+      "description": "<p>Configure workspace-level security settings for MCUboot, including the MCUboot state and signing key management.</p><br /><h2>MCUboot state</h2><p>Select the MCUboot state to control how System Planner handles MCUboot during the build:</p><ul><li><strong>Enabled</strong>: System Planner generates MCUboot build flags based on your MCUboot Config settings.</li><li><strong>Default</strong>: Uses the plugin's default MCUboot configuration. Your MCUboot Config settings are not applied during the build.</li><li><strong>Disabled</strong>: Explicitly disables application package generation.</li></ul><p>When MCUboot is set to <strong>Default</strong> or <strong>Disabled</strong>, you can still configure options in MCUboot Config, but the settings are not applied during the build.</p><br /><h2>Sign Key Management</h2><p>Create and manage the signing keys used to sign your application packages and images.</p><br /><h3>Generate New Key</h3><p>Click <strong>Generate New Key</strong> and fill in the following fields:</p><ul><li><strong>Key Name</strong>: Descriptive name that appears in the Sign Key dropdown in MCUboot Config.</li><li><strong>Destination Path</strong>: Existing directory where the generated key file is saved. Paths containing spaces are not supported.</li><li><strong>Algorithm</strong>: Signing algorithm — rsa-2048, rsa-3072, ecdsa-p256, or ed25519.</li><li><strong>Description</strong>: Optional notes about the key.</li></ul><p>Click <strong>Generate</strong> to create the key. It will be available in the Sign Key dropdown in MCUboot Config.</p><br /><h3>Add Existing Key</h3><p>Click <strong>Add Existing Key</strong> to import a key generated outside of CodeFusion Studio:</p><ul><li><strong>Path to Key</strong>: Full path to an existing <code>.pem</code> key file. Paths containing spaces are not supported.</li><li><strong>Description</strong>: Optional notes about the key.</li></ul><p>Click <strong>Apply</strong> to add the key. It will be available in the Sign Key dropdown in MCUboot Config.</p>",
       "help": {
         "title": "Workspace Settings Help"
       },
@@ -1409,7 +1415,7 @@
           "enable-mcuboot": {
             "title": "Enable MCUboot",
             "enabled": "System Planner will generate the necessary build flags to build and configure MCUboot using the user settings specified by the MCUboot Config UI.",
-            "default": "System Planner will not generate any MCUboot flags or collateral, and will use the default Zephyr configuration.",
+            "default": "System Planner will not generate any MCUboot flags or collateral, and will use the default plugin configuration.",
             "disabled": "Default app pack generation will be explicitly disabled by System Planner."
           }
         },
@@ -1482,7 +1488,9 @@
       "peripheralConfigUnavailable": "Configuration unavailable until {peripheral} is allocated to a project.",
       "externallyManaged": "This signal is allocated to a project that is externally managed",
       "description": "Description",
-      "startTyping": "Start typing..."
+      "startTyping": "Start typing...",
+      "pinConflict": "Pin conflict",
+      "reservedPin": "Reserved pin"
     },
     "peripheralConfig": {
       "allocatedTo": "Allocated to",
@@ -1917,6 +1925,30 @@
       "description": "<p>Review your workspace settings, and choose a workspace name and location. <ul> <li><strong>Summary:</strong> Check the summary of your selected options, including SoC, board and package, and template details. You can go back to earlier steps to make changes if needed.</li> <li><strong>Workspace name: </strong> Enter a name for your workspace (required).</li><li><strong>Workspace location: </strong> Use the default location or uncheck the box and click <strong>Browse</strong> to select a different location.</li></ul></p>",
       "help": {
         "title": "Review and Create your Workspace"
+      },
+      "layout": {
+        "title": "Workspace Location",
+        "description": "Review your choices and select a workspace name and location."
+      },
+      "summary": {
+        "title": "Summary",
+        "soc": "SoC:",
+        "boardAndPackage": "Board and Package:",
+        "cores": "Cores:",
+        "coresSeparator": " and ",
+        "template": "Template:"
+      },
+      "details": {
+        "title": "Workspace Details",
+        "name": "Name",
+        "namePlaceholder": "Start typing...",
+        "nameRequired": "Name is required",
+        "nameInvalid": "Spaces and special characters (except \"_\", \"-\" and \".\") are not allowed",
+        "workspaceExists": "A workspace named \"{workspaceName}\" already exists in this location",
+        "location": "Location",
+        "useDefaultLocation": "Use default location",
+        "pathRequired": "Path is required",
+        "pathInvalid": "Path is invalid"
       }
     },
     "template-selection": {
@@ -1934,7 +1966,8 @@
         "title": "Workspace Template",
         "description": "Choose from SoC predefined templates pre-populated with ADI recommended configuration options",
         "no-templates": "No plugins available for your current SoC/Package/Board selection.",
-        "search-placeholder": "Search templates..."
+        "search-placeholder": "Search templates...",
+        "core-label": "Target core"
       }
     },
     "cores-config": {
@@ -2043,9 +2076,10 @@
         "recommended-actions": "Recommended Actions",
         "reference": "Reference",
         "issues": {
-          "memory-overflow": "Model storage Memory overflow",
-          "flash-overflow": "Model storage Flash overflow",
-          "ram-overflow": "Model storage RAM overflow"
+          "model_storage_memory_overflow": "Model storage Memory overflow",
+          "model_storage_flash_overflow": "Model storage Flash overflow",
+          "model_storage_ram_overflow": "Model storage RAM overflow",
+          "ram_memory_overflow": "Runtime RAM overflow"
         }
       },
       "operator": {
@@ -2075,7 +2109,8 @@
       "fileFieldPlaceholder": "No file chosen",
       "sampleDataTooltip": "Optional input data for model inference.",
       "workspaceName": "Workspace Name",
-      "workspaceNamePlaceholder": "Give your workspace a name"
+      "workspaceNamePlaceholder": "Give your workspace a name",
+      "unsupportedPlatformWarning": "{modelName} is not officially supported on {requestedSoc}. The model built for {soc} ({board}, {core}) is used instead"
     },
     "socSection": {
       "title": "SoCs",
@@ -2107,7 +2142,6 @@
       "selectBoardRequired": "Please select a board.",
       "selectedCoreRequired": "Please select a core to run the model on.",
       "invalidFilenameCharacters": "Spaces and special characters (except \"_\", \"-\" and \".\") are not allowed",
-      "modelDoesNotSupportPlatform": "The selected model does not support the selected SoC, board, and core configuration.",
       "socConfigurationError": "Error with the selected SoC configuration. Please check the selected SoC."
     },
     "compatibilityWarning": {
@@ -2126,6 +2160,7 @@
     "howToDescription2": "In order to run the application on hardware you will need to connect a debugger to port {portNumber} of the board.",
     "captureOutputTitle": "Capture Output",
     "captureOutputDescription": "In order to capture the runtime output, you will need to connect the USB/UART port {portNumber} to a USB port on your host and identify the serial port designation.",
+    "captureOutputDescriptionRtt": "The runtime output is captured over RTT through your debugger, so no separate serial connection is needed. When you click Run, the debug server opens an RTT port on your host and CodeFusion Studio connects to it.",
     "readMore": "Read more",
 
     "usefullLinks": {
@@ -2137,9 +2172,14 @@
 
     "config": {
       "description": "Once you are ready, select the serial port from the list, click Run, then press the Reset button on your board to start sending trace data. Click Stop when you have collected enough data. When the capture produces a TEF file, CodeFusion Studio creates and opens a profiling report.",
+      "descriptionRtt": "Once you are ready, select a debugger and click Run. Trace data is captured as soon as the debug server is running. Click Stop when you have collected enough data. When the capture produces a TEF file, CodeFusion Studio creates and opens a profiling report.",
       "usbPortLabel": "Host USB port designation",
       "usbPortTooltip": "Select the serial port on your host computer that you connected to the board's UART port to receive the profiling output.",
       "usbPortPlaceholder": "Please select an option",
+      "rttPortLabel": "RTT port",
+      "rttPortTooltip": "The port on your host that the debug server's RTT server listens on. Only change it if the debug server is configured to use a different port.",
+      "rttPortInvalid": "Enter a port between 1 and 65535.",
+      "rttPortReset": "Reset to default port",
       "runWithLabel": "Run with",
       "runWithPlaceholder": "Please select a debugger",
       "cleanAndBuild": "Clean & Build",
@@ -2306,9 +2346,6 @@
         "dependentsMessage": "\"{name}\" is required by other installed packages. If you continue, the following parent packages will also be uninstalled:",
         "confirmAll": "Yes, Uninstall All",
         "continue": "Do you want to continue?",
-        "dontShowAgain": "Don't show this message again",
-        "batchTitle": "Uninstall packages?",
-        "batchMessage": "Are you sure you want to uninstall the following packages?",
         "countMessage": "{count} packages will be uninstalled.",
         "packageForRemoval": "Package selected for removal:",
         "parentPackage": "Parent Package"
@@ -2333,7 +2370,8 @@
       "title": "Sign in to view all packages",
       "description": "You will not be able to view or install certain packages until you sign in to your account.",
       "signIn": "Sign In",
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "refreshing": "Your package list is being refreshed, please stand by."
     },
     "emptyPackageContainer": {
       "emptyPackageTitle": "No packages to display",
@@ -2465,6 +2503,13 @@
       "location": "at line ${line}, column ${column}",
       "revealLabel": "at line ${line}, column ${column}, show in text editor"
     },
+    "readOnly": {
+      "message": {
+        "outside-workspace": "Read-only: West Manifest is outside of the current workspace.",
+        "package": "Read-only: this manifest is part of a package-managed workspace."
+      },
+      "edit": "Edit"
+    },
     "tabs": {
       "projects": "Projects",
       "remotes": "Remotes",
@@ -2480,6 +2525,8 @@
     "projects": {
       "revision": "Revision",
       "remove": "Remove project",
+      "copyPath": "Copy path",
+      "copyUrl": "Copy URL",
       "empty": "No projects defined.",
       "search": "Search Projects",
       "noResultsTitle": "No Results",
@@ -2516,7 +2563,20 @@
         "untracked-files": "Untracked Files",
         "disabled": "Disabled",
         "loading": "Loading"
-      }
+      },
+      "updateManifest": "Update Manifest",
+      "updateProject": "Update Project",
+      "updating": "Updating",
+      "updateFailed": "Update failed: ${message}",
+      "dismissError": "Dismiss error",
+      "outOfSync": "${count} projects out of sync with manifest",
+      "outOfSyncOne": "1 project out of sync with manifest",
+      "updateProjects": "Update Projects",
+      "bulkFailed": "${count} projects failed to update",
+      "bulkFailedOne": "1 project failed to update",
+      "showFailures": "Show failed projects",
+      "hideFailures": "Hide failed projects",
+      "revealProject": "Show ${name}"
     },
     "manifests": {
       "count": "${count} Manifests",

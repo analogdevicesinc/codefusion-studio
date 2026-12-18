@@ -14,8 +14,18 @@
  */
 
 import type {Command} from '@oclif/core';
-import type {CfsPluginManager, CodeGenerationOptions} from 'cfs-lib';
+import type {SoC} from 'cfs-ccm-lib';
 import type {CfsPluginInfo, CfsWorkspace} from 'cfs-types';
+
+import {
+  caseInsensitiveCompare,
+  CfsPluginManager,
+  findSupportedSoc,
+  getRequiredWorkspacePlugins,
+  supportsModelFile,
+  type CfsDataModelManager,
+  type CodeGenerationOptions
+} from 'cfs-lib';
 
 import {readdirSync, statSync} from 'node:fs';
 import path from 'node:path';
@@ -211,11 +221,50 @@ export function createWorkspaceConfig(config: {
   location: string;
   workspacePluginId: string;
   workspacePluginVersion: string;
+  coreId?: string;
 }): CfsWorkspace {
   return {
     ...config,
     projects: []
   };
+}
+
+/**
+ * Resolves the core a workspace template targets.
+ * @param template - The selected workspace template
+ * @param flags - Object constructed from workspace create flags
+ * @param catalogSoc - The SoC catalog entry, used to normalize the casing of --core
+ * @return The data model's casing of --core if given, otherwise the only
+ *   core the template lists for the SoC, or undefined if it lists none
+ */
+export function resolveTemplateCoreId(
+  template: CfsPluginInfo | undefined,
+  flags: {
+    soc?: string;
+    board?: string;
+    package?: string;
+    core?: string;
+  },
+  catalogSoc: SoC | undefined
+): string | undefined {
+  if (flags.core) {
+    return (
+      catalogSoc?.cores.find((core) =>
+        caseInsensitiveCompare(core.dataModelCoreID, flags.core)
+      )?.dataModelCoreID ?? flags.core
+    );
+  }
+
+  const cores = template
+    ? findSupportedSoc(template, {
+        name: flags.soc ?? '',
+        board: flags.board,
+        package: flags.package,
+        core: flags.core
+      })?.cores
+    : undefined;
+
+  return cores?.length === 1 ? cores[0] : undefined;
 }
 
 /**
@@ -251,6 +300,7 @@ export function getPackageNameFromTemplate(
  * Attempts to generate a CFS workspace based on passed config
  * @param config - CFS workspace config
  * @param pluginManager - CFS plugin lookup for generation
+ * @param dmManager - Data model lookup for validation
  * @param command - Command class from oclif
  * @param options - Optional code generation environment options
  * @return void
@@ -258,10 +308,29 @@ export function getPackageNameFromTemplate(
 export async function generateWorkspaceFromConfig(
   config: CfsWorkspace,
   pluginManager: CfsPluginManager,
+  dmManager: CfsDataModelManager,
   command: Command,
   options?: CodeGenerationOptions
 ) {
   try {
+    // Check project plugins before anything is written.
+    await pluginManager.validatePluginAvailability(
+      getRequiredWorkspacePlugins(config),
+      // Project plugins resolve by SoC and package, not by board.
+      CfsPluginManager.buildSocContext(
+        config.soc,
+        config.package,
+        undefined
+      )
+    );
+
+    // A standalone workspace template may not generate a .cfsconfig.
+    const templateOnly =
+      config.workspacePluginId && !config.projects?.length;
+    if (config.soc && config.package && !templateOnly) {
+      await dmManager.getDataModel(config.soc, config.package);
+    }
+
     // Generate workspace with the provided configuration
     await pluginManager.generateWorkspace(config, options);
     command.log(`Workspace created successfully.`);
@@ -276,7 +345,8 @@ export async function generateWorkspaceFromConfig(
 
 /**
  * Attempts to get a valid template from pluginManager
- * @param flags - Object constructed from workspace create/configure flags
+ * @param flags - Object constructed from workspace create/configure flags.
+ *   If `model` is set, only templates supporting that model file are valid.
  * @param pluginManager - Lookup for found plugins
  * @param errors - Array of errors to potentially append onto
  * @return Compatible template or undefined
@@ -289,6 +359,7 @@ export async function getValidTemplate(
     'template-id'?: string;
     'template-version'?: string;
     core?: string;
+    model?: string;
   },
   pluginManager: ReturnType<typeof getPluginManager>,
   errors: string[]
@@ -304,8 +375,10 @@ export async function getValidTemplate(
 
     // Filter to plugins compatible with the SoC/board/package
     // context first, then select the best version from that subset.
-    const compatiblePlugins = plugins.filter((plugin) =>
-      isTemplateValid(plugin, flags)
+    const compatiblePlugins = plugins.filter(
+      (plugin) =>
+        isTemplateValid(plugin, flags) &&
+        (!flags.model || supportsModelFile(plugin, flags.model))
     );
 
     for (const plugin of compatiblePlugins) {
@@ -323,6 +396,23 @@ export async function getValidTemplate(
       }
 
       if (versionMatches) {
+        // A template that can target more than one core needs to
+        // be told which one, rather than silently using the first.
+        const cores =
+          findSupportedSoc(plugin, {
+            name: flags.soc ?? '',
+            board: flags.board,
+            package: flags.package,
+            core: flags.core
+          })?.cores ?? [];
+
+        if (!flags.core && cores.length > 1) {
+          errors.push(
+            `Template '${plugin.pluginId}' supports multiple cores for SoC '${flags.soc}'. Specify one with --core: ${cores.join(', ')}.`
+          );
+          return undefined;
+        }
+
         return plugin;
       }
     }
@@ -333,7 +423,7 @@ export async function getValidTemplate(
       );
     } else {
       errors.push(
-        `Valid Template not found in available plugins list for SoC '${flags.soc}'${flags.board ? `, Board '${flags.board}'` : ''}${flags.core ? `, Core: '${flags.core}'` : ''}.`
+        `Valid Template not found in available plugins list for SoC '${flags.soc}'${flags.board ? `, Board '${flags.board}'` : ''}${flags.core ? `, Core: '${flags.core}'` : ''}${flags.model ? `, Model: '${flags.model}'` : ''}.`
       );
     }
 

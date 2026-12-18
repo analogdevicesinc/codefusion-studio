@@ -26,6 +26,9 @@ import {
 const mock = (await import('@socs/max32690-wlp.json'))
 	.default as unknown as Soc;
 
+const mockAdsp = (await import('@socs/adsp-21835w-bga_ed.json'))
+	.default as unknown as Soc;
+
 describe('PinDetails component', () => {
 	it('Defaults unassigned signals to the pin being viewed', () => {
 		const reduxStore = configurePreloadedStore(mock);
@@ -152,5 +155,15 @@ describe('PinDetails component', () => {
 				'not.exist'
 			);
 		});
+	});
+
+	it('Shows the reserved label for NC pins', () => {
+		const reduxStore = configurePreloadedStore(mockAdsp);
+
+		reduxStore.dispatch(setPinDetailsTargetPin('A08'));
+
+		cy.mount(<PinDetails />, reduxStore);
+
+		cy.dataTest('pin-details:reservedLabel').should('be.visible');
 	});
 });

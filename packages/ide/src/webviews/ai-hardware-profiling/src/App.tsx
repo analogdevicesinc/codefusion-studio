@@ -36,7 +36,9 @@ function App() {
 	const [hardwareResources, setHardwareResources] =
 		useState<HardwareResources>({
 			debuggers: [],
-			usbPorts: []
+			usbPorts: [],
+			captureSource: 'serial',
+			defaultRttPort: 19021
 		});
 
 	const [applicationStatus, setApplicationStatus] =

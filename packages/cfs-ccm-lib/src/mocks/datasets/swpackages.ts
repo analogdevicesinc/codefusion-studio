@@ -59,7 +59,7 @@ const exampleSWPackages: SWPackage[] = [
     },
     {
         compatibleHardware: {
-            soc: ['adsp-21835', 'adsp-21836'],
+            soc: ['adsp-21835', 'adsp-21846'],
         },
         id: 'swpackage-sdk',
         license: 'Apache-2.0',

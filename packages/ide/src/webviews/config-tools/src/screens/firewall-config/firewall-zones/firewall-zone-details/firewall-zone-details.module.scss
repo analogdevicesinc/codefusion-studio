@@ -111,6 +111,11 @@
 	color: colors.$default-foreground;
 }
 
+.conflictBannerAction {
+	margin-left: auto;
+	flex-shrink: 0;
+}
+
 .editableField {
 	display: flex;
 	align-items: center;

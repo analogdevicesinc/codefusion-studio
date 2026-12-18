@@ -15,6 +15,7 @@
 
 export { ConanPkgManager } from "./conan-backend/conan-backend.js";
 export { MANIFEST_FILE_NAME } from "./constants/manifest.js";
+export { getPkgMgrAppDataPath } from "./utils/utils.js";
 export {
 	ConanGraphFailure,
 	conflictFromGraphError,

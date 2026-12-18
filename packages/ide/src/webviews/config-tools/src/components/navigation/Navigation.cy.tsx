@@ -22,6 +22,10 @@ import {resetCoreMemoryDictionary} from '../../utils/memory';
 import {resetPinDictionary} from '../../utils/soc-pins';
 import {resetDfg} from '../../utils/dfg';
 import {withFirewallTestData} from '../../screens/firewall-config/firewall-test-data';
+import {
+	withAiPeripherals,
+	withOnlyPeripherals
+} from '../../test-utils/soc-test-utils';
 
 const socMax = await import('@socs/max32690-wlp.json').then(
 	module => module.default as unknown as Soc
@@ -118,9 +122,107 @@ describe('Navigation', () => {
 			cy.get('[data-test="nav-item:pinmux"]').should('exist');
 		});
 
-		it('should render MCU Boot Config tab when SOC is ADAU2042 and Zephyr project exists', () => {
+		it('should render Peripherals tab when the data model has non-AI peripherals', () => {
+			const reduxStore = configurePreloadedStore(
+				socMax,
+				{} as CfsConfig
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:peripherals"]').should('exist');
+		});
+
+		it('should render Peripherals tab when only one peripheral is non-AI', () => {
+			const reduxStore = configurePreloadedStore(
+				withAiPeripherals(
+					withOnlyPeripherals(socMax, ['SPI0', 'I2C0']),
+					['I2C0']
+				),
+				{} as CfsConfig
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:peripherals"]').should('exist');
+		});
+
+		it('should not render Peripherals tab when all peripherals are AI', () => {
+			const reduxStore = configurePreloadedStore(
+				withAiPeripherals(socMax),
+				{} as CfsConfig
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:pinmux"]').should('exist');
+			cy.get('[data-test="nav-item:peripherals"]').should(
+				'not.exist'
+			);
+		});
+
+		it('should not render Peripherals tab when the data model has no peripherals', () => {
+			const reduxStore = configurePreloadedStore(
+				withOnlyPeripherals(socMax, []),
+				{} as CfsConfig
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:pinmux"]').should('exist');
+			cy.get('[data-test="nav-item:peripherals"]').should(
+				'not.exist'
+			);
+		});
+
+		it('should render Registers tab when the data model has registers', () => {
+			const reduxStore = configurePreloadedStore(
+				socMax,
+				{} as CfsConfig
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:registers"]').should('exist');
+		});
+
+		it('should not render Registers tab when the data model has no registers', () => {
+			const reduxStore = configurePreloadedStore(
+				{...socMax, Registers: []},
+				{} as CfsConfig
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:pinmux"]').should('exist');
+			cy.get('[data-test="nav-item:registers"]').should('not.exist');
+		});
+
+		it('should render Profiling tab when a Zephyr project exists and peripherals are configurable', () => {
+			const reduxStore = configurePreloadedStore(socMax, configDict);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:profiling"]').should('exist');
+		});
+
+		it('should not render Profiling tab when there are no Zephyr projects', () => {
+			const reduxStore = configurePreloadedStore(
+				socMax,
+				configDictWithMsdkFirmware
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:profiling"]').should('not.exist');
+		});
+
+		it('should not render Profiling tab when the Peripherals screen is unavailable', () => {
+			const reduxStore = configurePreloadedStore(
+				withAiPeripherals(socMax),
+				configDict
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:pinmux"]').should('exist');
+			cy.get('[data-test="nav-item:profiling"]').should('not.exist');
+		});
+
+		it('should render MCU Boot Config tab when SOC is TESTSOC1 and Zephyr project exists', () => {
 			const configWithGranite = {
-				Soc: 'ADAU2042',
+				Soc: 'TESTSOC1',
 				Projects: [
 					{
 						Description: 'ARM Cortex-M4',
@@ -159,9 +261,9 @@ describe('Navigation', () => {
 			);
 		});
 
-		it('should render Settings tab when SOC is ADAU2042 and Zephyr project exists', () => {
+		it('should render Settings tab when SOC is TESTSOC1 and Zephyr project exists', () => {
 			const configWithGranite = {
-				Soc: 'ADAU2042',
+				Soc: 'TESTSOC1',
 				Projects: [
 					{
 						Description: 'ARM Cortex-M4',
@@ -190,7 +292,7 @@ describe('Navigation', () => {
 
 		it('should render Settings tab when the SOC supports Firewall even without MCUboot support', () => {
 			const configWithFirewallSupport = {
-				Soc: 'ADAU2042',
+				Soc: 'TESTSOC1',
 				Projects: [
 					{
 						Description: 'ARM Cortex-M55',
@@ -223,29 +325,19 @@ describe('Navigation', () => {
 			cy.get('[data-test="nav-item:settings"]').should('not.exist');
 		});
 
-		it('should not render Settings tab when SOC is supported but no Zephyr projects', () => {
-			const configWithSupportedSocNoZephyr = {
-				Soc: 'AD71270',
-				Projects: [
-					{
-						Description: 'ARM Cortex-M4',
-						ExternallyManaged: false,
-						FirmwarePlatform: 'msdk',
-						CoreId: 'CM4',
-						Name: 'ARM Cortex-M4',
-						PluginId: '',
-						ProjectId: 'CM4-proj'
-					}
-				]
-			} as unknown as CfsConfig;
-
+		it('should render MCU Boot Config and Settings tabs when SOC supports MCUboot and no Zephyr projects', () => {
+			const socWithMcuboot = {
+				...socMax,
+				supportsMCUboot: true
+			} as unknown as Soc;
 			const reduxStore = configurePreloadedStore(
-				socMax,
-				configWithSupportedSocNoZephyr
+				socWithMcuboot,
+				configDictWithMsdkFirmware
 			);
 			cy.mount(<Navigation />, reduxStore);
 
-			cy.get('[data-test="nav-item:settings"]').should('not.exist');
+			cy.get('[data-test="nav-item:mcubootConfig"]').should('exist');
+			cy.get('[data-test="nav-item:settings"]').should('exist');
 		});
 
 		it('should not render Settings tab when SOC is unsupported but Zephyr project exists', () => {
@@ -259,7 +351,7 @@ describe('Navigation', () => {
 	describe('Firewall Navigation', () => {
 		it('should render Firewall Config navigation tab when the SOC supports Firewall', () => {
 			const configWithFirewallSupport = {
-				Soc: 'ADAU2042',
+				Soc: 'TESTSOC1',
 				Projects: [
 					{
 						Description: 'M55',
@@ -346,6 +438,109 @@ describe('Navigation', () => {
 			cy.mount(<Navigation />, reduxStore);
 
 			cy.get('[data-test="nav-item:signalRoutingUnit"]').should(
+				'not.exist'
+			);
+		});
+	});
+
+	describe('Clock Config Navigation ADSP gating', () => {
+		const cm4Project = configDictWithMsdkFirmware.Projects[0];
+		const rvProject = {
+			...cm4Project,
+			Description: 'RISC-V (RV32)',
+			CoreId: 'RV',
+			Name: 'RISC-V (RV32)',
+			ProjectId: 'RV-proj'
+		};
+
+		// Reuses the MAX32690 data model so clock nodes exist, but renames the part to ADSP.
+		const adspConfigWithPlatformConfigs = (
+			platformConfigs: Array<Record<string, unknown> | undefined>
+		) =>
+			({
+				Soc: 'ADSP-SC834W',
+				Projects: [cm4Project, rvProject].map((project, index) => ({
+					...project,
+					PlatformConfig: platformConfigs[index]
+				}))
+			}) as unknown as CfsConfig;
+
+		beforeEach(() => {
+			resetClockNodes();
+		});
+
+		it('should render Clock Config tab for non-ADSP parts without PlatformConfig.ClockConfig', () => {
+			const reduxStore = configurePreloadedStore(
+				socMax,
+				configDictWithMsdkFirmware
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:clockconfig"]').should('exist');
+		});
+
+		it('should not render Clock Config tab for ADSP parts when PlatformConfig.ClockConfig is missing', () => {
+			const reduxStore = configurePreloadedStore(
+				socMax,
+				adspConfigWithPlatformConfigs([undefined, {}])
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:peripherals"]').should('exist');
+			cy.get('[data-test="nav-item:clockconfig"]').should(
+				'not.exist'
+			);
+		});
+
+		it('should not render Clock Config tab for ADSP parts when PlatformConfig.ClockConfig is false', () => {
+			const reduxStore = configurePreloadedStore(
+				socMax,
+				adspConfigWithPlatformConfigs([
+					{ClockConfig: false},
+					{ClockConfig: false}
+				])
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:peripherals"]').should('exist');
+			cy.get('[data-test="nav-item:clockconfig"]').should(
+				'not.exist'
+			);
+		});
+
+		it('should render Clock Config tab for ADSP parts when a later project enables PlatformConfig.ClockConfig', () => {
+			const reduxStore = configurePreloadedStore(
+				socMax,
+				adspConfigWithPlatformConfigs([
+					{ClockConfig: false},
+					{ClockConfig: true}
+				])
+			);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:clockconfig"]').should('exist');
+		});
+
+		it('should not render Clock Config tab for ADSP parts without clock nodes, even when PlatformConfig.ClockConfig is true', () => {
+			const reduxStore = configurePreloadedStore(socAdsp, {
+				Soc: 'ADSP-SC834W',
+				Projects: [
+					{
+						Description: 'SHARC-FX',
+						ExternallyManaged: false,
+						FirmwarePlatform: 'msdk',
+						CoreId: 'FX',
+						Name: 'SHARC-FX',
+						PluginId: '',
+						ProjectId: 'FX-proj',
+						PlatformConfig: {ClockConfig: true}
+					}
+				]
+			} as unknown as CfsConfig);
+			cy.mount(<Navigation />, reduxStore);
+
+			cy.get('[data-test="nav-item:dashboard"]').should('exist');
+			cy.get('[data-test="nav-item:clockconfig"]').should(
 				'not.exist'
 			);
 		});

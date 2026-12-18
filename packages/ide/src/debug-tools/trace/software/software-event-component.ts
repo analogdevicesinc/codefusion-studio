@@ -163,7 +163,8 @@ export class SoftwareEventComponent implements SoCTraceComponent {
   async decodeEvents(
     stpItems: StpItem[],
     pathToExecutable: string | undefined,
+    coreName?: string,
   ): Promise<TraceEvent[]> {
-    return await this.ZephyrDecoder.decode(stpItems, pathToExecutable);
+    return await this.ZephyrDecoder.decode(stpItems, pathToExecutable, coreName);
   }
 }

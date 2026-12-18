@@ -30,6 +30,7 @@ import {
 	assertFileExists,
 	cleanPythonEnv
 } from "../python-utils.js";
+import { formatTargetComment } from "../ai-tools-utils.js";
 import { runTflmCodegen } from "../ai-tools.js";
 import type {
 	TflmModelInput,
@@ -139,7 +140,8 @@ export async function generateVela(
 			modelInputs.push({
 				modelPath: path.join(tmpDir, `${modelStem}_vela.tflite`),
 				additionalSummary: velaSummary.text,
-				arenaSize: velaSummary.sramUsedBytes
+				arenaSize: velaSummary.sramUsedBytes,
+				targetComment: formatTargetComment(cfg.target)
 			});
 		}
 
@@ -151,7 +153,7 @@ export async function generateVela(
 	return output;
 }
 
-function resolveConfig(
+export function resolveConfig(
 	backend: AiBackend,
 	target: VerifiedConfigTarget,
 	output: AiCommandResult

@@ -47,7 +47,7 @@ export async function getCfsaiPath(
     throw new Error("Could not resolve path to cfsai the tool.");
   }
 
-  const cfsaiPath = toolInstance.rootPath;
+  const cfsaiPath = toolInstance.path;
 
   return cfsaiPath;
 }

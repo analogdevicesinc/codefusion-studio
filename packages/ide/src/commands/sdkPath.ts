@@ -36,6 +36,8 @@ import * as fg from "fast-glob";
 import { SELECT_SDK_PATH_COMMAND_ID } from "./constants";
 
 export class SdkPath {
+  private static sdkWarningMessageDisplayed = false;
+
   // Default SDK paths for different platforms
   static PLATFORM_PATHS: Record<string, string[]> = {
     win32: ["C:/analog/cfs/*/cfs.json"],
@@ -148,13 +150,7 @@ export class SdkPath {
       this.showSdkPathWarning(
         "The path to the CFS SDK is missing or not valid, which prevented the extension from loading correctly. Please download and install a valid CFS SDK, or set the path to the CFS SDK in the CodeFusion Studio extension settings.",
       );
-      return;
-    }
-
-    // Fix backslashes in Windows paths
-    if (sdkPath.includes("\\")) {
-      let conf = vscode.workspace.getConfiguration(EXTENSION_ID);
-      await conf.update(SDK_PATH, sdkPath.replace(/\\/g, "/"), true);
+      return false;
     }
 
     // Verify SDK version
@@ -165,7 +161,7 @@ export class SdkPath {
         this.showSdkPathWarning(
           "Error verifying the CFS SDK version. Please download and install a valid CFS SDK, or set the path to the CFS SDK in the CodeFusion Studio extension settings.",
         );
-        return;
+        return false;
       }
 
       // Assuming higher minor versions of the extension require an SDK version upgrade
@@ -181,14 +177,21 @@ export class SdkPath {
         this.showSdkPathWarning(
           `The selected CFS SDK (v${sdkVersion}) is not compatible with the extension (v${extensionVersion}). Please download and install a compatible CFS SDK, or set the path to the CFS SDK in the CodeFusion Studio extension settings. [Learn more](https://developer.analog.com/docs/codefusion-studio/latest/user-guide/installation/set-up-cfs/)`,
         );
+        return false;
       }
     }
+    return true;
   }
 
   private static showSdkPathWarning(message: string) {
+    if (SdkPath.sdkWarningMessageDisplayed) {
+      return;
+    }
+    SdkPath.sdkWarningMessageDisplayed = true;
     vscode.window
       .showWarningMessage(message, DOWNLOAD_SDK, SELECT_SDK_PATH)
       .then((choice) => {
+        SdkPath.sdkWarningMessageDisplayed = false;
         switch (choice) {
           case DOWNLOAD_SDK:
             vscode.env.openExternal(vscode.Uri.parse(SDK_DOWNLOAD_URL));

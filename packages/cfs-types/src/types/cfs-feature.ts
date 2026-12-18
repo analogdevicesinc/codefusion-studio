@@ -16,24 +16,58 @@
 import type { CfsFileMap } from "./cfs-file-map.js";
 
 /**
+ * Features a CFS plugin can provide, keyed by feature scope.
+ *
+ * @remarks
+ * Every feature is optional: a plugin declares only the scopes it supports.
+ *
+ * The SoC control scopes (`memory`, `peripheral`, `pinConfig`,
+ * `clockConfig`, `dfg`) are typed `never`: they are valid feature scopes,
+ * but a plugin declares their control directives in the top-level
+ * `properties` of `CfsPluginInfo`, not in `features`.
+ */
+export type CfsFeatures = Partial<{
+	/** Workspace generation */
+	workspace: CfsTemplateFeature;
+
+	/** Project generation */
+	project: CfsTemplateFeature;
+
+	/** Code generation */
+	codegen: CfsTemplateFeature;
+
+	/** Memory allocation */
+	memory: never;
+
+	/** Peripheral configuration */
+	peripheral: never;
+
+	/** Pin configuration */
+	pinConfig: never;
+
+	/** Clock configuration */
+	clockConfig: never;
+
+	/** Data flow gasket configuration */
+	dfg: never;
+
+	/** AI model profiling for workspace generation */
+	aiprof: CfsAiProfFeature;
+}>;
+
+/**
  * Feature scope relating to different aspects of CFS plugin functionality.
  *
  * @remarks
  * This is a union type (not an enum) to avoid generating runtime code.
  * Use string literals directly: 'workspace', 'project', 'codegen', etc.
  */
-export type CfsFeatureScope =
-	| "workspace" // Feature scope relating to workspace generation
-	| "project" // Feature scope relating to project generation
-	| "codegen" // Feature scope relating to code generation
-	| "memory" // Feature scope relating to memory allocation
-	| "peripheral" // Feature scope relating to peripheral configuration
-	| "pinConfig" // Feature scope relating to Pin configuration
-	| "clockConfig" // Feature scope relating to clock configuration
-	| "dfg" // Feature scope relating to data flow gasket configuration
-	| "aiprof"; // Feature scope relating to AI model profiling for workspace generation
+export type CfsFeatureScope = keyof CfsFeatures;
 
-export interface CfsFeature {
+/**
+ * Feature that generates output from files and Eta templates.
+ */
+export interface CfsTemplateFeature {
 	/**
 	 * Files to copy over as-is
 	 */
@@ -43,4 +77,14 @@ export interface CfsFeature {
 	 * Templates to copy then run through the Eta template engine
 	 */
 	templates: CfsFileMap[];
+}
+
+/**
+ * Feature that enables AI model profiling and the workspace from model flow.
+ */
+export interface CfsAiProfFeature {
+	/**
+	 * Model file types the plugin can profile (e.g. ".tflm")
+	 */
+	supportedModelTypes?: string[];
 }

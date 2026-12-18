@@ -64,11 +64,28 @@ const fullWorkspacePath = path.resolve(__dirname, workspaceName);
 describe('workspace:create', () => {
   describe('create workspace from existing file', () => {
     let cfsworkspace: CfsWorkspace;
+    let tmpDir: string;
+    let workspaceFile: string;
 
     before(async () => {
       try {
         cfsworkspace = JSON.parse(
           fs.readFileSync(workspaceFilenamePath, 'utf8')
+        );
+
+        // A workspace needs an installed data model, so use a SoC and
+        // package the fixtures provide one for.
+        tmpDir = fs.mkdtempSync(
+          path.join(os.tmpdir(), 'cfs-ws-create-file-')
+        );
+        workspaceFile = path.join(tmpDir, 'sample.cfsworkspace');
+        fs.writeFileSync(
+          workspaceFile,
+          JSON.stringify({
+            ...cfsworkspace,
+            soc: 'TEST690',
+            package: 'PQFN'
+          })
         );
       } catch (error) {
         console.log('Error inside test before', error);
@@ -78,6 +95,7 @@ describe('workspace:create', () => {
 
     after(async () => {
       try {
+        fs.rmSync(tmpDir, {recursive: true, force: true});
         fs.rmSync(
           path.resolve(
             __dirname,
@@ -95,11 +113,11 @@ describe('workspace:create', () => {
     });
 
     it('should create a workspace.', async () => {
-      const {stderr} = await runCommand(
+      const {error, stderr} = await runCommand(
         [
           'workspace:create',
           '--workspace-file-path',
-          workspaceFilenamePath,
+          workspaceFile,
           '--search-path',
           pluginsPath,
           '--search-path',
@@ -111,6 +129,8 @@ describe('workspace:create', () => {
           root: '..'
         }
       );
+      expect(error?.message, 'command should not fail').to.be
+        .undefined;
       expect(stderr, 'stderr should be empty').to.be.empty;
       expect(fs.statSync(cfsworkspace.location).isDirectory()).to.be
         .true;
@@ -243,6 +263,467 @@ describe('workspace:create', () => {
         });
       }
     );
+  });
+
+  describe('error handling - unavailable project plugins', () => {
+    let tmpDir: string;
+    let workspaceFile: string;
+    let outputDir: string;
+
+    before(() => {
+      tmpDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'cfs-ws-create-plugins-')
+      );
+      workspaceFile = path.join(
+        tmpDir,
+        'missing-plugins.cfsworkspace'
+      );
+      // The workspace folder is created inside this folder, which must
+      // not exist afterwards.
+      outputDir = path.join(tmpDir, 'output');
+
+      const project = (overrides: Record<string, unknown>) => ({
+        id: 'proj',
+        coreId: 'CM4',
+        isEnabled: true,
+        isPrimary: false,
+        platformConfig: {ProjectName: 'proj'},
+        ...overrides
+      });
+
+      fs.writeFileSync(
+        workspaceFile,
+        JSON.stringify({
+          soc: 'TEST690',
+          package: 'PQFN',
+          board: '',
+          workspaceName: 'missingPlugins',
+          location: outputDir,
+          workspacePluginId: '',
+          workspacePluginVersion: '',
+          projects: [
+            // Installed, but only in version 1.1.0
+            project({
+              name: 'outdated',
+              pluginId: 'com.analog.project.msdk.mock.plugin',
+              pluginVersion: '1.0.0'
+            }),
+            project({
+              name: 'unknown',
+              pluginId: 'com.example.not.installed',
+              pluginVersion: '2.0.0'
+            })
+          ]
+        })
+      );
+    });
+
+    after(() => {
+      fs.rmSync(tmpDir, {recursive: true, force: true});
+    });
+
+    const args = (...extra: string[]) => [
+      'workspace:create',
+      '--workspace-file-path',
+      workspaceFile,
+      '--search-path',
+      pluginsPath,
+      '--search-path',
+      workspaceTemplatesPath,
+      '--search-path',
+      dataModelsPath,
+      ...extra
+    ];
+
+    it('lists the missing plugins and creates nothing', async () => {
+      const {error} = await runCommand(args(), {root: '..'});
+
+      expect(error?.message).to.contain('Missing plugins:');
+      expect(error?.message).to.contain(
+        '- com.analog.project.msdk.mock.plugin (version 1.0.0)'
+      );
+      expect(error?.message).to.contain('Available versions: 1.1.0');
+      expect(error?.message).to.contain(
+        '- com.example.not.installed (version 2.0.0)'
+      );
+      expect(
+        fs.existsSync(outputDir),
+        'no workspace files should be written'
+      ).to.be.false;
+    });
+
+    it('returns a stable MISSING_DEPENDENCY code in JSON mode', async () => {
+      const {stdout} = await runCommand(args('--format', 'json'), {
+        root: '..'
+      });
+
+      const parsed = assertValidEnvelope(stdout);
+      expect(parsed.ok).to.be.false;
+      expect((parsed as CliErrorEnvelope).errors[0]?.code).to.equal(
+        'MISSING_DEPENDENCY'
+      );
+      expect(fs.existsSync(outputDir)).to.be.false;
+    });
+  });
+
+  describe('explicit workspace template without a data model', () => {
+    let tmpDir: string;
+    let templateDir: string;
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'cfs-template-')
+      );
+      templateDir = path.join(tmpDir, 'template');
+      fs.cpSync(
+        path.join(workspaceTemplatesPath, 'default-workspace-plugin'),
+        templateDir,
+        {recursive: true}
+      );
+    });
+
+    afterEach(() => {
+      fs.rmSync(tmpDir, {recursive: true, force: true});
+    });
+
+    function replay(
+      soc: string,
+      withDisabledProject = false,
+      withMalformedModel = false
+    ) {
+      const file = path.join(tmpDir, 'template.cfsworkspace');
+      if (withMalformedModel) {
+        fs.writeFileSync(
+          path.join(tmpDir, '.cfsdatamodels'),
+          JSON.stringify({
+            [soc]: {
+              'TEST-PKG': {
+                version: '1.0.0',
+                schema: '1.5.1',
+                timestamp: '2026-01-01T00:00:00Z',
+                description: 'Broken data model',
+                path: 'broken.json'
+              }
+            }
+          })
+        );
+        fs.writeFileSync(
+          path.join(tmpDir, 'broken.json'),
+          '{ not json'
+        );
+      }
+
+      fs.writeFileSync(
+        file,
+        JSON.stringify({
+          Soc: soc,
+          Package: 'TEST-PKG',
+          Board: '',
+          Location: tmpDir,
+          WorkspaceName: 'example',
+          WorkspacePluginId: 'com.analog.workspace.default.plugin',
+          WorkspacePluginVersion: '1.0.0',
+          Projects: withDisabledProject
+            ? [{Id: 'external', IsEnabled: false}]
+            : []
+        })
+      );
+      return runCommand(
+        [
+          'workspace:create',
+          '--input',
+          file,
+          '--quiet',
+          '--search-path',
+          tmpDir
+        ],
+        {root: '..'}
+      );
+    }
+
+    it('creates the workspace when the template emits no .cfsconfig', async () => {
+      const {error} = await replay('TEST-NO-MODEL');
+      expect(error).to.be.undefined;
+      expect(
+        fs.existsSync(
+          path.join(tmpDir, 'example', 'example.code-workspace')
+        )
+      ).to.be.true;
+    });
+
+    for (const contents of ['a config object', 'JSON null']) {
+      describe(`when the emitted .cfsconfig contains ${contents}`, () => {
+        beforeEach(() => {
+          if (contents === 'JSON null') {
+            fs.writeFileSync(
+              path.join(templateDir, 'templates', '.cfsconfig.eta'),
+              'null'
+            );
+          }
+        });
+
+        it('reports the missing model and removes the workspace', async () => {
+          const {error} = await replay('TEST690');
+          expect(error).to.have.property(
+            'code',
+            'MISSING_DEPENDENCY'
+          );
+          expect(error?.message).to.include(
+            'Requested: TEST690/TEST-PKG'
+          );
+          expect(error?.message).to.include('cfsutil pkg install');
+          expect(fs.existsSync(path.join(tmpDir, 'example'))).to.be
+            .false;
+        });
+
+        it('reports the model parse error and removes the workspace', async () => {
+          const {error} = await replay('TEST690', false, true);
+          expect(error?.message).to.include('JSON');
+          expect(fs.existsSync(path.join(tmpDir, 'example'))).to.be
+            .false;
+        });
+      });
+    }
+
+    it('keeps the model precheck when even a disabled project is declared', async () => {
+      const {error} = await replay('TEST-NO-MODEL', true);
+      expect(error?.message).to.include(
+        'Required dependency of type "data-model" is missing'
+      );
+      expect(fs.existsSync(path.join(tmpDir, 'example'))).to.be.false;
+    });
+  });
+
+  describe('error handling - unavailable data model', () => {
+    let tmpDir: string;
+    let workspaceFile: string;
+    let outputDir: string;
+
+    before(() => {
+      tmpDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'cfs-ws-create-data-model-')
+      );
+      workspaceFile = path.join(tmpDir, 'no-data-model.cfsworkspace');
+      outputDir = path.join(tmpDir, 'output');
+
+      // The project plugin supports this SoC and package, but no data
+      // model is installed for the combination.
+      fs.writeFileSync(
+        workspaceFile,
+        JSON.stringify({
+          soc: 'TEST690',
+          package: 'PSBGA',
+          board: '',
+          workspaceName: 'noDataModel',
+          location: outputDir,
+          workspacePluginId: '',
+          workspacePluginVersion: '',
+          projects: [
+            {
+              id: 'proj',
+              name: 'proj',
+              coreId: 'CM4',
+              isEnabled: true,
+              isPrimary: true,
+              pluginId: 'com.analog.project.msdk.mock.plugin',
+              pluginVersion: '1.1.0',
+              platformConfig: {ProjectName: 'proj'}
+            }
+          ]
+        })
+      );
+    });
+
+    after(() => {
+      fs.rmSync(tmpDir, {recursive: true, force: true});
+    });
+
+    it('reports the missing data model and creates nothing', async () => {
+      const {error} = await runCommand(
+        [
+          'workspace:create',
+          '--workspace-file-path',
+          workspaceFile,
+          '--search-path',
+          pluginsPath,
+          '--search-path',
+          workspaceTemplatesPath,
+          '--search-path',
+          dataModelsPath
+        ],
+        {root: '..'}
+      );
+
+      expect(error?.message).to.contain(
+        'Required dependency of type "data-model" is missing'
+      );
+      expect(error?.message).to.contain('Requested: TEST690/PSBGA');
+      expect(
+        fs.existsSync(outputDir),
+        'no workspace files should be written'
+      ).to.be.false;
+    });
+  });
+
+  describe('error handling - unreadable data model', () => {
+    let tmpDir: string;
+    let workspaceFile: string;
+    let dataModelDir: string;
+    let outputDir: string;
+
+    before(() => {
+      tmpDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'cfs-ws-create-bad-model-')
+      );
+      workspaceFile = path.join(tmpDir, 'bad-model.cfsworkspace');
+      dataModelDir = path.join(tmpDir, 'data-models');
+      outputDir = path.join(tmpDir, 'output');
+
+      // The data model is indexed, but its file cannot be parsed.
+      fs.mkdirSync(dataModelDir);
+      fs.writeFileSync(
+        path.join(dataModelDir, '.cfsdatamodels'),
+        JSON.stringify({
+          TEST690: {
+            PQFN: {
+              version: '1.0.0',
+              schema: '1.5.1',
+              timestamp: '2026-01-01T00:00:00Z',
+              description: 'Broken data model',
+              path: 'broken.json'
+            }
+          }
+        })
+      );
+      fs.writeFileSync(
+        path.join(dataModelDir, 'broken.json'),
+        '{ not json'
+      );
+
+      fs.writeFileSync(
+        workspaceFile,
+        JSON.stringify({
+          soc: 'TEST690',
+          package: 'PQFN',
+          board: '',
+          workspaceName: 'badModel',
+          location: outputDir,
+          workspacePluginId: '',
+          workspacePluginVersion: '',
+          projects: [
+            {
+              id: 'proj',
+              name: 'proj',
+              coreId: 'CM4',
+              isEnabled: true,
+              isPrimary: true,
+              pluginId: 'com.analog.project.msdk.mock.plugin',
+              pluginVersion: '1.1.0',
+              platformConfig: {ProjectName: 'proj'}
+            }
+          ]
+        })
+      );
+    });
+
+    after(() => {
+      fs.rmSync(tmpDir, {recursive: true, force: true});
+    });
+
+    it('reports the unreadable data model and creates nothing', async () => {
+      const {error} = await runCommand(
+        [
+          'workspace:create',
+          '--workspace-file-path',
+          workspaceFile,
+          '--search-path',
+          pluginsPath,
+          '--search-path',
+          workspaceTemplatesPath,
+          '--search-path',
+          dataModelDir
+        ],
+        {root: '..'}
+      );
+
+      expect(error?.message).to.contain('JSON');
+      expect(
+        fs.existsSync(outputDir),
+        'no workspace files should be written'
+      ).to.be.false;
+    });
+  });
+
+  describe('error handling - failure while generating from a template', () => {
+    let outputDir: string;
+
+    before(() => {
+      outputDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'cfs-ws-create-template-')
+      );
+    });
+
+    after(() => {
+      fs.rmSync(outputDir, {recursive: true, force: true});
+    });
+
+    // The project plugins of the template only show up in the
+    // rendered .cfsconfig, so they can only be found missing after the
+    // workspace files were written.
+    it('removes the workspace if a plugin of the template is missing', async () => {
+      const {error} = await runCommand(
+        [
+          'workspace:create',
+          '-o=' + outputDir,
+          '--name=' + workspaceName,
+          '--soc=TEST8002',
+          '--board=KIT_BOARD',
+          '--package=PSBGA',
+          '--template-id=mock.workspace.blinky',
+          '--search-path',
+          workspaceTemplatesPath,
+          '--search-path',
+          dataModelsPath
+        ],
+        {root: '..'}
+      );
+
+      expect(error?.message).to.contain(
+        '- com.analog.project.zephyr.mock.plugin (version 1.0.0)'
+      );
+      expect(
+        fs.existsSync(path.join(outputDir, workspaceName)),
+        'no workspace files should be left behind'
+      ).to.be.false;
+    });
+
+    it('keeps an existing folder of the same name untouched', async () => {
+      const existing = path.join(outputDir, 'existing');
+      fs.mkdirSync(existing);
+      fs.writeFileSync(path.join(existing, 'keep.txt'), 'keep');
+
+      const {error} = await runCommand(
+        [
+          'workspace:create',
+          '-o=' + outputDir,
+          '--name=existing',
+          '--soc=TEST8002',
+          '--board=KIT_BOARD',
+          '--package=PSBGA',
+          '--template-id=mock.workspace.blinky',
+          '--search-path',
+          workspaceTemplatesPath,
+          '--search-path',
+          dataModelsPath
+        ],
+        {root: '..'}
+      );
+
+      expect(error?.message).to.contain('already exists');
+      expect(
+        fs.readFileSync(path.join(existing, 'keep.txt'), 'utf8')
+      ).to.equal('keep');
+    });
   });
 
   describe('JSON envelope', () => {

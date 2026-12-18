@@ -20,6 +20,9 @@ import {useProjectsPeripheralAssignmentsErrors} from './use-projects-peripheral-
 import {usePinErrors} from './use-pin-errors';
 import {useProfilingErrors} from './use-profiling-errors';
 import {getProjectInfoList} from '../utils/config';
+import {getIsClockConfigAvailable} from '../utils/clock-nodes';
+import {getIsPeripheralConfigAvailable} from '../utils/soc-peripherals';
+import {getIsProfilingAvailable} from '../state/slices/profiling/profilingPeripherals';
 import type {ProjectInfo} from '../utils/config';
 import type {ControlCfg} from '../../../common/types/soc';
 import {
@@ -48,6 +51,18 @@ export function useSystemErrorsCount({
 	projectsControls: Record<string, Record<string, ControlCfg[]>>;
 }>) {
 	const projects = useMemo(() => getProjectInfoList() ?? [], []);
+	const isClockConfigAvailable = useMemo(
+		() => getIsClockConfigAvailable(),
+		[]
+	);
+	const isPeripheralConfigAvailable = useMemo(
+		() => getIsPeripheralConfigAvailable(),
+		[]
+	);
+	const isProfilingAvailable = useMemo(
+		() => getIsProfilingAvailable(),
+		[]
+	);
 	const allocations = usePeripheralAllocations();
 	const pinErrors = usePinErrors();
 	const gasketErrors = useGasketErrors();
@@ -80,19 +95,22 @@ export function useSystemErrorsCount({
 					entry => entry.projectId === project.ProjectId
 				)
 			).length;
-			const peripheralAllocErr =
-				peripheralErrorsByProject[project.ProjectId] ?? 0;
+			const peripheralAllocErr = isPeripheralConfigAvailable
+				? (peripheralErrorsByProject[project.ProjectId] ?? 0)
+				: 0;
 
 			const pinConfigErr = pinErrors.get(project.ProjectId) ?? 0;
 
 			const clockConfigErr =
+				isClockConfigAvailable &&
 				!project.ExternallyManaged &&
 				clockErrorSummary.primaryProjectId === project.ProjectId
 					? clockErrorSummary.totalErrors
 					: 0;
 
-			const profilingErr =
-				profilingErrors.get(project.ProjectId) ?? 0;
+			const profilingErr = isProfilingAvailable
+				? (profilingErrors.get(project.ProjectId) ?? 0)
+				: 0;
 
 			map.set(project.ProjectId, {
 				memoryAllocErr,
@@ -109,6 +127,9 @@ export function useSystemErrorsCount({
 		return map;
 	}, [
 		projects,
+		isClockConfigAvailable,
+		isPeripheralConfigAvailable,
+		isProfilingAvailable,
 		memoryScopeConflicts,
 		peripheralErrorsByProject,
 		pinErrors,

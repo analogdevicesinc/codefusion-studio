@@ -1,7 +1,7 @@
 ---
 description: Profile model resource usage on a target SoC and core using cfsutil ai profile.
 author: Analog Devices
-date: 2026-10-10
+date: 2026-12-09
 ---
 
 # Profile
@@ -9,7 +9,7 @@ date: 2026-10-10
 The `cfsutil ai profile` command estimates memory usage, hardware performance, per-layer efficiency, and optimization opportunities for a model on the target device. Unlike `cfsutil ai compat` (which flags unsupported features), it focuses on performance characteristics and optimization opportunities. You can apply the suggested optimizations to improve efficiency and better fit the model to your hardware.
 
 !!! note
-    This is an early version of the reporting feature, and it may evolve in future releases. Currently, only TFLM models are supported. CNN accelerator models on MAX78002, which use PyTorch (izer backend), are not supported for reporting.
+    This is an early version of the reporting feature, and it may evolve in future releases. Only TFLM backend models are supported. Vela and izer backend models aren't supported for reporting.
 
 !!! tip
     The `cfsutil ai profile` logic is located in [:octicons-link-external-24: `profile_resources.py`](https://github.com/analogdevicesinc/codefusion-studio/tree/main/cfs-ai/packages){:target="_blank"}. This script can be adapted or extended to suit your own use cases.

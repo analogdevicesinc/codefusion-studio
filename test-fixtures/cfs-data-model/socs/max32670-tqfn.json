@@ -62110,7 +62110,576 @@
 					}
 				]
 			},
-			"ClockCanvas": {}
+			"ClockCanvas": {
+				"meta": {
+					"version": "0.0.0",
+					"name": "DevSave"
+				},
+				"parts": {
+					"f4b70070-a380-11ef-ba4b-9534dc9342a0": {
+						"id": "f4b70070-a380-11ef-ba4b-9534dc9342a0",
+						"uuid": "f4b70070-a380-11ef-ba4b-9534dc9342a0",
+						"name": "EXT_CLKn",
+						"dataModel": {},
+						"source": "LTPPW",
+						"type": "Part",
+						"subType": "BPrt",
+						"width": 140,
+						"height": 60,
+						"labelSize": "12",
+						"labelPosition": {
+							"x": 20,
+							"y": 20
+						},
+						"icon": "icon-24-px-pin-input.svg",
+						"background": "icon-24-px-pin-input.svg",
+						"styles": {
+							"isSymbol": true,
+							"backgroundColor": "#fff",
+							"fontColor": "#000000",
+							"circleColor": "#551E03",
+							"borderColor": "#e2e4e8",
+							"fontSize": 12,
+							"borderSize": 0,
+							"icon": "icon-24-px-pin-input.svg"
+						},
+						"metadata": {
+							"name": "EXT_CLKn",
+							"group": "${Clock:EXT_CLKn}",
+							"legacyPlannerGroup": "CFS-Pin Input",
+							"type": "BPrt",
+							"inputTerminals": [],
+							"outputTerminals": [
+								{
+									"shape": "point",
+									"radius": 5,
+									"x": 140,
+									"y": 30,
+									"position": "right",
+									"id": "output_f4b70071-a380-11ef-ba4b-9534dc9342a0",
+									"type": "output",
+									"netID": "b0dfe6b0-99fb-11f0-96cb-e372f76abf65"
+								}
+							],
+							"defaultTerminals": [],
+							"netTerminals": []
+						},
+						"inputTerminals": {},
+						"outputTerminals": {
+							"output_f4b70071-a380-11ef-ba4b-9534dc9342a0": {
+								"connections": [],
+								"offsetX": 140,
+								"offsetY": 30,
+								"netID": "b0dfe6b0-99fb-11f0-96cb-e372f76abf65",
+								"type": "output",
+								"id": "output_f4b70071-a380-11ef-ba4b-9534dc9342a0"
+							}
+						},
+						"defaultTerminals": {},
+						"netTerminals": {},
+						"legacyId": 1,
+						"x": -90,
+						"y": 350,
+						"zOrder": 9,
+						"portIDConnected": [],
+						"highlight": true,
+						"condition": "${PinMux:P0.12} ${String:MISC_EXT_CLK1} = ${PinMux:P0.12} ${String:MISC_EXT_CLK2} = |"
+					},
+					"0996a130-a381-11ef-ba4b-9534dc9342a0": {
+						"id": "0996a130-a381-11ef-ba4b-9534dc9342a0",
+						"uuid": "0996a130-a381-11ef-ba4b-9534dc9342a0",
+						"name": "EXT_CLKn Mux",
+						"dataModel": {},
+						"source": "LTPPW",
+						"type": "Part",
+						"subType": "BPrt",
+						"width": 40,
+						"height": 80,
+						"labelSize": "12",
+						"labelPosition": {
+							"x": 20,
+							"y": 20
+						},
+						"icon": "icon-24-px-muxleft.svg",
+						"background": "icon-24-px-muxleft.svg",
+						"styles": {
+							"isSymbol": true,
+							"backgroundColor": "#fff",
+							"fontColor": "#000000",
+							"circleColor": "#551E03",
+							"borderColor": "#e2e4e8",
+							"fontSize": 12,
+							"borderSize": 0,
+							"icon": "icon-24-px-muxleft.svg"
+						},
+						"metadata": {
+							"name": "EXT_CLKn Mux",
+							"group": "Mux",
+							"legacyPlannerGroup": "CFS-Mux",
+							"type": "BPrt",
+							"inputTerminals": [
+								{
+									"shape": "arrow",
+									"radius": 3,
+									"x": 0,
+									"y": 40,
+									"position": "left",
+									"id": "input_0996c840-a381-11ef-ba4b-9534dc9342a0",
+									"type": "input",
+									"netID": "b0dfe6b0-99fb-11f0-96cb-e372f76abf65"
+								}
+							],
+							"outputTerminals": [
+								{
+									"shape": "point",
+									"radius": 5,
+									"x": 40,
+									"y": 20,
+									"position": "right",
+									"id": "output_0996c841-a381-11ef-ba4b-9534dc9342a0",
+									"type": "output",
+									"netID": "b0e3de50-99fb-11f0-96cb-e372f76abf65"
+								},
+								{
+									"shape": "point",
+									"radius": 5,
+									"x": 40,
+									"y": 60,
+									"position": "right",
+									"id": "output_0996c842-a381-11ef-ba4b-9534dc9342a0",
+									"type": "output",
+									"netID": "b0e00dc0-99fb-11f0-96cb-e372f76abf65"
+								}
+							],
+							"defaultTerminals": [],
+							"netTerminals": []
+						},
+						"inputTerminals": {
+							"input_0996c840-a381-11ef-ba4b-9534dc9342a0": {
+								"connections": [],
+								"offsetX": 0,
+								"offsetY": 40,
+								"netID": "b0dfe6b0-99fb-11f0-96cb-e372f76abf65",
+								"type": "input",
+								"id": "input_0996c840-a381-11ef-ba4b-9534dc9342a0"
+							}
+						},
+						"outputTerminals": {
+							"output_0996c841-a381-11ef-ba4b-9534dc9342a0": {
+								"connections": [],
+								"offsetX": 40,
+								"offsetY": 20,
+								"netID": "b0e3de50-99fb-11f0-96cb-e372f76abf65",
+								"type": "output",
+								"id": "output_0996c841-a381-11ef-ba4b-9534dc9342a0"
+							},
+							"output_0996c842-a381-11ef-ba4b-9534dc9342a0": {
+								"connections": [],
+								"offsetX": 40,
+								"offsetY": 60,
+								"netID": "b0e00dc0-99fb-11f0-96cb-e372f76abf65",
+								"type": "output",
+								"id": "output_0996c842-a381-11ef-ba4b-9534dc9342a0"
+							}
+						},
+						"defaultTerminals": {},
+						"netTerminals": {},
+						"legacyId": 1,
+						"x": 250,
+						"y": 340,
+						"zOrder": 10,
+						"portIDConnected": [],
+						"highlight": false,
+						"condition": "${Control:LPUART0:ENABLE} ${Control:LPUART0:MUX} ${String:EXT_CLK2} = & ${Control:LPTMR1:ENABLE} ${Control:LPTMR1:MUX} ${String:EXT_CLK2} = & ${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:EXT_CLK2} = & | | ${Control:WDT0/1:WDT1_ENABLE} ${Control:WDT0/1:WDT1_MUX} ${String:EXT_CLK1} = & ${Control:WDT0/1:WDT0_ENABLE} ${Control:WDT0/1:WDT0_MUX} ${String:EXT_CLK1} = & | 1 ${Control:SYS_OSC Mux:MUX} ${String:EXT_CLK1} = & ${Control:UART0/1/2:UART2_ENABLE} ${Control:UART0/1/2:UART2_MUX} ${String:EXT_CLK1} = & ${Control:UART0/1/2:UART1_ENABLE} ${Control:UART0/1/2:UART1_MUX} ${String:EXT_CLK1} = & ${Control:UART0/1/2:UART0_ENABLE} ${Control:UART0/1/2:UART0_MUX} ${String:EXT_CLK1} = & | | ${Control:TMR0/1/2/3:TMR3_ENABLE} ${Control:TMR0/1/2/3:TMR3a_MUX} ${String:EXT_CLK1} = ${Control:TMR0/1/2/3:TMR3b_MUX} ${String:EXT_CLK1} = | & ${Control:TMR0/1/2/3:TMR2_ENABLE} ${Control:TMR0/1/2/3:TMR2a_MUX} ${String:EXT_CLK1} = ${Control:TMR0/1/2/3:TMR2b_MUX} ${String:EXT_CLK1} = | & ${Control:TMR0/1/2/3:TMR1_ENABLE} ${Control:TMR0/1/2/3:TMR1a_MUX} ${String:EXT_CLK1} = ${Control:TMR0/1/2/3:TMR1b_MUX} ${String:EXT_CLK1} = | & ${Control:TMR0/1/2/3:TMR0_ENABLE} ${Control:TMR0/1/2/3:TMR0a_MUX} ${String:EXT_CLK1} = ${Control:TMR0/1/2/3:TMR0b_MUX} ${String:EXT_CLK1} = | & | | | | | | |"
+					},
+					"e01d9b00-a381-11ef-ba4b-9534dc9342a0": {
+						"id": "e01d9b00-a381-11ef-ba4b-9534dc9342a0",
+						"uuid": "e01d9b00-a381-11ef-ba4b-9534dc9342a0",
+						"name": "INRO",
+						"dataModel": {},
+						"source": "LTPPW",
+						"type": "Part",
+						"subType": "BPrt",
+						"width": 140,
+						"height": 60,
+						"labelSize": "12",
+						"labelPosition": {
+							"x": 20,
+							"y": 20
+						},
+						"icon": "icon-24-px-osc.svg",
+						"background": "icon-24-px-osc.svg",
+						"styles": {
+							"isSymbol": true,
+							"backgroundColor": "#fff",
+							"fontColor": "#000000",
+							"circleColor": "#551E03",
+							"borderColor": "#e2e4e8",
+							"fontSize": 12,
+							"borderSize": 0,
+							"icon": "icon-24-px-osc.svg"
+						},
+						"metadata": {
+							"name": "INRO",
+							"group": "${Clock:INRO}",
+							"legacyPlannerGroup": "CFS-Oscillator",
+							"type": "BPrt",
+							"inputTerminals": [],
+							"outputTerminals": [
+								{
+									"shape": "point",
+									"radius": 5,
+									"x": 0,
+									"y": 30,
+									"position": "left",
+									"id": "output_e01d9b01-a381-11ef-ba4b-9534dc9342a0",
+									"type": "output",
+									"netID": "b0e05be0-99fb-11f0-96cb-e372f76abf65"
+								}
+							],
+							"defaultTerminals": [],
+							"netTerminals": []
+						},
+						"inputTerminals": {},
+						"outputTerminals": {
+							"output_e01d9b01-a381-11ef-ba4b-9534dc9342a0": {
+								"connections": [],
+								"offsetX": 0,
+								"offsetY": 30,
+								"netID": "b0e05be0-99fb-11f0-96cb-e372f76abf65",
+								"type": "output",
+								"id": "output_e01d9b01-a381-11ef-ba4b-9534dc9342a0"
+							}
+						},
+						"defaultTerminals": {},
+						"netTerminals": {},
+						"legacyId": 1,
+						"x": 1050,
+						"y": -20,
+						"zOrder": 14,
+						"portIDConnected": [],
+						"highlight": false,
+						"condition": "${Control:WDT0/1:WDT1_ENABLE} ${Control:WDT0/1:WDT1_MUX} ${String:INRO} = & ${Control:WDT0/1:WDT0_ENABLE} ${Control:WDT0/1:WDT0_MUX} ${String:INRO} = & | 1 ${Control:SYS_OSC Mux:MUX} ${String:INRO} = & ${Control:LPUART0:ENABLE} ${Control:LPUART0:MUX} ${String:INRO} = & ${Control:LPTMR1:ENABLE} ${Control:LPTMR1:MUX} ${String:INRO} = & ${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:INRO} = & | | | |"
+					},
+					"9ed85d40-a5b8-11ef-81bb-13dbae9d04f8": {
+						"id": "9ed85d40-a5b8-11ef-81bb-13dbae9d04f8",
+						"uuid": "9ed85d40-a5b8-11ef-81bb-13dbae9d04f8",
+						"name": "LPTMR0",
+						"dataModel": {},
+						"source": "LTPPW",
+						"type": "Part",
+						"subType": "BPrt",
+						"width": 160,
+						"height": 60,
+						"labelSize": "12",
+						"labelPosition": {
+							"x": 20,
+							"y": 20
+						},
+						"icon": "icon-24-px-muxsinkbottom.svg",
+						"background": "icon-24-px-muxsinkbottom.svg",
+						"styles": {
+							"isSymbol": true,
+							"backgroundColor": "#fff",
+							"fontColor": "#000000",
+							"circleColor": "#551E03",
+							"borderColor": "#e2e4e8",
+							"fontSize": 12,
+							"borderSize": 0,
+							"icon": "icon-24-px-muxsinkbottom.svg"
+						},
+						"metadata": {
+							"name": "LPTMR0",
+							"group": "${Clock:LPTMR0}",
+							"legacyPlannerGroup": "CFS-Peripheral",
+							"type": "BPrt",
+							"inputTerminals": [
+								{
+									"shape": "arrow",
+									"radius": 3,
+									"x": 20,
+									"y": 60,
+									"position": "bottom",
+									"id": "input_9ed85d41-a5b8-11ef-81bb-13dbae9d04f8",
+									"type": "input",
+									"netID": "b0e00dc0-99fb-11f0-96cb-e372f76abf65"
+								},
+								{
+									"shape": "arrow",
+									"radius": 3,
+									"x": 60,
+									"y": 60,
+									"position": "bottom",
+									"id": "input_9ed85d42-a5b8-11ef-81bb-13dbae9d04f8",
+									"type": "input",
+									"netID": "b0e14640-99fb-11f0-96cb-e372f76abf65"
+								},
+								{
+									"shape": "arrow",
+									"radius": 3,
+									"x": 100,
+									"y": 60,
+									"position": "bottom",
+									"id": "input_9ed85d43-a5b8-11ef-81bb-13dbae9d04f8",
+									"type": "input",
+									"netID": "b0e05be0-99fb-11f0-96cb-e372f76abf65"
+								},
+								{
+									"shape": "arrow",
+									"radius": 3,
+									"x": 140,
+									"y": 60,
+									"position": "bottom",
+									"id": "input_9ed85d44-a5b8-11ef-81bb-13dbae9d04f8",
+									"type": "input",
+									"netID": "b0e1e280-99fb-11f0-96cb-e372f76abf65"
+								}
+							],
+							"outputTerminals": [],
+							"defaultTerminals": [],
+							"netTerminals": []
+						},
+						"inputTerminals": {
+							"input_9ed85d41-a5b8-11ef-81bb-13dbae9d04f8": {
+								"connections": [],
+								"offsetX": 20,
+								"offsetY": 60,
+								"netID": "b0e00dc0-99fb-11f0-96cb-e372f76abf65",
+								"type": "input",
+								"id": "input_9ed85d41-a5b8-11ef-81bb-13dbae9d04f8"
+							},
+							"input_9ed85d42-a5b8-11ef-81bb-13dbae9d04f8": {
+								"connections": [],
+								"offsetX": 60,
+								"offsetY": 60,
+								"netID": "b0e14640-99fb-11f0-96cb-e372f76abf65",
+								"type": "input",
+								"id": "input_9ed85d42-a5b8-11ef-81bb-13dbae9d04f8"
+							},
+							"input_9ed85d43-a5b8-11ef-81bb-13dbae9d04f8": {
+								"connections": [],
+								"offsetX": 100,
+								"offsetY": 60,
+								"netID": "b0e05be0-99fb-11f0-96cb-e372f76abf65",
+								"type": "input",
+								"id": "input_9ed85d43-a5b8-11ef-81bb-13dbae9d04f8"
+							},
+							"input_9ed85d44-a5b8-11ef-81bb-13dbae9d04f8": {
+								"connections": [],
+								"offsetX": 140,
+								"offsetY": 60,
+								"netID": "b0e1e280-99fb-11f0-96cb-e372f76abf65",
+								"type": "input",
+								"id": "input_9ed85d44-a5b8-11ef-81bb-13dbae9d04f8"
+							}
+						},
+						"outputTerminals": {},
+						"defaultTerminals": {},
+						"netTerminals": {},
+						"legacyId": 1,
+						"x": 430,
+						"y": -170,
+						"zOrder": 18,
+						"portIDConnected": [],
+						"highlight": false,
+						"condition": "${Control:LPTMR0:ENABLE}"
+					}
+				},
+				"wires": {
+					"0afbd686-a381-11ef-ba4b-9534dc9342a0": {
+						"parent_class": "connection",
+						"id": "0afbd686-a381-11ef-ba4b-9534dc9342a0",
+						"uuid": "0afbd686-a381-11ef-ba4b-9534dc9342a0",
+						"type": "Connection",
+						"className": "main_path drawing_path",
+						"startPoint": {
+							"id": "0afbd685-a381-11ef-ba4b-9534dc9342a0",
+							"x": 250,
+							"y": 380
+						},
+						"endPoint": {
+							"id": "0afbd684-a381-11ef-ba4b-9534dc9342a0",
+							"x": 50,
+							"y": 380
+						},
+						"netID": "b0dfe6b0-99fb-11f0-96cb-e372f76abf65",
+						"pathType": 1,
+						"condition": "${Control:LPUART0:ENABLE} ${Control:LPUART0:MUX} ${String:EXT_CLK2} = & ${Control:LPTMR1:ENABLE} ${Control:LPTMR1:MUX} ${String:EXT_CLK2} = & ${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:EXT_CLK2} = & | | ${Control:WDT0/1:WDT1_ENABLE} ${Control:WDT0/1:WDT1_MUX} ${String:EXT_CLK1} = & ${Control:WDT0/1:WDT0_ENABLE} ${Control:WDT0/1:WDT0_MUX} ${String:EXT_CLK1} = & | 1 ${Control:SYS_OSC Mux:MUX} ${String:EXT_CLK1} = & ${Control:UART0/1/2:UART2_ENABLE} ${Control:UART0/1/2:UART2_MUX} ${String:EXT_CLK1} = & ${Control:UART0/1/2:UART1_ENABLE} ${Control:UART0/1/2:UART1_MUX} ${String:EXT_CLK1} = & ${Control:UART0/1/2:UART0_ENABLE} ${Control:UART0/1/2:UART0_MUX} ${String:EXT_CLK1} = & | | ${Control:TMR0/1/2/3:TMR3_ENABLE} ${Control:TMR0/1/2/3:TMR3a_MUX} ${String:EXT_CLK1} = ${Control:TMR0/1/2/3:TMR3b_MUX} ${String:EXT_CLK1} = | & ${Control:TMR0/1/2/3:TMR2_ENABLE} ${Control:TMR0/1/2/3:TMR2a_MUX} ${String:EXT_CLK1} = ${Control:TMR0/1/2/3:TMR2b_MUX} ${String:EXT_CLK1} = | & ${Control:TMR0/1/2/3:TMR1_ENABLE} ${Control:TMR0/1/2/3:TMR1a_MUX} ${String:EXT_CLK1} = ${Control:TMR0/1/2/3:TMR1b_MUX} ${String:EXT_CLK1} = | & ${Control:TMR0/1/2/3:TMR0_ENABLE} ${Control:TMR0/1/2/3:TMR0a_MUX} ${String:EXT_CLK1} = ${Control:TMR0/1/2/3:TMR0b_MUX} ${String:EXT_CLK1} = | & | | | | | | |",
+						"clock": "EXT_CLKn"
+					},
+					"0e856260-a5b9-11ef-81bb-13dbae9d04f8": {
+						"parent_class": "connection",
+						"id": "0e856260-a5b9-11ef-81bb-13dbae9d04f8",
+						"uuid": "0e856260-a5b9-11ef-81bb-13dbae9d04f8",
+						"type": "Connection",
+						"className": "main_path drawing_path",
+						"startPoint": {
+							"id": "0e85625e-a5b9-11ef-81bb-13dbae9d04f8",
+							"x": 450,
+							"y": 0
+						},
+						"endPoint": {
+							"id": "0e85625f-a5b9-11ef-81bb-13dbae9d04f8",
+							"x": 450,
+							"y": -110
+						},
+						"netID": "b0e00dc0-99fb-11f0-96cb-e372f76abf65",
+						"pathType": 1,
+						"condition": "${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:EXT_CLK2} = &",
+						"clock": "EXT_CLK2"
+					},
+					"4fc925d7-a5b9-11ef-81bb-13dbae9d04f8": {
+						"parent_class": "connection",
+						"id": "4fc925d7-a5b9-11ef-81bb-13dbae9d04f8",
+						"uuid": "4fc925d7-a5b9-11ef-81bb-13dbae9d04f8",
+						"type": "Connection",
+						"className": "main_path drawing_path",
+						"startPoint": {
+							"id": "4fc925d5-a5b9-11ef-81bb-13dbae9d04f8",
+							"x": 1050,
+							"y": 10
+						},
+						"endPoint": {
+							"id": "4fc925d6-a5b9-11ef-81bb-13dbae9d04f8",
+							"x": 870,
+							"y": 10
+						},
+						"netID": "b0e05be0-99fb-11f0-96cb-e372f76abf65",
+						"pathType": 1,
+						"condition": "${Control:WDT0/1:WDT1_ENABLE} ${Control:WDT0/1:WDT1_MUX} ${String:INRO} = & ${Control:WDT0/1:WDT0_ENABLE} ${Control:WDT0/1:WDT0_MUX} ${String:INRO} = & | 1 ${Control:SYS_OSC Mux:MUX} ${String:INRO} = & ${Control:LPUART0:ENABLE} ${Control:LPUART0:MUX} ${String:INRO} = & ${Control:LPTMR1:ENABLE} ${Control:LPTMR1:MUX} ${String:INRO} = & ${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:INRO} = & | | | |",
+						"clock": "INRO"
+					},
+					"4fc925e0-a5b9-11ef-81bb-13dbae9d04f8": {
+						"parent_class": "connection",
+						"id": "4fc925e0-a5b9-11ef-81bb-13dbae9d04f8",
+						"uuid": "4fc925e0-a5b9-11ef-81bb-13dbae9d04f8",
+						"type": "Connection",
+						"className": "main_path drawing_path",
+						"startPoint": {
+							"id": "4fc925de-a5b9-11ef-81bb-13dbae9d04f8",
+							"x": 530,
+							"y": -40
+						},
+						"endPoint": {
+							"id": "4fc925df-a5b9-11ef-81bb-13dbae9d04f8",
+							"x": 530,
+							"y": -110
+						},
+						"netID": "b0e05be0-99fb-11f0-96cb-e372f76abf65",
+						"pathType": 1,
+						"condition": "${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:INRO} = &",
+						"clock": "INRO"
+					},
+					"6b4cf352-a806-11ef-8740-7fba15c0135f": {
+						"parent_class": "connection",
+						"id": "6b4cf352-a806-11ef-8740-7fba15c0135f",
+						"uuid": "6b4cf352-a806-11ef-8740-7fba15c0135f",
+						"type": "Connection",
+						"className": "main_path drawing_path",
+						"startPoint": {
+							"id": "6b4cf350-a806-11ef-8740-7fba15c0135f",
+							"x": 450,
+							"y": 400
+						},
+						"endPoint": {
+							"id": "6b4cf351-a806-11ef-8740-7fba15c0135f",
+							"x": 450,
+							"y": 0
+						},
+						"netID": "b0e00dc0-99fb-11f0-96cb-e372f76abf65",
+						"pathType": 1,
+						"condition": "${Control:LPUART0:ENABLE} ${Control:LPUART0:MUX} ${String:EXT_CLK2} = & ${Control:LPTMR1:ENABLE} ${Control:LPTMR1:MUX} ${String:EXT_CLK2} = & ${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:EXT_CLK2} = & | |",
+						"clock": "EXT_CLK2"
+					},
+					"bafb4165-a83b-11ef-bf9f-cd67f605d7b9": {
+						"parent_class": "connection",
+						"id": "bafb4165-a83b-11ef-bf9f-cd67f605d7b9",
+						"uuid": "bafb4165-a83b-11ef-bf9f-cd67f605d7b9",
+						"type": "Connection",
+						"className": "main_path drawing_path",
+						"startPoint": {
+							"id": "bafb4164-a83b-11ef-bf9f-cd67f605d7b9",
+							"x": 450,
+							"y": 400
+						},
+						"endPoint": {
+							"id": "bafb4163-a83b-11ef-bf9f-cd67f605d7b9",
+							"x": 290,
+							"y": 400
+						},
+						"netID": "b0e00dc0-99fb-11f0-96cb-e372f76abf65",
+						"pathType": 1,
+						"condition": "${Control:LPUART0:ENABLE} ${Control:LPUART0:MUX} ${String:EXT_CLK2} = & ${Control:LPTMR1:ENABLE} ${Control:LPTMR1:MUX} ${String:EXT_CLK2} = & ${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:EXT_CLK2} = & | |",
+						"clock": "EXT_CLK2"
+					},
+					"13c17b12-b792-11ef-92d4-cf15d318e270": {
+						"parent_class": "connection",
+						"id": "13c17b12-b792-11ef-92d4-cf15d318e270",
+						"uuid": "13c17b12-b792-11ef-92d4-cf15d318e270",
+						"type": "Connection",
+						"className": "main_path drawing_path",
+						"startPoint": {
+							"id": "13c17b10-b792-11ef-92d4-cf15d318e270",
+							"x": 870,
+							"y": 10
+						},
+						"endPoint": {
+							"id": "13c17b11-b792-11ef-92d4-cf15d318e270",
+							"x": 870,
+							"y": -40
+						},
+						"netID": "b0e05be0-99fb-11f0-96cb-e372f76abf65",
+						"pathType": 1,
+						"condition": "${Control:WDT0/1:WDT1_ENABLE} ${Control:WDT0/1:WDT1_MUX} ${String:INRO} = & ${Control:WDT0/1:WDT0_ENABLE} ${Control:WDT0/1:WDT0_MUX} ${String:INRO} = & | 1 ${Control:SYS_OSC Mux:MUX} ${String:INRO} = & ${Control:LPUART0:ENABLE} ${Control:LPUART0:MUX} ${String:INRO} = & ${Control:LPTMR1:ENABLE} ${Control:LPTMR1:MUX} ${String:INRO} = & ${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:INRO} = & | | | |",
+						"clock": "INRO"
+					},
+					"27bd955c-be03-11ef-9971-0f5ad55cb8e6": {
+						"parent_class": "connection",
+						"id": "27bd955c-be03-11ef-9971-0f5ad55cb8e6",
+						"uuid": "27bd955c-be03-11ef-9971-0f5ad55cb8e6",
+						"type": "Connection",
+						"className": "main_path drawing_path",
+						"startPoint": {
+							"id": "27bd955d-be03-11ef-9971-0f5ad55cb8e6",
+							"x": 870,
+							"y": -40
+						},
+						"endPoint": {
+							"id": "27bd955e-be03-11ef-9971-0f5ad55cb8e6",
+							"x": 700,
+							"y": -40
+						},
+						"netID": "b0e05be0-99fb-11f0-96cb-e372f76abf65",
+						"pathType": 1,
+						"condition": "${Control:WDT0/1:WDT1_ENABLE} ${Control:WDT0/1:WDT1_MUX} ${String:INRO} = & ${Control:WDT0/1:WDT0_ENABLE} ${Control:WDT0/1:WDT0_MUX} ${String:INRO} = & | 1 ${Control:SYS_OSC Mux:MUX} ${String:INRO} = & ${Control:LPTMR1:ENABLE} ${Control:LPTMR1:MUX} ${String:INRO} = & ${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:INRO} = & | | |",
+						"clock": "INRO"
+					},
+					"bd667e06-0bf1-11f0-92a0-d598ae2cb77f": {
+						"parent_class": "connection",
+						"id": "bd667e06-0bf1-11f0-92a0-d598ae2cb77f",
+						"uuid": "bd667e06-0bf1-11f0-92a0-d598ae2cb77f",
+						"type": "Connection",
+						"className": "main_path drawing_path",
+						"startPoint": {
+							"id": "bd667e07-0bf1-11f0-92a0-d598ae2cb77f",
+							"x": 700,
+							"y": -40
+						},
+						"endPoint": {
+							"id": "bd667e08-0bf1-11f0-92a0-d598ae2cb77f",
+							"x": 530,
+							"y": -40
+						},
+						"netID": "b0e05be0-99fb-11f0-96cb-e372f76abf65",
+						"pathType": 1,
+						"condition": "${Control:LPTMR0:ENABLE} ${Control:LPTMR0:MUX} ${String:INRO} = &",
+						"clock": "INRO"
+					}
+				},
+				"junctions": {},
+				"annotations": {},
+				"symbols": {}
+			}
 		}
 	]
 }

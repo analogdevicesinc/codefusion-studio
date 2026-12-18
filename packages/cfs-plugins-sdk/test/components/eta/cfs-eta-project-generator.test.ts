@@ -1,6 +1,6 @@
 import { expect } from "chai";
 import path from "node:path";
-import type { CfsFeature, CfsProject } from "cfs-types";
+import type { CfsTemplateFeature, CfsProject } from "cfs-types";
 import { CfsEtaProjectGenerator } from "../../../src/generic/components/eta/cfs-eta-project-generator.js";
 import {
 	cleanupTempRoot,
@@ -9,7 +9,7 @@ import {
 	resolveFixturePath
 } from "../../utilities/test-helpers.js";
 
-function createProjectFeature(): CfsFeature {
+function createProjectFeature(): CfsTemplateFeature {
 	return {
 		files: [
 			{

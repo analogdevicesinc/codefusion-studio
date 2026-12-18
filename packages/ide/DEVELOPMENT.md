@@ -8,7 +8,7 @@ Before launching **Debug System Planner** in VS Code, ensure that you have compl
 
 - [Configured the SoC catalog](#configure-the-soc-catalog) to display available devices in the Workspace Creation UI.
 - [Built the plugins](#build-plugins) to populate available templates.
-- [Configured the SoC data models](#configure-the-soc-data-models) so the System Planner UI can resolve the active SoC/Package.
+- [Installed the SoC data models](../../DEVELOPMENT.md#install-data-models-and-sdks) so the System Planner UI can resolve the active SoC/Package.
 
 > [!IMPORTANT]
 > The catalog and data models must be configured independently.
@@ -91,33 +91,6 @@ In VS Code **Settings**, search for `cfs.plugins.searchDirectories` and update t
 ```json
 "cfs.plugins.searchDirectories": [
   "/your/path/to/cfs-plugins/plugins/dist"
-]
-```
-
-### Configure the SoC data models
-
-To resolve the active SoC and Package in the System Planner UI, the IDE requires valid SoC data models. These models are discovered via a local index file (`.cfsdatamodels`) located alongside your model folders and contain metadata for pins, peripherals, package variants, and board constraints.
-
-#### Generate the data model index
-
-To generate the index file, run:
-
-```bash
-yarn ws:data-models generate-index
-```
-
-This command scans `packages/cfs-data-models/socs/` and creates a `.cfsdatamodels` file in that directory.
-
-> For information on developing SoC data models, see [CLI development configuration](../cli/DEVELOPMENT.md).
->
-
-#### Update data model search path in VS Code
-
-In VS Code **Settings**, search for `cfs.plugins.dataModelSearchDirectories` and point to the location where the index file is generated:
-
-```json
-"cfs.plugins.dataModelSearchDirectories": [
-  "/your/path/to/codefusion-studio/packages/cfs-data-models/socs"
 ]
 ```
 

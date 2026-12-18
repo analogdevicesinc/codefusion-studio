@@ -1,15 +1,12 @@
 ---
 description: How to use the GDB Toolbox in CodeFusion Studio.
 author: Analog Devices
-date: 2026-06-23
+date: 2026-12-02
 ---
 
 # Using the GDB Toolbox
 
 The following is an overview of GDB Toolbox features and how to create, edit, and run GDB Toolbox scripts.
-
-!!! note "macOS users"
-    On macOS, using GDB Toolbox requires an update to your `.vscode/launch.json`. If your target is MAX32657 or MAX32658 and you are using the `zephyr_arm_toolchain/1.0.1` package, Python 3.12 is also required. For details, see the [Release Notes](../../../../release-notes/2.2.1.md#debugging).
 
 ## Access the GDB Toolbox
 
@@ -45,13 +42,13 @@ User scripts are automatically saved in the workspace’s `.cfs` folder: `<${use
 
 To run a custom or built-in script:
 
+1. In multi-core projects, select a thread on the target core in the **Call Stack**. The GDB Toolbox shows only the scripts that are compatible with the architecture of that core, along with architecture-agnostic scripts. Scripts run against the selected core.
 1. Click the script name in the GDB Toolbox panel.
 
     !!! Important
         Scripts only run when the debug session is paused.
 
-1. Check the output in the **Debug Console**.
-1. In multi-core projects, the **Debug Console** is context-aware and shows output for the selected core. Use the dropdown in the **Debug Console** to switch between cores.
+1. Check the output in the **Debug Console**. In multi-core projects, the **Debug Console** shows output for the core you selected in the **Call Stack**. To view output from another core, use the dropdown in the **Debug Console**.
 
 ## Edit a script
 

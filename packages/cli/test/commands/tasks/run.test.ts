@@ -323,6 +323,212 @@ describe('tasks:run', () => {
   });
 });
 
+describe('tasks:run args handling', () => {
+  const argOutputPath = path.join(project1Path, 'arg-output.json');
+
+  beforeEach(() => removeIfExists(argOutputPath));
+  afterEach(() => removeIfExists(argOutputPath));
+
+  it('runs a task that declares args entries', async () => {
+    const {stdout, error} = await runCommand(
+      [
+        'tasks:run',
+        'Flash_with_Args',
+        '--workspace',
+        testWorkspacePath,
+        '--project',
+        'project1'
+      ],
+      {root: '..'}
+    );
+
+    expect(error).to.be.undefined;
+    expect(stdout).to.contain(
+      'Task "Flash_with_Args" completed successfully.'
+    );
+  });
+
+  it('quotes args containing spaces so they survive shell word-splitting', async () => {
+    const {error} = await runCommand(
+      [
+        'tasks:run',
+        'Flash_with_Args',
+        '--workspace',
+        testWorkspacePath,
+        '--project',
+        'project1'
+      ],
+      {root: '..'}
+    );
+
+    expect(error).to.be.undefined;
+
+    const {commandString} = JSON.parse(
+      await fs.readFile(argOutputPath, 'utf8')
+    ) as {commandString: string};
+
+    const jlinkPath = 'c:/Program Files/SEGGER/JLink_V928';
+    // quoteArg uses the quoting of the platform's default shell.
+    const quotedJlink =
+      process.platform === 'win32'
+        ? `"${jlinkPath}"`
+        : `'${jlinkPath}'`;
+
+    // The command keyword comes first, then the resolved args.
+    expect(commandString.startsWith('flash ')).to.equal(true);
+    // The value containing a space is wrapped as a single quoted token so
+    // the receiving process sees one argument, not two.
+    expect(commandString).to.contain(`--jlink-path ${quotedJlink}`);
+    // Plain args need no quoting and are passed through untouched.
+    expect(commandString).to.contain('--image BASE_IMAGE2');
+    expect(commandString).to.contain('--soc ae822');
+  });
+});
+
+/**
+ * Regression test for standard `.vscode/tasks.json` tasks discovered by the
+ * GenericTaskDiscoveryStrategy. Discovery must keep `command` and `args`
+ * separate; the caller (`tasks run`) appends the args exactly once. A prior
+ * version folded args into the command during discovery *and* appended them
+ * again at run time, doubling every arg (e.g. `--soc X --soc X`).
+ */
+describe('tasks:run generic .vscode/tasks.json args handling', () => {
+  let workspaceDir: string;
+
+  beforeEach(() => {
+    // Task discovery scans the workspace's subfolders (not the root), so the
+    // tasks.json lives in a project subfolder. Generic tasks.json tasks are
+    // not project-scoped (the strategy sets no projectId), so the task is run
+    // without --project, and its execution cwd resolves to the workspace
+    // root -- which is where arg-runner.cjs is placed and arg-output.json is
+    // written.
+    workspaceDir = mkdtempSync(
+      path.join(os.tmpdir(), 'cfs-tasks-run-generic-')
+    );
+    mkdirSync(path.join(workspaceDir, '.cfs'), {recursive: true});
+    writeFileSync(
+      path.join(workspaceDir, '.cfs', '.cfsworkspace'),
+      '{}'
+    );
+    copyFileSync(
+      path.join(project1Path, 'arg-runner.cjs'),
+      path.join(workspaceDir, 'arg-runner.cjs')
+    );
+    mkdirSync(path.join(workspaceDir, 'project', '.vscode'), {
+      recursive: true
+    });
+    writeFileSync(
+      path.join(workspaceDir, 'project', '.vscode', 'tasks.json'),
+      JSON.stringify({
+        version: '2.0.0',
+        tasks: [
+          {
+            type: 'shell',
+            label: 'FlashGeneric',
+            command: 'flash',
+            args: [
+              '--image',
+              'BASE_IMAGE2',
+              '--jlink-path',
+              'c:/Program Files/SEGGER/JLink_V928',
+              '--soc',
+              'ae822'
+            ],
+            options: {
+              env: {
+                TASK_LABEL: 'FlashGeneric',
+                ARG_OUTPUT_FILE: 'arg-output.json'
+              },
+              shell: {
+                executable: '${env:CFS_TEST_NODE_PATH}',
+                args: ['arg-runner.cjs']
+              }
+            }
+          },
+          {
+            // No base "command": only OS-specific ones. Discovery turns the
+            // missing command into '' which must not block the OS fallback.
+            type: 'shell',
+            label: 'FlashOsOnly',
+            windows: {command: 'flash-os'},
+            osx: {command: 'flash-os'},
+            linux: {command: 'flash-os'},
+            args: ['--soc', 'ae822'],
+            options: {
+              env: {
+                TASK_LABEL: 'FlashOsOnly',
+                ARG_OUTPUT_FILE: 'arg-output.json'
+              },
+              shell: {
+                executable: '${env:CFS_TEST_NODE_PATH}',
+                args: ['arg-runner.cjs']
+              }
+            }
+          }
+        ]
+      })
+    );
+  });
+
+  afterEach(() => {
+    rmSync(workspaceDir, {recursive: true, force: true});
+  });
+
+  it('runs a task that only defines OS-specific commands', async () => {
+    const {error} = await runCommand(
+      ['tasks run', 'FlashOsOnly', '--workspace', workspaceDir],
+      {root: '..'}
+    );
+
+    expect(error).to.be.undefined;
+
+    const {commandString} = JSON.parse(
+      readFileSync(path.join(workspaceDir, 'arg-output.json'), 'utf8')
+    ) as {commandString: string};
+
+    expect(commandString).to.equal('flash-os --soc ae822');
+  });
+
+  it('applies args exactly once and quotes values with spaces', async () => {
+    const {error} = await runCommand(
+      ['tasks run', 'FlashGeneric', '--workspace', workspaceDir],
+      {root: '..'}
+    );
+
+    expect(error).to.be.undefined;
+
+    const {commandString} = JSON.parse(
+      readFileSync(path.join(workspaceDir, 'arg-output.json'), 'utf8')
+    ) as {commandString: string};
+
+    const jlinkPath = 'c:/Program Files/SEGGER/JLink_V928';
+    const quotedJlink =
+      process.platform === 'win32'
+        ? `"${jlinkPath}"`
+        : `'${jlinkPath}'`;
+
+    // The command keyword comes first, then the resolved args.
+    expect(commandString.startsWith('flash ')).to.equal(true);
+    expect(commandString).to.contain(`--jlink-path ${quotedJlink}`);
+    expect(commandString).to.contain('--image BASE_IMAGE2');
+    expect(commandString).to.contain('--soc ae822');
+
+    // Regression guard: args must not be folded at discovery AND appended
+    // at run time. Each token must appear exactly once.
+    const occurrences = (needle: string): number =>
+      commandString.split(needle).length - 1;
+    expect(occurrences('--image'), '--image count').to.equal(1);
+    expect(
+      occurrences('--jlink-path'),
+      '--jlink-path count'
+    ).to.equal(1);
+    expect(occurrences('--soc'), '--soc count').to.equal(1);
+    expect(occurrences('BASE_IMAGE2'), 'BASE_IMAGE2 count').to.equal(
+      1
+    );
+  });
+});
+
 describe('--capture flag', () => {
   it('--capture requires --project', async () => {
     const {error} = await runCommand(

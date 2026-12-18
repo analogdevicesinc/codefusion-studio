@@ -66,6 +66,10 @@ export type CommandRunnerOptions = {
 export type RunOptions = {
   cwd: string;
   signal?: AbortSignal;
+  /** Variables for this command only, applied over the host's. */
+  env?: CommandEnvironment;
+  /** Overrides the runner's timeout, for a command known to run long. */
+  timeoutMs?: number;
 };
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -81,7 +85,7 @@ export class CommandRunner {
   async run(
     command: string,
     args: string[],
-    { cwd, signal }: RunOptions,
+    { cwd, signal, env: commandEnv, timeoutMs: commandTimeoutMs }: RunOptions,
   ): Promise<CommandResult> {
     const label = [command, ...args].join(" ");
 
@@ -94,8 +98,8 @@ export class CommandRunner {
     }
 
     const env = mergeEnvironment(
-      process.env,
-      await this.options.getEnvironment(),
+      mergeEnvironment(process.env, await this.options.getEnvironment()),
+      commandEnv,
     );
 
     // Cancelled during the awaits above: the abort listener is not attached yet.
@@ -103,12 +107,15 @@ export class CommandRunner {
       throw new WestEngineError("aborted", `${label} was cancelled`);
     }
 
-    const timeoutMs = this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const timeoutMs =
+      commandTimeoutMs ?? this.options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
     return new Promise((resolve, reject) => {
       const child = spawn(command, args, {
         cwd,
         env,
+        // No stdin: a command that prompts fails at once instead of hanging.
+        stdio: ["ignore", "pipe", "pipe"],
         shell: false,
         windowsHide: true,
       });

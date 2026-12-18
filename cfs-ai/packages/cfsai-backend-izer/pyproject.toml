@@ -1,6 +1,6 @@
 [project]
 name = "cfsai-backend-izer"
-version = "2.4.0"
+version = "2.5.0"
 description = "Code generation backend for the MAX7800x CNN"
 readme = "README.md"
 authors = [
@@ -14,8 +14,7 @@ dependencies = [
     "pydantic>=2.11.3",
     "pyyaml>=6.0.2",
     "rich>=14.1.0",
-    "torch==2.13.0 ; sys_platform == 'darwin'",
-    "torch==2.13.0+cpu ; sys_platform != 'darwin'",
+    "torch==2.13.0",
     "xxhash==3.4.1",
 ]
 

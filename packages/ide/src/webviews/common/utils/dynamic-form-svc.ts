@@ -36,6 +36,7 @@ export const computeErrorPerControl = (control: {
 	value: TFormFieldValue | undefined;
 	minVal?: number | string | undefined;
 	maxVal?: number | string | undefined;
+	increment?: number | string;
 	base?: TNumericBase | undefined;
 	pattern?: string | undefined;
 	persistenceSeparator?: string | undefined;
@@ -46,6 +47,7 @@ export const computeErrorPerControl = (control: {
 		value,
 		minVal,
 		maxVal,
+		increment,
 		base,
 		pattern,
 		persistenceSeparator
@@ -57,6 +59,7 @@ export const computeErrorPerControl = (control: {
 		controlType: type,
 		minVal,
 		maxVal,
+		increment,
 		base,
 		pattern,
 		persistenceSeparator
@@ -66,7 +69,12 @@ export const computeErrorPerControl = (control: {
 
 	if (errType) {
 		controlError = {
-			[id]: generateControlErrorMessage(errType, minVal, maxVal)
+			[id]: generateControlErrorMessage(
+				errType,
+				minVal,
+				maxVal,
+				increment
+			)
 		};
 	}
 

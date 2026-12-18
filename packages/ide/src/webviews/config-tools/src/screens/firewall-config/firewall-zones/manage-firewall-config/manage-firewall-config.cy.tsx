@@ -21,12 +21,10 @@ import {
 	setManageFirewallsColumn
 } from '../../../../state/slices/firewall/firewall.reducer';
 import type {FirewallZone} from '../../../../types/firewall';
-import {
-	getDefaultResponderStartAddress,
-	INITIATOR_GROUP_NAME
-} from '../../firewall-data';
+import {getDefaultResponderStartAddress} from '../../firewall-data';
 import {
 	initializeFirewallTestData,
+	OPEN_TEST_ACCESS_MODES,
 	withFirewallTestData
 } from '../../firewall-test-data';
 import ManageFirewallConfig from './manage-firewall-config';
@@ -37,6 +35,9 @@ const soc = withFirewallTestData(
 
 initializeFirewallTestData();
 
+// The group holding the dma_dde_* and nss_hifi_dma initiators.
+const INITIATOR_GROUP_NAME = 'DMA';
+
 const VIEW = 'firewall-zones:manage-firewall-view';
 const TABLE = `${VIEW}:initiator-responder-table`;
 
@@ -45,12 +46,7 @@ const testZone: FirewallZone = {
 	name: 'Test Zone',
 	description: '',
 	accessMode: 'open',
-	accessModes: {
-		nonSecureNonPrivileged: true,
-		nonSecurePrivileged: true,
-		secureNonPrivileged: true,
-		securePrivileged: true
-	}
+	accessModes: OPEN_TEST_ACCESS_MODES
 };
 
 // Configuration state is derived from saved zone selections, so dma_dde_1 and
@@ -309,9 +305,8 @@ describe('ManageFirewallConfig', () => {
 			reduxStore
 		);
 
-		// The data model lists initiators as one group, so the last row is its
-		// final child, nss_hifi_core.
-		const finalInitiator = `${TABLE}:select-${INITIATOR_GROUP_NAME}-nss_hifi_core`;
+		// The last initiator group is Peripheral, whose only child is nss_nne.
+		const finalInitiator = `${TABLE}:select-Peripheral-nss_nne`;
 
 		cy.dataTest(VIEW).scrollTo('bottom');
 

@@ -18,23 +18,33 @@ import {configurePreloadedStore} from '../../../../state/store';
 import {LocalizationProvider} from '../../../../../../common/contexts/LocaleContext';
 import {addFirewallZone} from '../../../../state/slices/firewall/firewall.reducer';
 import type {FirewallZone} from '../../../../types/firewall';
+import {initializeFirewall} from '../../../../utils/firewall';
+import {
+	FIREWALL_TEST_DATA,
+	initializeFirewallTestData,
+	OPEN_TEST_ACCESS_MODES,
+	withFirewallTestData
+} from '../../firewall-test-data';
 import {FIREWALL_ZONE_ACCESS_MODE_IDS} from '../constants';
 import ManageAccessModes from './manage-access-modes';
 
-const soc = (await import('@socs/max32690-wlp.json'))
-	.default as unknown as Soc;
+const soc = withFirewallTestData(
+	(await import('@socs/max32690-wlp.json')).default as unknown as Soc
+);
 
 const testZone: FirewallZone = {
 	id: 'zone-1',
 	name: 'Test Zone',
 	description: '',
 	accessMode: 'open',
-	accessModes: {
-		nonSecureNonPrivileged: true,
-		nonSecurePrivileged: true,
-		secureNonPrivileged: true,
-		securePrivileged: true
-	}
+	accessModes: OPEN_TEST_ACCESS_MODES
+};
+
+const BLOCKED_ACCESS_MODES = {
+	nonSecureNonPrivileged: false,
+	nonSecurePrivileged: false,
+	secureNonPrivileged: false,
+	securePrivileged: false
 };
 
 function TestManageAccessModes() {
@@ -48,6 +58,7 @@ function TestManageAccessModes() {
 describe('ManageAccessModes', () => {
 	beforeEach(() => {
 		cy.viewport(1920, 1080);
+		initializeFirewallTestData();
 	});
 
 	it('should render the manage access modes card', () => {
@@ -65,6 +76,35 @@ describe('ManageAccessModes', () => {
 				'exist'
 			);
 		});
+	});
+
+	it('should label each mode with its data-model description', () => {
+		const reduxStore = configurePreloadedStore(soc);
+		reduxStore.dispatch(addFirewallZone(testZone));
+		initializeFirewall({
+			...FIREWALL_TEST_DATA,
+			AccessModes: [
+				{Id: 'NS NP', Description: 'Data model NS NP'},
+				{Id: 'NS P', Description: 'Data model NS P'},
+				{Id: 'S NP', Description: 'Data model S NP'},
+				{Id: 'S P', Description: 'Data model S P'}
+			]
+		});
+
+		cy.mount(<TestManageAccessModes />, reduxStore);
+
+		cy.dataTest(
+			'firewall-zones:manage-access-modes:nonSecureNonPrivileged'
+		).should('contain.text', 'Data model NS NP');
+		cy.dataTest(
+			'firewall-zones:manage-access-modes:nonSecurePrivileged'
+		).should('contain.text', 'Data model NS P');
+		cy.dataTest(
+			'firewall-zones:manage-access-modes:secureNonPrivileged'
+		).should('contain.text', 'Data model S NP');
+		cy.dataTest(
+			'firewall-zones:manage-access-modes:securePrivileged'
+		).should('contain.text', 'Data model S P');
 	});
 
 	it('should render the Open access mode badge when all modes are selected', () => {
@@ -125,12 +165,7 @@ describe('ManageAccessModes', () => {
 			addFirewallZone({
 				...testZone,
 				accessMode: 'blocked',
-				accessModes: {
-					nonSecureNonPrivileged: false,
-					nonSecurePrivileged: false,
-					secureNonPrivileged: false,
-					securePrivileged: false
-				}
+				accessModes: BLOCKED_ACCESS_MODES
 			})
 		);
 
@@ -157,9 +192,12 @@ describe('ManageAccessModes', () => {
 				const zone =
 					reduxStore.getState().firewallReducer.firewallZones[0];
 				expect(zone.accessMode).to.equal('restricted');
-				expect(zone.accessModes?.nonSecureNonPrivileged).to.equal(
-					false
-				);
+				expect(zone.accessModes).to.deep.equal({
+					nonSecureNonPrivileged: false,
+					nonSecurePrivileged: true,
+					secureNonPrivileged: true,
+					securePrivileged: true
+				});
 			});
 	});
 
@@ -179,9 +217,7 @@ describe('ManageAccessModes', () => {
 				const zone =
 					reduxStore.getState().firewallReducer.firewallZones[0];
 				expect(zone.accessMode).to.equal('blocked');
-				FIREWALL_ZONE_ACCESS_MODE_IDS.forEach(id => {
-					expect(zone.accessModes?.[id]).to.equal(false);
-				});
+				expect(zone.accessModes).to.deep.equal(BLOCKED_ACCESS_MODES);
 			});
 	});
 
@@ -191,12 +227,7 @@ describe('ManageAccessModes', () => {
 			addFirewallZone({
 				...testZone,
 				accessMode: 'blocked',
-				accessModes: {
-					nonSecureNonPrivileged: false,
-					nonSecurePrivileged: false,
-					secureNonPrivileged: false,
-					securePrivileged: false
-				}
+				accessModes: BLOCKED_ACCESS_MODES
 			})
 		);
 
@@ -212,9 +243,9 @@ describe('ManageAccessModes', () => {
 				const zone =
 					reduxStore.getState().firewallReducer.firewallZones[0];
 				expect(zone.accessMode).to.equal('open');
-				FIREWALL_ZONE_ACCESS_MODE_IDS.forEach(id => {
-					expect(zone.accessModes?.[id]).to.equal(true);
-				});
+				expect(zone.accessModes).to.deep.equal(
+					OPEN_TEST_ACCESS_MODES
+				);
 			});
 	});
 });

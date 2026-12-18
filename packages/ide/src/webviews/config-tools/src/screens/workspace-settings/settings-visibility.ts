@@ -14,7 +14,6 @@
  */
 
 import {
-	getProjectInfoList,
 	getSupportsFirewall,
 	getSupportsMCUboot
 } from '../../utils/config';
@@ -31,10 +30,7 @@ export function getSettingsChildVisibility(): Record<
 	string,
 	boolean
 > {
-	const projects = getProjectInfoList();
-	const hasZephyrProject =
-		projects?.some(p => p.FirmwarePlatform === 'zephyr') ?? false;
-	const isMcubootSupported = hasZephyrProject && getSupportsMCUboot();
+	const isMcubootSupported = getSupportsMCUboot();
 	const isFirewallSupported = getSupportsFirewall();
 
 	return {

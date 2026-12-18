@@ -34,6 +34,15 @@ const TELEMETRY_COMMANDS = new Set([
   'telemetry:status'
 ]);
 
+// Commands whose stdout is captured by the caller (for example,
+// `printf "$(cfsutil autocomplete script bash)" >> ~/.bashrc` or
+// `source <(cfsutil pkg git-remote setup --bash)`), so a consent prompt
+// would end up in the user's shell configuration.
+const STDOUT_CAPTURED_COMMANDS = new Set([
+  'autocomplete:script',
+  'pkg:git-remote:setup'
+]);
+
 export type TelemetryConsentDeps = {
   determineTelemetryUserType: typeof determineTelemetryUserType;
   isTelemetrySuppressed: (
@@ -56,7 +65,11 @@ export const telemetryConsentDeps: TelemetryConsentDeps = {
 
 const hook: Hook<'prerun'> = async function (options) {
   const commandId = options.Command.id;
-  if (commandId && TELEMETRY_COMMANDS.has(commandId)) {
+  if (
+    commandId &&
+    (TELEMETRY_COMMANDS.has(commandId) ||
+      STDOUT_CAPTURED_COMMANDS.has(commandId))
+  ) {
     return;
   }
 

@@ -155,6 +155,9 @@ function SelectableFirewallGroupList({
 													)}
 													isConfigured={configuredKeys.has(childKey)}
 													hasModes={hasModes}
+													supportedAccessModes={
+														child.supportedAccessModes ?? []
+													}
 													onToggle={handleToggleEntry}
 												/>
 											);

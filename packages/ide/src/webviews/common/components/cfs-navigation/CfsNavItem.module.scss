@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024 Analog Devices, Inc.
+ * Copyright (c) 2024, 2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -37,6 +37,7 @@ $tooltip-z-index: var(
 	justify-content: center;
 	width: 100%;
 	height: $item-height;
+	flex-shrink: 0;
 	text-align: center;
 	cursor: pointer;
 
@@ -45,20 +46,25 @@ $tooltip-z-index: var(
 	}
 }
 
+// The tooltip parts are fixed and anchored to their item so the scrolling
+// nav container doesn't clip them.
 [data-tooltip] {
 	position: relative;
 	cursor: pointer;
+	anchor-name: --cfs-nav-item;
+	anchor-scope: --cfs-nav-item;
 }
 
 [data-tooltip]::after {
 	@include fonts.body-b3;
 
-	position: absolute;
+	position: fixed;
+	position-anchor: --cfs-nav-item;
 	opacity: 0;
 	pointer-events: none;
 	content: attr(data-tooltip);
-	left: $tooltip-left-offset;
-	top: calc(100% + 10px);
+	left: calc(anchor(left) + #{$tooltip-left-offset});
+	top: calc(anchor(bottom) + 10px);
 	border-radius: 2px;
 	border: 1px solid colors.$editor-widget-border;
 	box-shadow: layout.$default-shadow;
@@ -73,9 +79,10 @@ $tooltip-z-index: var(
 
 [data-tooltip]::before {
 	content: '';
-	position: absolute;
-	left: calc($tooltip-left-offset + -10px);
-	top: -31px;
+	position: fixed;
+	position-anchor: --cfs-nav-item;
+	left: calc(anchor(left) + #{$tooltip-left-offset} - 10px);
+	top: calc(anchor(top) - 31px);
 	border-width: 5px;
 	border-style: solid;
 	border-color: transparent colors.$editor-widget-border transparent
@@ -94,9 +101,10 @@ $tooltip-z-index: var(
 }
 
 .tooltipNotch {
-	position: absolute;
-	left: calc($tooltip-left-offset + 39px);
-	top: 17px;
+	position: fixed;
+	position-anchor: --cfs-nav-item;
+	left: calc(anchor(left) + #{$tooltip-left-offset} + 39px);
+	top: calc(anchor(top) + 17px);
 	border-style: solid;
 	border-width: 5px;
 	border-color: transparent colors.$default-background transparent

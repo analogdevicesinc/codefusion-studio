@@ -13,7 +13,7 @@
  *
  */
 
-import type { CfsConfig } from "cfs-types";
+import type { CfsConfig, ConfiguredProject } from "cfs-types";
 import { readFileSync } from "node:fs";
 import { findWorkspaceConfigFile } from "../utils/workspace-utils.js";
 
@@ -136,18 +136,44 @@ export function getWorkspaceSerialSettings(
 		(p) => p.PlatformConfig?.ProjectName === project
 	);
 
-	const serialConfig = Object.values(
-		projectConfig?.Peripherals ?? {}
-	).find((p) => {
-		const c = p.Config as Record<string, unknown> | undefined;
-		return (
-			c &&
-			"BAUD" in c &&
-			"CHAR_SIZE" in c &&
-			"PARITY" in c &&
-			"STOP_BITS" in c
+	if (!projectConfig) {
+		return undefined;
+	}
+
+	try {
+		return getProjectSerialSettings(projectConfig);
+	} catch (error) {
+		throw new Error(
+			`Invalid serial port config found in workspace file ${file}. Please ensure the config contains valid values.`,
+			{ cause: error }
 		);
-	})?.Config as Record<string, unknown> | undefined;
+	}
+}
+
+/**
+ * Reads the serial port settings of an already loaded project. The settings
+ * are taken from the first peripheral of the project whose config contains
+ * `BAUD`, `CHAR_SIZE`, `PARITY` and `STOP_BITS`.
+ * @param project - The project, as found in a `.cfsconfig` file.
+ * @returns The serial settings, or `undefined` when the project has no
+ * serial settings.
+ * @throws Error when the project contains invalid serial settings.
+ */
+export function getProjectSerialSettings(
+	project: Partial<Pick<ConfiguredProject<object>, "Peripherals">>
+): SerialPortSettings | undefined {
+	const serialConfig = Object.values(project.Peripherals ?? {}).find(
+		(p) => {
+			const c = p.Config as Record<string, unknown> | undefined;
+			return (
+				c &&
+				"BAUD" in c &&
+				"CHAR_SIZE" in c &&
+				"PARITY" in c &&
+				"STOP_BITS" in c
+			);
+		}
+	)?.Config as Record<string, unknown> | undefined;
 
 	if (!serialConfig) {
 		return undefined;
@@ -168,6 +194,6 @@ export function getWorkspaceSerialSettings(
 	}
 
 	throw new Error(
-		`Invalid serial port config found in workspace file ${file}. Please ensure the config contains valid values.`
+		`Invalid serial port config (BAUD: ${String(serialConfig.BAUD)}, CHAR_SIZE: ${String(serialConfig.CHAR_SIZE)}, STOP_BITS: ${String(serialConfig.STOP_BITS)}).`
 	);
 }

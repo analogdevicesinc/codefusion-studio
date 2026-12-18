@@ -122,7 +122,7 @@ export default class Add extends BaseModelCommand {
     }
   }
 
-  async run(): Promise<{model: AIModel}> {
+  async run(): Promise<{added: true; model: AIModel}> {
     const {flags} = this;
     const {config, pathToConfig} = this.getConfig(
       flags.config,
@@ -204,7 +204,10 @@ export default class Add extends BaseModelCommand {
       );
     }
 
-    const be = await aiPlugin.getBackendFromTarget(ai.Target);
+    const be = await aiPlugin.getBackendFromTarget(
+      ai.Target,
+      flags.model
+    );
 
     if (!be) {
       throw new RecoverableError('No AI Backend found', {
@@ -313,6 +316,6 @@ export default class Add extends BaseModelCommand {
 
     await this.writeCfsConfig(pathToConfig, config);
     this.log(`Model '${modelName}' added successfully.`);
-    return {model: newModel};
+    return {added: true, model: newModel};
   }
 }

@@ -6,6 +6,7 @@ date: 2026-08-03
 
 # Release Notes
 
+- [2.5.0 Release Notes](2.5.0.md)
 - [2.4.0 Release Notes](2.4.0.md)
 - [2.3.0 Release Notes](2.3.0.md)
 - [2.2.1 Release Notes](2.2.1.md)

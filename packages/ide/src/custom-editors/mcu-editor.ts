@@ -21,6 +21,7 @@ import {
   CfsPluginManager,
   CfsToolManager,
   CURRENT_SCHEMA_VERSION,
+  getRequiredConfigPlugins,
   MissingDependencyError,
 } from "cfs-lib";
 import type { CfsPackageManagerProvider } from "cfs-package-manager";
@@ -263,8 +264,8 @@ export class McuEditor implements vscode.CustomTextEditorProvider {
 
       // Validate all project plugins are available
       try {
-        await pluginManager.validateConfigPlugins(
-          cfsconfig,
+        await pluginManager.validatePluginAvailability(
+          getRequiredConfigPlugins(cfsconfig),
           // We don't pass board in here, because that is irrelevant for project plugins.
           CfsPluginManager.buildSocContext(socName, packageId, undefined),
         );
@@ -1293,45 +1294,72 @@ export class McuEditor implements vscode.CustomTextEditorProvider {
       this.messenger.onRequest(
         generatePemKeyRequest,
         async ({ filePath, algorithm }) => {
+          const isWindows = process.platform === "win32";
+          const hasZephyrProject =
+            this.getDocumentAsJson(document).Projects?.some(
+              (project) => project.FirmwarePlatform === "zephyr",
+            ) ?? false;
+
+          let imgtoolCommand: string;
+          let imgtoolArgs: string[];
+
           // This Zephyr-specific logic should be reworked in the future to keep the MCU editor firmware-agnostic.
-          const zephyrPath = await this.toolManager.getToolPath("zephyr");
+          if (hasZephyrProject) {
+            // If this is a zephyr project, use imagetool.py script from the Zephyr package
+            const zephyrPath = await this.toolManager.getToolPath("zephyr");
 
-          if (!zephyrPath) {
-            throw new Error(
-              "Zephyr package path not found. Please ensure the Zephyr package is installed and configured correctly.",
-            );
-          }
+            if (!zephyrPath) {
+              throw new Error(
+                "Zephyr package path not found. Please ensure the Zephyr package is installed and configured correctly.",
+              );
+            }
 
-          const imgtoolPath = path.join(
-            zephyrPath,
-            "bootloader",
-            "mcuboot",
-            "scripts",
-            "imgtool.py",
-          );
-          try {
-            await stat(imgtoolPath);
-          } catch {
-            throw new Error(
-              `imgtool.py not found at ${imgtoolPath}. Please ensure the Zephyr package is installed correctly.`,
+            const imgtoolScript = path.join(
+              zephyrPath,
+              "bootloader",
+              "mcuboot",
+              "scripts",
+              "imgtool.py",
             );
+            try {
+              await stat(imgtoolScript);
+            } catch {
+              throw new Error(
+                `imgtool.py not found at ${imgtoolScript}. Please ensure the Zephyr package is installed correctly.`,
+              );
+            }
+
+            imgtoolCommand = Utils.resolveSdkPython();
+            imgtoolArgs = [imgtoolScript];
+          } else {
+            // Otherwise (not a zephyr project), use the executable script shipped with python environment on the SDK
+            const sdkPath = Utils.getSdkPath();
+            if (!sdkPath) {
+              throw new Error(
+                "CodeFusion Studio SDK path not found. Please ensure the SDK path is configured correctly.",
+              );
+            }
+
+            imgtoolCommand = path.join(
+              sdkPath,
+              "Tools",
+              "python",
+              ...(isWindows ? ["Scripts", "imgtool.exe"] : ["bin", "imgtool"]),
+            );
+            try {
+              await stat(imgtoolCommand);
+            } catch {
+              throw new Error(
+                `imgtool not found at ${imgtoolCommand}. Please ensure CodeFusion Studio is installed correctly.`,
+              );
+            }
+            imgtoolArgs = [];
           }
-          const sdkPath = Utils.getSdkPath();
-          const pythonExe = sdkPath
-            ? path.join(
-                sdkPath,
-                "Tools",
-                "python",
-                process.platform === "win32" ? "python.exe" : "bin/python3",
-              )
-            : process.platform === "win32"
-              ? "python"
-              : "python3";
 
           await new Promise<void>((resolve, reject) => {
             execFile(
-              pythonExe,
-              [imgtoolPath, "keygen", "-k", filePath, "-t", algorithm],
+              imgtoolCommand,
+              [...imgtoolArgs, "keygen", "-k", filePath, "-t", algorithm],
               (error, _stdout, stderr) => {
                 if (error) {
                   const errorMessage = stderr?.trim() || error.message;
@@ -1423,8 +1451,11 @@ export class McuEditor implements vscode.CustomTextEditorProvider {
       clockNodesPayload;
     parsedDoc.Timestamp = new Date().toISOString();
 
-    if (updatedPins && modifiedClockNodes) {
+    if (updatedPins) {
       parsedDoc.Pins = updatedPins;
+    }
+
+    if (modifiedClockNodes) {
       parsedDoc.ClockNodes = this.updateClockNodes(
         ClockNodes,
         modifiedClockNodes,
@@ -1455,6 +1486,7 @@ export class McuEditor implements vscode.CustomTextEditorProvider {
     }
 
     if (aiModels) {
+      parsedDoc.SchemaVersion = CURRENT_SCHEMA_VERSION;
       parsedDoc.Projects.forEach((project) => {
         project.AIModels = aiModels.filter(
           (model) =>
@@ -1743,7 +1775,7 @@ export class McuEditor implements vscode.CustomTextEditorProvider {
       throw new Error("Could not resolve path to cfsai the tool.");
     }
 
-    const cfsaiPath = toolInstance.rootPath;
+    const cfsaiPath = toolInstance.path;
 
     return cfsaiPath;
   }

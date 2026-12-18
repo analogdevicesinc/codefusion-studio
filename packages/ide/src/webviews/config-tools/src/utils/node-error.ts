@@ -73,6 +73,24 @@ export function getCurrentNodeError(
 
 	const outputErrors: Array<[string, NodeErrorTypes]> = [];
 
+	nodeDetails?.Inputs?.forEach(input => {
+		const inputFreq = Number(getValueFromClockDictionary(input.Name));
+
+		if (
+			typeof input.MaximumValue === 'number' &&
+			inputFreq > input.MaximumValue
+		) {
+			outputErrors.push([input.Name, nodeErrorTypes.highInputValue]);
+		}
+
+		if (
+			typeof input.MinimumValue === 'number' &&
+			inputFreq < input.MinimumValue
+		) {
+			outputErrors.push([input.Name, nodeErrorTypes.lowInputValue]);
+		}
+	});
+
 	Object.values(nodeDetails?.Outputs ?? {}).forEach(output => {
 		const computedFreq = getValueFromClockDictionary(output.Name);
 
@@ -137,6 +155,8 @@ export function generateOutputValueErrorString(
 	const {
 		highComputedValue,
 		lowComputedValue,
+		highInputValue,
+		lowInputValue,
 		unconfiguredValue,
 		integer,
 		minVal,
@@ -146,10 +166,15 @@ export function generateOutputValueErrorString(
 	if (errorType === integer || errorType === unconfiguredValue)
 		return 'Please check your configuration to correct error';
 
+	const isLowFreq =
+		errorType === lowComputedValue || errorType === lowInputValue;
+	const isHighFreq =
+		errorType === highComputedValue || errorType === highInputValue;
+
 	const errorTypePrefix =
-		errorType === minVal || errorType === lowComputedValue
+		errorType === minVal || isLowFreq
 			? '(Min'
-			: errorType === maxVal || errorType === highComputedValue
+			: errorType === maxVal || isHighFreq
 				? '(Max'
 				: undefined;
 
@@ -174,27 +199,22 @@ export function generateOutputValueErrorString(
 		} ${errorTypePrefix} ${allowedValue}`;
 	}
 
-	if (
-		errorType === highComputedValue ||
-		errorType === lowComputedValue
-	) {
+	if (isLowFreq || isHighFreq) {
 		const nodeDetails = getClockNodeConfig(nodeState?.Name ?? '');
 		const computedFreq = getValueFromClockDictionary(id);
 
-		const outputConfig = nodeDetails?.Outputs.find(
-			output => output.Name === id
-		);
+		const outputConfig = [
+			...(nodeDetails?.Inputs ?? []),
+			...(nodeDetails?.Outputs ?? [])
+		].find(clock => clock.Name === id);
 
 		if (!outputConfig) {
 			return EMPTY_CLOCK_VALUE;
 		}
 
-		const allowedValue =
-			errorType === lowComputedValue
-				? (outputConfig.MinimumValue ?? 'missing min val') + ')'
-				: errorType === highComputedValue
-					? (outputConfig.MaximumValue ?? 'missing max val') + ')'
-					: '';
+		const allowedValue = isLowFreq
+			? (outputConfig.MinimumValue ?? 'missing min val') + ')'
+			: (outputConfig.MaximumValue ?? 'missing max val') + ')';
 
 		errorString = `${computedFreq} ${errorTypePrefix} ${allowedValue}`;
 	}

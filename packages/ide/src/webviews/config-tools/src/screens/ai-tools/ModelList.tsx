@@ -66,6 +66,9 @@ import WarningIcon from '../../../../common/icons/Warning';
 import ViewSourceIcon from '../../../../common/icons/ViewSource';
 import {openFile} from '../../../../common/api';
 import type {AiSupportingBackend} from '../../../../common/types/ai-fusion-data-model';
+import {getCollator} from '@common/utils/collation';
+
+const collator = getCollator('natural', 'en-US');
 
 export function ModelList() {
 	const dispatch = useAppDispatch();
@@ -233,14 +236,8 @@ function ModelTable({models, backend, onDelete}: ModelTableProps) {
 
 		return [...models].sort((a, b) =>
 			sorted === 'asc'
-				? a.Name.localeCompare(b.Name, 'en-US', {
-						numeric: true,
-						sensitivity: 'base'
-					})
-				: b.Name.localeCompare(a.Name, 'en-US', {
-						numeric: true,
-						sensitivity: 'base'
-					})
+				? collator.compare(a.Name, b.Name)
+				: collator.compare(b.Name, a.Name)
 		);
 	}, [models, sorted]);
 

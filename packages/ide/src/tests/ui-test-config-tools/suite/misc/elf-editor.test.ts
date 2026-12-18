@@ -29,11 +29,6 @@ describe("Elf file custom editor", () => {
   after(async function () {
     this.timeout(60000);
     await UIUtils.teardownTestSuite(view);
-    // await view.switchBack();
-    // workbench = new Workbench();
-    // await UIUtils.dismissAllNotifications(workbench, browser);
-    // await workbench.wait();
-    // await workbench.executeCommand("View: revert and close editor");
   });
 
   it("Should open the elf viewer panel when opening a file with *.elf extension @regression", async () => {

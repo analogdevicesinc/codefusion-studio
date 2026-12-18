@@ -33,10 +33,7 @@ import { type TraceEvent } from "../trace-manager";
 import { StpItem, StpItemType } from "../parsers/stp-parser";
 import { ElfFileParser } from "cfs-lib";
 import { DataResult } from "cfs-lib";
-import {
-  StmEspDemux,
-  StmEspPacket,
-} from "../parsers/zephyr/stmesp-demux";
+import { StmEspDemux, StmEspPacket } from "../parsers/zephyr/stmesp-demux";
 import {
   decodeStmEspPacket,
   resolvePtrData,
@@ -274,13 +271,21 @@ export class ZephyrDecoder {
   async decode(
     stpItems: StpItem[],
     pathToExecutable: string | undefined,
+    coreName?: string,
   ): Promise<TraceEvent[]> {
     const events: TraceEvent[] = [];
     let skippedEventsWithoutTimestamp = 0;
+    let eventSourceSWLog = EVENT_SOURCE_SW_LOG.slice(2);
+    let eventSourceTP = EVENT_SOURCE_SW_TP.slice(2);
     const demux = new StmEspDemux({
       immediatePacketStartChannel: (_majorSource: number, channel: number) =>
         channel >= this.channelTPBase,
     });
+
+    if (coreName) {
+      eventSourceSWLog = `${eventSourceSWLog}_${coreName}`;
+      eventSourceTP = `${eventSourceTP}_${coreName}`;
+    }
 
     if (!pathToExecutable) {
       logger.warn(
@@ -350,7 +355,7 @@ export class ZephyrDecoder {
               : `Zephyr Tracepoint ${tracePointIndex}`;
 
           events.push({
-            source: EVENT_SOURCE_SW_TP.slice(2),
+            source: eventSourceTP,
             timestamp: Number(item.timestamp),
             data: tracePointData,
           });
@@ -395,7 +400,7 @@ export class ZephyrDecoder {
           }
           // Turbo log: sourceId + optional argument(s), no format string
           events.push({
-            source: EVENT_SOURCE_SW_LOG.slice(2),
+            source: eventSourceSWLog,
             timestamp: Number(decodedResult.timestamp),
             data: this.buildTurboLogMessage(decodedResult),
           });
@@ -434,18 +439,12 @@ export class ZephyrDecoder {
                 ? this.buildFSCMessage(demuxResult)
                 : this.buildLOGMessage(demuxResult);
           events.push({
-            source: EVENT_SOURCE_SW_LOG.slice(2),
+            source: eventSourceSWLog,
             timestamp: Number(ts),
             data: message,
           });
         }
       }
-    }
-
-    if (skippedEventsWithoutTimestamp > 0) {
-      logger.warn(
-        `Removed ${skippedEventsWithoutTimestamp} event(s) with missing/invalid timestamp (includes standard log and turbo log packets). If you are using CONFIG_LOG_FRONTEND_STMESP_FSC=y, enable CONFIG_LOG_FRONTEND_STMESP_MSG_END_TIMESTAMP to include timestamps in all log messages.`,
-      );
     }
 
     return events;

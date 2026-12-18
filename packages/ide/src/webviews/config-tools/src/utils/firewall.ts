@@ -15,7 +15,8 @@
 
 import type {
 	SocFirewall,
-	SocFirewallInitiator,
+	SocFirewallAccessMode,
+	SocFirewallInitiatorGroup,
 	SocFirewallResponderGroup,
 	SocMultiFormatInteger
 } from 'cfs-types';
@@ -39,10 +40,17 @@ export function hasFirewallSupport(): boolean {
 }
 
 /**
- * @returns The initiators defined by the SoC, as a flat list.
+ * @returns The access modes defined by the SoC, in data-model order.
  */
-export function getSocFirewallInitiators(): SocFirewallInitiator[] {
-	return firewall?.Initiators ?? [];
+export function getSocFirewallAccessModes(): SocFirewallAccessMode[] {
+	return firewall?.AccessModes ?? [];
+}
+
+/**
+ * @returns The initiator groups defined by the SoC.
+ */
+export function getSocFirewallInitiatorGroups(): SocFirewallInitiatorGroup[] {
+	return firewall?.InitiatorGroups ?? [];
 }
 
 /**

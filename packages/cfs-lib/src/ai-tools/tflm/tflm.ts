@@ -44,6 +44,8 @@ export interface TflmModelInput {
 	modelPath?: string;
 	additionalSummary?: string;
 	arenaSize?: number;
+	/** Target description written as a comment to the generated .cpp. */
+	targetComment?: string;
 }
 
 export interface TflmDeferredHeaders {
@@ -51,7 +53,7 @@ export interface TflmDeferredHeaders {
 	reportDirByBuildDir: Map<string, string>;
 }
 
-async function writeByteArray(
+export async function writeByteArray(
 	fh: fs.FileHandle,
 	fName: string,
 	cols: number
@@ -83,13 +85,14 @@ async function generateCFile(
 	outFilename: string,
 	model: string,
 	gen: GenInfo,
-	info: TfliteInfo
+	info: TfliteInfo,
+	targetComment = ""
 ) {
 	const fh = await fs.open(outFilename, "w");
 
 	try {
 		await fh.write(
-			`/*\n * Generated C representation of ${model} on ${new Date().toString()}. Do not modify.\n */\n
+			`/*\n * Generated C representation of ${model} on ${new Date().toString()}. Do not modify.\n${targetComment} */\n
 #include "${model}.hpp"\n
 alignas(16) unsigned char ${model}_arena[${model.toUpperCase()}_ARENA_SIZE];\n`
 		);
@@ -274,6 +277,7 @@ export async function generateTflm(
 		const modelFile = modelInput?.modelPath ?? cfg.files.Model;
 		const additionalSummary = modelInput?.additionalSummary;
 		const arenaSize = modelInput?.arenaSize;
+		const targetComment = modelInput?.targetComment;
 		const { workspace, name, out_dir: outDir } = cfg.prj_info;
 
 		let buildDir = path.isAbsolute(outDir)
@@ -413,7 +417,8 @@ export async function generateTflm(
 			path.join(buildDir, `${modelName}.cpp`),
 			modelName,
 			genInfo,
-			info
+			info,
+			targetComment
 		);
 
 		addFileCreatedEvent(

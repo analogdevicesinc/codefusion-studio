@@ -22,7 +22,9 @@ import {BaseCommand} from '../../utils/base-command.js';
 import {
   CfsShellEnvProvider,
   checkIfFileExists,
-  convertTrace
+  convertTrace,
+  normalizeTaskArgs,
+  quoteShellArg
 } from 'cfs-lib';
 import {getSkippedPackageReasonMessage} from 'cfs-package-manager';
 import {spawn, type StdioOptions} from 'node:child_process';
@@ -32,7 +34,6 @@ import {
   existsSync
 } from 'node:fs';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
 
 import type {CliConfig} from '../../types/cli-config.js';
 
@@ -40,7 +41,9 @@ import {CliTaskProvider} from '../../providers/cli-task-provider.js';
 import {verifyPackageDependenciesLocally} from '../../utils/package-dependency-verification.js';
 import {getPackageManager} from '../../utils/package-manager.js';
 import {captureSerialOutput} from '../../utils/serial-capture.js';
+import {resolvePlatformCommand} from '../../utils/task-platform.js';
 import {readUserConfig} from '../../utils/utils.js';
+import {getGitRemoteHelperPath} from '../../git-remote/get-path.js';
 import {
   getDependencyManifestCandidates,
   isWorkspaceRoot
@@ -286,7 +289,20 @@ export default class Run extends BaseCommand<typeof Run> {
     );
 
     // Merge platform overrides
-    const {command, options} = this.resolvePlatformOverrides(task);
+    let {command, options} = this.resolvePlatformOverrides(task);
+
+    // Add the args to the command. Each arg is quoted (for the default
+    // shell of the platform) so embedded spaces and shell metacharacters
+    // survive being concatenated into the single command string that
+    // spawnTask hands to the shell.
+    // There's no platform override for args, so we don't need to check
+    // platformOverride.args.
+    const args = normalizeTaskArgs(task.args);
+
+    if (args?.length) {
+      command =
+        command + ' ' + args.map((a) => quoteShellArg(a)).join(' ');
+    }
     const finalCommand =
       await variableResolver.resolveStringVariables(command);
 
@@ -301,12 +317,7 @@ export default class Run extends BaseCommand<typeof Run> {
     // The cfspkg git remote helper ships next to this command's bundle in
     // dist/git-remote; its directory is prepended to PATH so git/west spawned
     // by the task can resolve cfspkg:// URLs.
-    const gitRemoteHelperDir = path.resolve(
-      path.dirname(fileURLToPath(import.meta.url)),
-      '..',
-      '..',
-      'git-remote'
-    );
+    const gitRemoteHelperDir = getGitRemoteHelperPath();
 
     const taskEnv = shellEnvProvider.getBaseShellEnvironment(
       installedTools,
@@ -613,7 +624,7 @@ export default class Run extends BaseCommand<typeof Run> {
     return [
       `This workspace has unmet package dependencies in '${result.manifestPath}':`,
       ...lines,
-      `Run cfsutil validate dependencies '${result.manifestPath}' for complete details.`
+      `Run cfsutil validate dependencies -i "${result.manifestPath}" for complete details.`
     ].join('\n');
   }
 
@@ -906,19 +917,11 @@ export default class Run extends BaseCommand<typeof Run> {
     command: string;
     options?: Task.Definition['options'];
   } {
-    const platformKey =
-      process.platform === 'win32'
-        ? 'windows'
-        : process.platform === 'darwin'
-          ? 'osx'
-          : 'linux';
+    const {override, command} = resolvePlatformCommand(task);
 
-    const platformOverride = task[platformKey];
-
-    const command = platformOverride?.command ?? task.command;
     const options = {
       ...task.options,
-      ...platformOverride?.options
+      ...override?.options
     };
 
     if (!command) {
@@ -1037,6 +1040,11 @@ export default class Run extends BaseCommand<typeof Run> {
       stdio = this.jsonEnabled() ? ['inherit', 2, 2] : 'inherit';
     }
 
+    // Note that on the environment of this process, tool environment variables overwrite those
+    // already existing on the process, except for PATH and CMAKE_PREFIX_PATH... and maybe some others.
+    // You would need to check CfsShellEnvProvider.getBaseShellEnvironment implementation to see
+    // exactly which variables are exceptions. Hopefully in the future this is handled more transparently
+    // and generically
     const child = spawn(shell, [...shellArgs, command], {
       cwd,
       env: {...process.env, ...taskEnv},

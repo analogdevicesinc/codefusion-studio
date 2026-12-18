@@ -27,18 +27,18 @@ The `configs` directory contains the default GDB Toolbox JSON scripts that defin
 
 The following default scripts are added to your workspace when it's created and cover common tasks such as dumping memory, analyzing stack usage, or detecting system faults:
 
-| Script name                       | Description                                                                                                                                               | Supported architecture | Supported firmware platform[^1] |
-|-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------|---------------------------------|
+| Script name | Description | Supported architecture | Supported firmware platform[^1] |
+| --- | --- | --- | --- |
 | **Analyze Crash** | Analyzes a crash and generates a JSON report of faulting threads. | Architecture agnostic | Zephyr |
-| **Analyze Faults**                | Analyzes system faults and exceptions such as hard faults or bus errors. Reads and decodes fault status registers, and prints a fault summary.            | ARM, SHARC-FX   | Firmware agnostic               |
-| **Analyze Global Heap**           | Analyzes heap usage and prints a JSON report showing total heap size (total), currently used memory (used), and the peak memory usage (max).              | Architecture agnostic   | Zephyr                          |
-| **Analyze Stack**                 | Performs a detailed analysis of stack usage. Traverses stack frames, prints local variables and arguments, and calculates used and remaining stack space. | ARM   | MSDK                            |
-| **Analyze Stack High-water Mark** | Analyzes the maximum stack depth reached during runtime using a known fill pattern. Requires the stack painter to be run beforehand.                      | ARM   | MSDK                            |
-| **Analyze Threads**               | Analyzes all active threads and extracts each thread’s stack usage, register state, and call trace. Requires OpenOCD (see note below).                    | Architecture agnostic   | Zephyr                          |
-| **Dump Memory**                   | Dumps the current memory state to a log file.                                                                                                             | ARM, RISC-V, SHARC-FX   | Firmware agnostic               |
-| **Dump Registers**                | Dumps the current register state to a log file.                                                                                                           | ARM, RISC-V, SHARC-FX   | Firmware agnostic               |
-| **Interrupt Status**              | Analyzes IRQ and system handlers by reading the NVIC state to identify enabled, active, and pending interrupts, and their associated handlers.            | ARM             | Firmware agnostic               |
-| **Paint Stack**                   | Fills the stack with a known pattern (`0xDEADBEEF`) to enable runtime analysis of maximum stack usage. Must be run before the High-water Mark script.     | ARM   | MSDK                            |
+| **Analyze Faults** | Analyzes system faults and exceptions such as hard faults or bus errors. Reads and decodes fault status registers, and prints a fault summary. | ARM, SHARC-FX | Firmware agnostic |
+| **Analyze Global Heap** | Analyzes heap usage and prints a JSON report showing total heap size (total), currently used memory (used), and the peak memory usage (max). | Architecture agnostic | Zephyr |
+| **Analyze Stack** | Performs a detailed analysis of stack usage. Traverses stack frames, prints local variables and arguments, and calculates used and remaining stack space. | ARM | MSDK |
+| **Analyze Stack High-water Mark** | Analyzes the maximum stack depth reached during runtime using a known fill pattern. Requires the stack painter to be run beforehand. | ARM | MSDK |
+| **Analyze Threads** | Analyzes all active threads and extracts each thread’s stack usage, register state, and call trace. Requires OpenOCD (see note below). | Architecture agnostic | Zephyr |
+| **Dump Memory** | Dumps the current memory state to a log file. | ARM, RISC-V, SHARC-FX | Firmware agnostic |
+| **Dump Registers** | Dumps the current register state to a log file. | ARM, RISC-V, SHARC-FX | Firmware agnostic |
+| **Interrupt Status** | Analyzes IRQ and system handlers by reading the NVIC state to identify enabled, active, and pending interrupts, and their associated handlers. | ARM | Firmware agnostic |
+| **Paint Stack** | Fills the stack with a known pattern (`0xDEADBEEF`) to enable runtime analysis of maximum stack usage. Must be run before the High-water Mark script. | ARM | MSDK |
 
 [^1]:Only compatible scripts are shown during a debug session. This context-awareness ensures you only run scripts that are supported by the active project.
 

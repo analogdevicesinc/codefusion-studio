@@ -1,7 +1,7 @@
 ---
 description: The CFSUtil Command Line Utility
 author: Analog Devices
-date: 2026-10-28
+date: 2026-11-18
 ---
 
 # CFS command line utility
@@ -72,12 +72,19 @@ You can access help at various levels:
     cfsutil ai build --help
     ```
 
+## Mistyped commands
+
+If you enter a command that doesn't exist, such as `cfsutil workspac creat`, `cfsutil` suggests the closest matching command and asks whether to run it. It always suggests a command, even when no command closely matches your input.
+
+If you pass `--format json`, `cfsutil` doesn't suggest a command or prompt you. It returns a [JSON error envelope](#json-output-envelope) with the code `COMMAND_NOT_FOUND`, and exits with code `127`.
+
 ## Command Categories
 
 CFSUtil provides various command categories for different tasks:
 
 - **[AI](./ai/index.md)** - Compile AI models, analyze compatibility, profile resources, and manage models within a workspace
 - **[CFS Plugins](./cfs-plugins.md)** - List and manage CFS plugins
+- **[Autocomplete](./autocomplete.md)** - Set up tab completion for `cfsutil` commands and flags in bash, zsh, and PowerShell
 - **[Catalog](./catalog.md)** - Update or restore the SoC catalog
 - **[Convert](./convert.md)** - Convert a profiling trace into a CodeFusion Studio report
 - **[Device Tree](./device-tree.md)** - Parse and work with device tree files
@@ -98,12 +105,11 @@ CFSUtil provides various command categories for different tasks:
 
 ## JSON output envelope
 
-Most commands, except `ai e2e`, return their output in a standard envelope when you use `--format json`.
+Most commands, except `ai e2e` and `pkg git-remote setup`, return their output in a standard envelope when you use `--format json`.
 
 !!! note
     If you wrote scripts against the earlier JSON output of a command that now uses the envelope, read the result from `data`. Some commands wrap a top-level array in a named property, such as `data.models`.
 
-<!-- TODO: remove this note when the remaining commands are migrated to the envelope. -->
 !!! note
     The following commands don't use the envelope yet, but are planned to:
 
@@ -138,7 +144,7 @@ A failed command returns:
 ```
 
 | Field | Description |
-|-------|-------------|
+| --- | --- |
 | `ok` | `true` when the command succeeded, `false` when it failed. |
 | `command` | The canonical command identifier, with spaces between the topic and command name (for example, `socs list`). Aliases resolve to the canonical identifier. |
 | `data` | Command-specific result. Present only on success. |
@@ -151,7 +157,7 @@ Use `-v`/`--verbose` to show additional output, such as diagnostic messages or e
 
 `--quiet` works with most commands. The oclif plugin-management commands use their own output flags. `--verbose` is being added to commands individually and currently changes the output for the following command groups:
 
-- AI: `ai build`, `ai e2e`, and `ai model list`
+- AI: `ai build`, `ai compat`, `ai e2e`, and `ai model list`
 - Device tree
 - ELF utilities: `elf info`
 - Generate

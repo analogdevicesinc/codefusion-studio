@@ -59,6 +59,24 @@ export const clockErrorSign: By = By.css("[data-test='clock-config-error']");
 
 export const clockConfig: By = By.css("[data-test='nav-item:clockconfig']");
 
+export const clockNodeLPTMR0: By = By.css(
+  "rect.adi_diagram_content_node_highlight[x='430'][y='-170']",
+);
+
+export const clockNodeEXT_CLKn: By = By.css(
+  "rect.adi_diagram_content_node_highlight[x='-90'][y='350']",
+);
+
+export const clockFrequencyEXT_CLKn: By = By.css(
+  "[data-test='P0_12_FREQ_EXT2-EXT_CLKn-control-input']",
+);
+
+export const clockSourceDropdown: By = By.id("MUX-controlDropdown");
+
+export async function clockSourceOption(option: string): Promise<By> {
+  return By.css(`[data-test='MUX-option-${option}']`);
+}
+
 /**
  * Configures a clock MUX node in the UI by selecting the specified input and source option,
  * then verifies the selected value.

@@ -1,0 +1,15 @@
+{
+	"name": "Invalid Variables",
+	"description": "Has invalid variables structure",
+	"id": "invalid.vars",
+	"vendor": "ADI",
+	"version": "1.0.0",
+	"schemaVersion": "2.0",
+	"variables": {
+		"nullValue": null,
+		"numberValue": 42,
+		"objectWithoutValue": {
+			"relativePath": true
+		}
+	}
+}

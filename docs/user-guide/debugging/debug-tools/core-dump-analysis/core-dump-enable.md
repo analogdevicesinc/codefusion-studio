@@ -1,7 +1,7 @@
 ---
 description: Enable core dump support before using the Core Dump Analysis Tool
 author: Analog Devices
-date: 2025-08-15
+date: 2026-12-04
 ---
 
 # Enable Core Dump support
@@ -17,10 +17,10 @@ When creating a new workspace, you have two options:
 
 ### Zephyr-based workspace template
 
-If you choose a Zephyr-based workspace template, core dump support is enabled by default. These templates provide:
+Most Zephyr-based workspace templates enable core dump support by default. These templates provide:
 
-- A reserved flash partition for storing core dumps  
-- Pre-configured Zephyr settings in `prj.conf` to enable dump generation and storage  
+- A reserved flash partition for storing core dumps, or output to the console, depending on the processor
+- Pre-configured Zephyr settings in `prj.conf` to enable dump generation  
 
 No additional configuration is required.
 

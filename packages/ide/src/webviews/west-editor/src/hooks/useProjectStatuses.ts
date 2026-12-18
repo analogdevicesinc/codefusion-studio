@@ -12,7 +12,7 @@
  * limitations under the License.
  *
  */
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useMessenger} from '@common/contexts/MessengerContext';
 import type {
 	WestManifest,
@@ -25,8 +25,8 @@ import {
 
 /**
  * Asks the extension host how each project on disk compares with the
- * workspace. Requested once the manifest loads and again whenever the host
- * says statuses may have changed; edits alone never re-run west.
+ * workspace once the manifest loads, then follows the statuses the host
+ * pushes whenever they change; edits alone never re-run west.
  *
  * @param manifest The loaded manifest, or undefined while none is loaded.
  * @returns Statuses by project name, a project without one absent;
@@ -39,15 +39,17 @@ export function useProjectStatuses(
 	const [statuses, setStatuses] = useState<
 		Record<string, WestProjectStatus> | undefined
 	>();
-	const [generation, setGeneration] = useState(0);
+	// A push is newer than any reply still on its way.
+	const pushed = useRef(false);
 
 	const loaded = manifest !== undefined;
 
 	useEffect(() => {
 		const disposable = messenger.onNotification(
 			westEditorStatusChangedNotification,
-			() => {
-				setGeneration(current => current + 1);
+			result => {
+				pushed.current = true;
+				setStatuses(result.statuses);
 			}
 		);
 
@@ -61,13 +63,16 @@ export function useProjectStatuses(
 
 		let current = true;
 
+		// Only a push made while this request is out supersedes its reply.
+		pushed.current = false;
+
 		// The host reads the document itself, so no manifest is sent.
 		messenger
 			.sendRequest(westEditorProjectStatusRequest, {
 				type: 'extension'
 			})
 			.then(result => {
-				if (current) setStatuses(result.statuses);
+				if (current && !pushed.current) setStatuses(result.statuses);
 			})
 			.catch(() => {
 				// The host logs failures; just stop loading, keeping any earlier statuses.
@@ -77,7 +82,7 @@ export function useProjectStatuses(
 		return () => {
 			current = false;
 		};
-	}, [messenger, loaded, generation]);
+	}, [messenger, loaded]);
 
 	return statuses;
 }

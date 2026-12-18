@@ -13,7 +13,6 @@
  *
  */
 
-import { describe, it } from "mocha";
 import { expect } from "chai";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";

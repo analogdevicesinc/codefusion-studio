@@ -18,6 +18,11 @@ Usage (minimum):
         --model <path|url> --dataset <path|url> --evidence <dir> \
         --workspace-parent <dir> --name <ws-name> --probe JLink --port <tty>
 
+--port is needed only when the workspace outputs over serial (UART or JTAG).
+Workspaces whose .cfs/ai.cfsaiprof sets Output.Interface to RTT are captured
+from the J-Link GDB server's RTT telnet server instead, as `cfsutil ai e2e`
+does; that needs cfs.jlink.path in the cfsutil config.json.
+
 Model Zoo instead of explicit paths:
     --zoo-model "DS-CNN Small" --zoo-quant int8
 
@@ -101,15 +106,123 @@ def format_metric(value, format_spec="", unit=""):
 # plumbing
 # --------------------------------------------------------------------------
 
+def cfsutil_config_path():
+    """The cfsutil user config file, where cfsutil itself reads it.
+
+    ``CFSUTIL_CONFIG_HOME`` overrides the config directory, and on Linux so does
+    ``XDG_CONFIG_HOME``; otherwise %LOCALAPPDATA% (Windows) or ~/.config.
+    """
+    base = os.environ.get("CFSUTIL_CONFIG_HOME")
+    if not base and sys.platform.startswith("linux"):
+        base = os.environ.get("XDG_CONFIG_HOME")
+    if not base:
+        base = (os.environ.get("LOCALAPPDATA", "") if os.name == "nt"
+                else os.path.expanduser("~/.config"))
+    return os.path.join(base, "cfsutil", "config.json")
+
+
+def _scan_jsonc(text, drop):
+    """Copy ``text``, skipping spans for which ``drop`` returns an end index.
+
+    Quoted strings are copied unchanged, so delimiters inside them are ignored.
+    """
+    out, i, n, in_str = [], 0, len(text), False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 1
+            elif c == '"':
+                in_str = False
+            i += 1
+            continue
+        if c == '"':
+            in_str = True
+            out.append(c)
+            i += 1
+            continue
+        end = drop(text, i)
+        if end is not None:
+            i = end
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def _comment_end(text, i):
+    if text.startswith("//", i):
+        while i < len(text) and text[i] not in "\r\n":
+            i += 1
+        return i
+    if text.startswith("/*", i):
+        end = text.find("*/", i + 2)
+        return len(text) if end < 0 else end + 2
+    return None
+
+
+def _trailing_comma_end(text, i):
+    if text[i] != ",":
+        return None
+    j = i + 1
+    while j < len(text) and text[j] in " \t\r\n":
+        j += 1
+    return i + 1 if j < len(text) and text[j] in "}]" else None
+
+
+def _strip_jsonc(text):
+    """Remove // and /* */ comments, then trailing commas, leaving strings intact."""
+    return _scan_jsonc(_scan_jsonc(text, _comment_end), _trailing_comma_end)
+
+
+def _read_json_settings(path, key=None):
+    """Read a JSON or JSONC settings file; ``{}`` when missing or unreadable."""
+    try:
+        # utf-8-sig also accepts a BOM, as saved by some Windows editors.
+        with open(path, encoding="utf-8-sig", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return {}
+    try:
+        # VS Code settings files are JSONC, as cfsutil's parser accepts.
+        data = json.loads(_strip_jsonc(text))
+    except ValueError:
+        return {}
+    if key is not None:
+        data = data.get(key) if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def cfsutil_config():
+    return _read_json_settings(cfsutil_config_path())
+
+
 def cfsutil_bin():
+    """Find cfsutil: CFSUTIL, PATH, cfsInstallPath, then the default install folders.
+
+    On Windows the launcher is cfsutil.cmd, and CFS installs to <drive>:\\analog\\cfs.
+    """
     env = os.environ.get("CFSUTIL")
     if env and os.path.isfile(env):
         return env
     found = shutil.which("cfsutil")
     if found:
         return found
-    for cand in sorted(glob.glob(os.path.expanduser(
-            "~/analog/cfs/*/Utils/cfsutil/bin/cfsutil")), reverse=True):
+    launcher = "cfsutil.cmd" if os.name == "nt" else "cfsutil"
+    roots = []
+    install = cfsutil_config().get("cfsInstallPath")
+    if install:
+        roots.append(install)
+    patterns = [os.path.expanduser(os.path.join("~", "analog", "cfs", "*"))]
+    if os.name == "nt":
+        patterns.append(os.path.join(os.environ.get("SystemDrive", "C:") + os.sep,
+                                     "analog", "cfs", "*"))
+    for pattern in patterns:
+        roots.extend(sorted(glob.glob(pattern), reverse=True))
+    for root in roots:
+        cand = os.path.join(root, "Utils", "cfsutil", "bin", launcher)
         if os.path.isfile(cand):
             return cand
     return None
@@ -1115,65 +1228,166 @@ def stop_capture(proc, grace=10):
     return forced
 
 
-def text_capture(runner, cu, ws, project, port, task, seconds, run_id):
-    """Wait for the UART, flash, then capture until this run finishes or times out."""
+def read_aiprof(ws):
+    """Return the workspace's ``.cfs/ai.cfsaiprof`` settings, or ``{}``."""
+    try:
+        with open(os.path.join(ws, ".cfs", "ai.cfsaiprof")) as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (ValueError, OSError):
+        return {}
+
+
+def capture_args_for(output, port, rtt_port=None):
+    """Return the ``port capture`` flags for the workspace's output interface.
+
+    Mirrors ``cfsutil ai e2e``: ``UART`` and ``JTAG`` read the serial port, and
+    ``RTT`` reads the RTT telnet server of the running J-Link GDB server.
+    ``rtt_port`` is the top-level ``RttPort`` field of ``.cfs/ai.cfsaiprof``.
+    Returns ``(argv, error)``; ``error`` is set when a required flag is missing.
+    """
+    if output.get("Interface") == "RTT":
+        return (["--interface", "rtt"]
+                + ([] if rtt_port is None else ["--rtt-port", str(rtt_port)]), None)
+    if not port:
+        return None, "--port is required to capture serial output"
+    return ["--port", port], None
+
+
+# Exit codes of a capture process that stopped because the runner interrupted it:
+# Ctrl+C/Ctrl+Break through the Windows cfsutil batch wrapper (STATUS_CONTROL_C_EXIT,
+# unsigned and signed), and SIGINT on POSIX.
+INTERRUPT_EXIT_CODES = {0xC000013A, -1073741510, 130, -signal.SIGINT}
+
+
+def jlink_path_problem(ws=None, project=None):
+    """Return why RTT capture can't find the J-Link GDB server, or ``None``.
+
+    Resolves ``cfs.jlink.path`` the way the cfsutil flash task does, later layers
+    winning: the cfsutil ``config.json``, the workspace's ``<name>.code-workspace``
+    settings, then the project's ``.vscode/settings.json``. A layer that sets the
+    key wins even when the value is empty; ``JLINK_PATH`` applies only when no
+    layer sets it. The flash task starts the GDB server that serves RTT from it.
+    """
+    server = "JLinkGDBServerCL.exe" if os.name == "nt" else "JLinkGDBServerCLExe"
+    layers = [(cfsutil_config_path(), cfsutil_config())]
+    if ws:
+        wsfile = os.path.join(ws, os.path.basename(os.path.normpath(ws)) + ".code-workspace")
+        layers.append((wsfile, _read_json_settings(wsfile, "settings")))
+        if project:
+            pfile = os.path.join(ws, project, ".vscode", "settings.json")
+            layers.append((pfile, _read_json_settings(pfile)))
+    value, source = None, None
+    for path, settings in layers:
+        if "cfs.jlink.path" in settings:
+            value, source = settings["cfs.jlink.path"], path
+    if value is None:
+        value, source = os.environ.get("JLINK_PATH"), "JLINK_PATH"
+    cfg = source if source and source != "JLINK_PATH" else cfsutil_config_path()
+    where = (f"set cfs.jlink.path in {cfg} (or JLINK_PATH) to the J-Link installation "
+             "folder; an empty cfs.jlink.path overrides JLINK_PATH")
+    if not value:
+        return f"the J-Link path is not set: {where}"
+    # The flash task's shell expands variables in the path, so expand them
+    # here too: $VAR, ${VAR}, %VAR% on Windows, PowerShell's $env:VAR, and ~.
+    # The CLI also resolves ${env:VAR} and ${userHome} in task variables.
+    expanded = re.sub(r"\$\{env:(\w+)\}", r"${\1}", str(value))
+    expanded = expanded.replace("${userHome}", os.path.expanduser("~"))
+    expanded = re.sub(r"\$env:(\w+)", r"${\1}", expanded)
+    expanded = os.path.expanduser(os.path.expandvars(expanded))
+    # Other ${...} variables (such as ${workspaceFolder}) are resolved by the
+    # CLI in the task context; leave those paths for the flash task to check.
+    if re.search(r"\$\{[^}]*\}", expanded):
+        return None
+    if not os.path.isfile(os.path.join(expanded, server)):
+        return f"{server} was not found in the J-Link path {value}: {where}"
+    return None
+
+
+def text_capture(runner, cu, ws, project, capture_args, task, seconds, run_id,
+                 run_order=("capture", "flash"), expected=None):
+    """Capture text output around the flash task, in the workspace's RunOrder.
+
+    Serial output is captured before flashing so the boot output isn't missed.
+    RTT output can only be read once the flash task has left the J-Link GDB
+    server running, so RTT workspaces declare ``RunOrder: ["flash", "capture"]``.
+    The capture stops once this run completes, or when the window times out.
+    """
+    flash_first = list(run_order)[:1] == ["flash"]
     capture_dir = os.path.join(runner.ev, "text_capture", run_id)
     os.makedirs(capture_dir, exist_ok=True)
-    argv = [cu, "port", "capture", "--port", port, "--workspace", ws,
+    argv = [cu, "port", "capture", *capture_args, "--workspace", ws,
             "--project", project, "--capture-format", "txt",
             "--capture-dir", capture_dir, "--timeout", "0"]
     log = os.path.join(runner.logs, "text_capture.log")
     started = time.monotonic()
-    flash_rc, startup_rc, forced, stop_reason = 0, 0, False, "startup_failed"
+    flash_rc, startup_rc, capture_rc, process_rc = 0, 0, 0, 0
+    forced, stop_reason = False, "startup_failed"
     group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
              else {"start_new_session": True})
-    with open(log, "w") as fh:
-        fh.write(f"$ {' '.join(argv)}\n\n")
-        fh.flush()
-        try:
-            proc = subprocess.Popen(argv, stdout=fh, stderr=subprocess.STDOUT,
-                                    text=True, **group)
-        except OSError as exc:
-            runner.mark("text_capture", "failed", 0.0, error=str(exc), log=log)
-            return 127, []
-        try:
-            ready = False
-            deadline = time.monotonic() + 30
-            while proc.poll() is None and time.monotonic() < deadline:
-                with open(log, errors="replace") as output:
-                    ready = "Capturing txt data from " in output.read()
-                if ready:
-                    break
-                time.sleep(0.1)
-            if not ready or proc.poll() is not None:
-                startup_rc = proc.returncode or 124
-            else:
-                flash_rc = runner.run(
-                    "flash_run", [cu, "tasks", "run", task, "--workspace", ws,
-                                  "--project", project], long=True, timeout=seconds + 900)[0]
-                # The nonce excludes old firmware even if it prints during flash.
-                # The bounded inference window starts only after flashing ends.
-                deadline = time.monotonic() + seconds
-                stop_reason = "flash_failed" if flash_rc else "timeout"
-                while flash_rc == 0 and proc.poll() is None:
-                    files = glob.glob(os.path.join(capture_dir, "*.txt"))
-                    if analyze_text(files, run_id)["status"] == "completed_smoke":
-                        stop_reason = "completed_smoke"
-                        break
-                    if time.monotonic() >= deadline:
+
+    def flash():
+        return runner.run(
+            "flash_run", [cu, "tasks", "run", task, "--workspace", ws,
+                          "--project", project], long=True, timeout=seconds + 900)[0]
+
+    if flash_first:
+        flash_rc = flash()
+        if flash_rc:
+            stop_reason = "flash_failed"
+    if not flash_rc:
+        with open(log, "w") as fh:
+            fh.write(f"$ {' '.join(argv)}\n\n")
+            fh.flush()
+            try:
+                proc = subprocess.Popen(argv, stdout=fh, stderr=subprocess.STDOUT,
+                                        text=True, **group)
+            except OSError as exc:
+                runner.mark("text_capture", "failed", 0.0, error=str(exc), log=log)
+                return 127, []
+            try:
+                ready = False
+                deadline = time.monotonic() + 30
+                while proc.poll() is None and time.monotonic() < deadline:
+                    with open(log, errors="replace") as output:
+                        ready = "Capturing txt data from " in output.read()
+                    if ready:
                         break
                     time.sleep(0.1)
-        finally:
-            forced = stop_capture(proc)
-        capture_rc = proc.returncode
+                if not ready or proc.poll() is not None:
+                    startup_rc = proc.returncode or 124
+                else:
+                    if not flash_first:
+                        flash_rc = flash()
+                    # The nonce excludes old firmware even if it prints during flash.
+                    # The bounded inference window starts only after flashing ends.
+                    deadline = time.monotonic() + seconds
+                    stop_reason = "flash_failed" if flash_rc else "timeout"
+                    while flash_rc == 0 and proc.poll() is None:
+                        files = glob.glob(os.path.join(capture_dir, "*.txt"))
+                        if analyze_text(files, run_id, expected)["status"] == "completed_smoke":
+                            stop_reason = "completed_smoke"
+                            break
+                        if time.monotonic() >= deadline:
+                            break
+                        time.sleep(0.1)
+            finally:
+                was_running = proc.poll() is None
+                forced = stop_capture(proc)
+            process_rc = proc.returncode
+            # Stopping a running capture is the normal end of a run; on Windows the
+            # cfsutil batch wrapper reports it as STATUS_CONTROL_C_EXIT, not 0.
+            capture_rc = (0 if was_running and not forced
+                          and process_rc in INTERRUPT_EXIT_CODES else process_rc)
     ended = time.monotonic()
     runner.cfs_intervals.append((started, ended))
     rc = startup_rc or flash_rc or capture_rc or (124 if forced else 0)
     runner.mark("text_capture", "ok" if rc == 0 else "failed", ended - started,
-                command=" ".join(argv), returncode=rc, process_returncode=capture_rc, log=log,
+                command=" ".join(argv), returncode=rc, process_returncode=process_rc, log=log,
                 stop_reason=stop_reason, forced_cleanup=forced, includes_phases=["flash_run"],
-                error=("UART capture never became ready; no flash was attempted"
-                       if startup_rc else None))
+                run_order=list(run_order),
+                error=("capture never became ready" + ("" if flash_first else
+                       "; no flash was attempted") if startup_rc else None))
     return rc, sorted(glob.glob(os.path.join(capture_dir, "*.txt")))
 
 
@@ -1220,7 +1434,7 @@ def main():
                          "when Zephelin is unavailable")
     ap.add_argument("--zephyr-board", help="Zephyr board directory name from the selected workspace")
     ap.add_argument("--probe", default="JLink")
-    ap.add_argument("--port")
+    ap.add_argument("--port", help="serial port to capture from; not needed for RTT output")
     ap.add_argument("--tile", type=int, default=0)
     ap.add_argument("--arena-size", type=int)
     ap.add_argument("--elf", help="built firmware ELF; required only when discovery is ambiguous")
@@ -1685,7 +1899,25 @@ def main():
                       failed="prebuild_gate", code=1)
 
     # ---- phase: build ---------------------------------------------------
-    if runtime_mode == "text":
+    # Profiling templates normally emit Zephelin CTF traces. Some, such as the
+    # Alif profiling template, emit text instead, so they take the text capture
+    # path with the profiler workspace's own dataset.
+    aiprof = read_aiprof(ws)
+    output = aiprof.get("Output") or {}
+    if (output.get("Interface") == "RTT" and str(args.probe).lower() == "jlink"
+            and args.stop_after != "build"):
+        # Fail before the build: without the J-Link folder the flash task can't
+        # start the GDB server that serves RTT, so the capture would be empty.
+        problem = jlink_path_problem(ws, project)
+        if problem:
+            r.mark("jlink_path", "failed", 0.0, error=problem)
+            return finish(r, dict(record, status="failed"), failed="jlink_path", code=1)
+    profiler_text = runtime_mode == "zephelin" and output.get("Format") == "TEXT"
+    if profiler_text:
+        # build_bundle.py reads this: profiling-text output is neither a
+        # Zephelin trace nor the stock four-input text smoke run.
+        record["execution"]["runtime_mode"] = "profiling_text"
+    if runtime_mode == "text" or profiler_text:
         try:
             record["runtime_plan"]["run_id"] = prepare_text_run(ws, project)
         except (OSError, ValueError) as exc:
@@ -1739,6 +1971,11 @@ def main():
             note("CONFIG_DEBUG=y with CONFIG_SPEED_OPTIMIZATIONS unset: part of any "
                  "measured-vs-estimated gap is debug overhead, not silicon")
 
+    # Snapshot the model target at build time, so a later bundle replay can't
+    # relabel these measurements after the workspace .cfsconfig changes.
+    from build_bundle import ai_model_target
+    record["execution"]["ai_model_target"] = ai_model_target(ws, args.core)
+
     elf, elf_source, elf_error = discover_elf(ws, project, bd, args.elf)
     build_record = record.setdefault("build", {})
     if elf:
@@ -1754,21 +1991,36 @@ def main():
         return finish(r, dict(record, status="completed", endpoint="build"))
 
     # ---- phase: flash + capture ----------------------------------------
-    if not args.port:
-        r.mark("capture", "failed", 0.0, error="--port is required to capture")
+    if not aiprof:
+        output = {"Interface": "UART", "Format": "TEXT", "Port": args.port}
+    interface = output.get("Interface") or "UART"
+    rtt_port = aiprof.get("RttPort")
+    capture_args, capture_error = capture_args_for(output, args.port, rtt_port)
+    if capture_error:
+        r.mark("capture", "failed", 0.0, error=capture_error)
         return finish(r, dict(record, status="failed"), failed="capture", code=1)
-    aiprof = {}
-    ap_path = os.path.join(ws, ".cfs", "ai.cfsaiprof")
-    if os.path.isfile(ap_path):
-        try:
-            aiprof = json.load(open(ap_path))
-        except (ValueError, OSError):
-            pass
+    if interface == "RTT" and not (runtime_mode == "text" or profiler_text):
+        r.mark("capture", "failed", 0.0,
+               error="the runner can't capture CTF traces over RTT; "
+                     "use the ai e2e route (references/e2e-route.md)")
+        return finish(r, dict(record, status="failed"), failed="capture", code=1)
+    if interface == "RTT" and args.port:
+        note(f"the workspace outputs over RTT, so --port {args.port} is ignored")
     label = (aiprof.get("Debuggers") or {}).get(args.probe)
     task = sanitize_task_label(label) if label else f"flash_run_{args.probe}"
     record["execution"]["flash_task"] = task
-    record["execution"]["capture"] = (aiprof.get("Output") if aiprof else {
-        "Interface": "UART", "Format": "TEXT", "Port": args.port})
+    record["execution"]["capture"] = output
+    run_order = aiprof.get("RunOrder")
+    if run_order is None:
+        run_order = ["capture", "flash"]
+    # The evaluation needs both a fresh flash (for the run marker) and a
+    # capture, so only these two orders are runnable. Check before either
+    # action, so an unsupported order never replaces the board's firmware.
+    if run_order not in (["flash", "capture"], ["capture", "flash"]):
+        r.mark("capture", "failed", 0.0,
+               error=f"unsupported RunOrder {run_order} in .cfs/ai.cfsaiprof; "
+                     "the runner needs both flash and capture")
+        return finish(r, dict(record, status="failed"), failed="capture", code=1)
 
     secs = int(expected * ((est_ms or 0) / 1000.0) * args.capture_margin) + args.settle_seconds
     secs = max(secs, args.settle_seconds + 2)
@@ -1776,20 +2028,27 @@ def main():
     record["runtime_plan"]["capture_derivation"] = (
         f"{expected} inferences x {est_ms} ms x {args.capture_margin} margin "
         f"+ {args.settle_seconds}s settle")
-    note(f"flash task {task} on {args.probe} via {args.port}")
+    source = (f"RTT port {rtt_port or 19021}" if interface == "RTT"
+              else args.port)
+    note(f"flash task {task} on {args.probe}, capturing from {source}")
     note(f"capture window {secs}s = {expected} inferences x "
          f"{(est_ms or 0):.3f} ms x {args.capture_margin} margin "
          f"+ {args.settle_seconds}s settle")
     say("    -> flashing now; this REPLACES the firmware on the attached board")
-    if runtime_mode == "text":
+    if runtime_mode == "text" or profiler_text:
         run_id = record["runtime_plan"]["run_id"]
-        rc, text_files = text_capture(r, cu, ws, project, args.port, task, secs, run_id)
+        rc, text_files = text_capture(r, cu, ws, project, capture_args, task, secs, run_id,
+                                      run_order, expected if profiler_text else None)
         if rc != 0:
             return finish(r, dict(record, status="failed"), failed="flash_capture", code=1)
         if args.stop_after == "capture":
             return finish(r, dict(record, status="completed", endpoint="text capture"))
         argv = [sys.executable, os.path.join(HERE, "analyze_text.py"), *text_files,
                 "--run-id", run_id, "--json"]
+        if profiler_text:
+            argv += ["--expected", str(expected)]
+            if args.warmup:
+                argv += ["--warmup", str(args.warmup)]
         rc, out, _ = r.run("analyze_text", argv, check=False)
         try:
             analysis = json.loads(out)
@@ -1799,28 +2058,42 @@ def main():
             analysis = None
         if rc != 0 or not analysis or analysis.get("status") != "completed_smoke":
             record["remedy"] = [
-                "The UART capture did not contain this firmware's run marker, all four "
-                "ordered Test lines and the final Done marker in one harness invocation. "
-                "Inspect text_capture.log and the raw capture before a targeted retry."
+                (f"The {interface} capture did not contain this firmware's run marker, "
+                 f"{expected} numbered Inference lines and the final Inferences summary. "
+                 if profiler_text else
+                 "The UART capture did not contain this firmware's run marker, all four "
+                 "ordered Test lines and the final Done marker in one harness invocation. ")
+                + "Inspect text_capture.log and the raw capture before a targeted retry."
             ]
             return finish(r, dict(record, status="failed"), failed="analyze_text", code=1)
         cycles = analysis.get("cycles")
         record["runtime"] = {
             "expected_inferences": expected,
             "observed_inferences": analysis.get("observed_inferences"),
-            "valid_inferences": analysis.get("observed_inferences"),
+            "valid_inferences": analysis.get("valid_inferences",
+                                             analysis.get("observed_inferences")),
             "complete": analysis.get("observed_inferences") == expected,
             "cycles": cycles,
             "arena_used_bytes": analysis.get("arena_used_bytes"),
             "accuracy_measured": False,
             "per_layer_timing_available": False,
-            "user_dataset_exercised": False,
+            "user_dataset_exercised": bool(profiler_text and dataset),
             "text_files": text_files,
         }
-        record["endpoint"] = "hardware inference smoke evaluation"
+        if profiler_text:
+            latency_ns = analysis.get("latency_ns") or {}
+            if latency_ns.get("mean"):
+                record["runtime"]["mean_latency_ms"] = round(latency_ns["mean"] / 1e6, 6)
+                if est_ms:
+                    record["runtime"]["measured_vs_estimated_ratio"] = round(
+                        record["runtime"]["mean_latency_ms"] / est_ms, 4)
+        record["endpoint"] = ("hardware evaluation" if profiler_text
+                              else "hardware inference smoke evaluation")
         save_record(r, record)
         bargv = [sys.executable, os.path.join(HERE, "build_bundle.py"),
                  "--evidence", ev, "--workspace", ws, "--project", project]
+        if profiler_text and args.warmup:
+            bargv += ["--warmup", str(args.warmup)]
         if r.run("build_bundle", bargv)[0] != 0:
             return finish(r, dict(record, status="failed"), failed="build_bundle", code=1)
         with open(os.path.join(ev, "manifest.json")) as fh:
@@ -1833,6 +2106,11 @@ def main():
         if cycles:
             note(f"whole-inference cycles mean {cycles.get('mean')}, "
                  f"min {cycles.get('min')}, max {cycles.get('max')}")
+        if profiler_text:
+            if record["runtime"].get("mean_latency_ms"):
+                note(f"latency mean {record['runtime']['mean_latency_ms']:.3f} ms "
+                     "(whole inference; no per-layer timing in text output)")
+            return finish(r, dict(record, status="completed"), failed=None, code=0)
         note(TEXT_RUNTIME_NOTICE)
         return finish(r, dict(record, status="completed_smoke"),
                       failed=None, code=0)

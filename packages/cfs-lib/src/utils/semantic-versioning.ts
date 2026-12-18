@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -91,4 +91,68 @@ export function findMatchingVersion(
 
 	// Invalid version/range format
 	return undefined;
+}
+
+// The package manager's range syntax (`has_version_range` in cmd_cfs.py). Any
+// other expression, such as `1.x` or a hyphen range, is an exact version there
+// that only an identical string satisfies.
+const RANGE_OPERATOR_PATTERN = /[~^><|*]/;
+
+/**
+ * Checks whether an installed version fulfils the version a manifest asks for,
+ * the way the package manager's install plan does. An identical string always
+ * does. A plain version (including prerelease tags and build metadata) never
+ * matches a different string. Ranges using the package manager's range syntax
+ * (^, ~, >, <, ||, *) are evaluated with semver. Other expressions, such as
+ * `1.x` or hyphen ranges, and anything that cannot be evaluated count as
+ * unsatisfied, so callers fall back to the authoritative install plan.
+ * @param installedVersion - The version that is installed
+ * @param requestedVersion - The exact version or range declared by a manifest
+ * @returns True when the installed version satisfies the request
+ */
+export function isVersionSatisfied(
+	installedVersion: string,
+	requestedVersion: string
+): boolean {
+	if (installedVersion === requestedVersion) {
+		return true;
+	}
+
+	if (
+		semver.valid(requestedVersion) ||
+		!RANGE_OPERATOR_PATTERN.test(requestedVersion)
+	) {
+		return false;
+	}
+
+	return (
+		findMatchingVersion(requestedVersion, [installedVersion]) !==
+		undefined
+	);
+}
+
+/**
+ * Drops the requirements that an installed package already satisfies.
+ * @param requirements - Packages declared by workspace manifests
+ * @param installed - Installed packages, at most one version per name
+ * @returns The requirements still needing a check, in their original order
+ */
+export function filterUnsatisfiedPackages<
+	T extends { name: string; version: string }
+>(
+	requirements: readonly T[],
+	installed: readonly { name: string; version: string }[]
+): T[] {
+	const installedVersions = new Map(
+		installed.map((pkg) => [pkg.name, pkg.version])
+	);
+
+	return requirements.filter((pkg) => {
+		const installedVersion = installedVersions.get(pkg.name);
+
+		return (
+			installedVersion === undefined ||
+			!isVersionSatisfied(installedVersion, pkg.version)
+		);
+	});
 }

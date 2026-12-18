@@ -47,6 +47,11 @@ import {
 import { ViewContainerItem } from "./view-container-item";
 import { ContextBase } from "./context-base";
 import { OzoneDebugConfiguration } from "../configurations/externalDebugConfiguration";
+import {
+  getLaunchEntries,
+  getVisibleAndSorted,
+  type LaunchPresentation,
+} from "./launch-entries";
 import type { CfsIDETaskProvider } from "../providers/cfs-ide-task-provider";
 
 /**
@@ -367,35 +372,49 @@ export class ActionsViewProvider
     workspaceFolders: readonly vscode.WorkspaceFolder[] | undefined,
   ) {
     let actions: ViewContainerItem[] = [];
-    workspaceFolders
-      ?.filter(
+    // List the entries the way the VS Code Run and Debug dropdown does:
+    // hidden entries are left out and the rest follow their presentation
+    // group and order, across all folders shown.
+    const launchEntries = (workspaceFolders ?? [])
+      .filter(
         (folder) =>
           folder.name === this.activeContext ||
           this.activeContext === WORKSPACE_CONTEXT,
       )
-      .forEach((workspaceFolder: vscode.WorkspaceFolder) => {
+      .flatMap((workspaceFolder) => {
+        // Read only this folder's launch file. A plain `get` also returns the
+        // entries of the .code-workspace file, which `startDebugging` cannot
+        // find through a folder.
         const configuration = vscode.workspace.getConfiguration(
           "launch",
           workspaceFolder,
         );
-        const launchConfigs = configuration.get(
-          "configurations",
-        ) as vscode.DebugConfiguration[];
-        launchConfigs.forEach((launchConfig: vscode.DebugConfiguration) => {
-          if (!launchConfig.coreDump) {
-            actions.push(
-              new ViewContainerItem({
-                icon: new vscode.ThemeIcon(DEBUG_ALT),
-                label: launchConfig.name,
-                commandId: undefined,
-                commandArgs: [workspaceFolder, launchConfig.name],
-                collapsible: vscode.TreeItemCollapsibleState.None,
-                contextValue: DEBUG_LAUNCH_CONTEXT,
-              }),
-            );
-          }
-        });
+        return getLaunchEntries(
+          configuration.inspect<vscode.DebugConfiguration[]>("configurations")
+            ?.workspaceFolderValue,
+          configuration.inspect<vscode.DebugConfiguration[]>("compounds")
+            ?.workspaceFolderValue,
+        ).map((entry) => ({
+          workspaceFolder,
+          name: entry.name,
+          presentation: entry.presentation as LaunchPresentation | undefined,
+        }));
       });
+
+    for (const { workspaceFolder, name } of getVisibleAndSorted(
+      launchEntries,
+    )) {
+      actions.push(
+        new ViewContainerItem({
+          icon: new vscode.ThemeIcon(DEBUG_ALT),
+          label: name,
+          commandId: undefined,
+          commandArgs: [workspaceFolder, name],
+          collapsible: vscode.TreeItemCollapsibleState.None,
+          contextValue: DEBUG_LAUNCH_CONTEXT,
+        }),
+      );
+    }
 
     // Add an Ozone debug action per Ozone-capable core (one .jdebug per project).
     const foldersToCheck =

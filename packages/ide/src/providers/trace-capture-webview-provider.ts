@@ -226,31 +226,6 @@ function runPython(
 }
 
 /**
- * Resolves the interpreter that builds the virtual environment. The CFS SDK
- * ships one, so a user without a system Python can still set it up.
- *
- * @returns the interpreter to create the virtual environment with
- */
-async function resolveSdkPython(): Promise<string> {
-  const sdkPath = await Utils.getSdkPath();
-  const isWindows = process.platform === "win32";
-  const sdkPython = sdkPath
-    ? path.join(
-        sdkPath,
-        "Tools",
-        "python",
-        isWindows ? "python.exe" : path.join("bin", "python3"),
-      )
-    : undefined;
-
-  if (sdkPython && fs.existsSync(sdkPython)) {
-    return sdkPython;
-  }
-
-  return isWindows ? "python" : "python3";
-}
-
-/**
  * Offers to create the virtual environment the Zephelin backend runs in,
  * inside the user's workspace.
  *
@@ -288,7 +263,7 @@ async function offerZephelinVirtualEnvironment(
     },
     async (progress, token) => {
       try {
-        const sdkPython = await resolveSdkPython();
+        const sdkPython = Utils.resolveSdkPython();
 
         await runPython(
           sdkPython,

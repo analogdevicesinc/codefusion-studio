@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2025 Analog Devices, Inc.
+ * Copyright (c) 2025-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,7 +14,6 @@
  */
 
 import {
-	Badge,
 	Button,
 	CollapseAllIcon,
 	ExpandAllIcon
@@ -61,10 +60,7 @@ export function Profiling() {
 			<div className={styles.container}>
 				<header className={styles.header}>
 					<div className={styles.titleContainer}>
-						<h1 className={styles.title}>
-							{i10n.title}
-							<Badge appearance='primary'>BETA</Badge>
-						</h1>
+						<h1 className={styles.title}>{i10n.title}</h1>
 						<p className={styles.titleDescription}>{i10n.subtitle}</p>
 					</div>
 					<div className={styles.headerControls}>

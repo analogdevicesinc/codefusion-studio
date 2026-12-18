@@ -18,6 +18,7 @@ import {
 	type FirewallZoneAccessMode,
 	type FirewallZoneAccessModeId
 } from '../../../types/firewall';
+import {getSocFirewallAccessModes} from '../../../utils/firewall';
 
 export const DEFAULT_FIREWALL_ZONE_ACCESS_MODE: FirewallZoneAccessMode =
 	'open';
@@ -31,6 +32,50 @@ export const DEFAULT_FIREWALL_ZONE_ACCESS_MODES: Record<
 	secureNonPrivileged: true,
 	securePrivileged: true
 };
+
+/**
+ * The SoC data model `AccessModes` id each zone access mode corresponds to.
+ */
+export const FIREWALL_ZONE_ACCESS_MODE_DATA_MODEL_IDS: Record<
+	FirewallZoneAccessModeId,
+	string
+> = {
+	nonSecureNonPrivileged: 'NS NP',
+	nonSecurePrivileged: 'NS P',
+	secureNonPrivileged: 'S NP',
+	securePrivileged: 'S P'
+};
+
+/**
+ * Resolves the label of a zone access mode from the SoC data model.
+ * @param id The zone access mode.
+ * @returns The data-model description, or `undefined` when the data model
+ * does not define the mode.
+ */
+export function getFirewallZoneAccessModeLabel(
+	id: FirewallZoneAccessModeId
+): string | undefined {
+	const dataModelId = FIREWALL_ZONE_ACCESS_MODE_DATA_MODEL_IDS[id];
+
+	return getSocFirewallAccessModes().find(
+		mode => mode.Id === dataModelId
+	)?.Description;
+}
+
+/**
+ * Maps a SoC data model `AccessModes` id back to the zone access mode it
+ * corresponds to.
+ * @param dataModelId The data-model access mode id.
+ * @returns The zone access mode, or `undefined` when the id is not one of the
+ * four zone permissions (for example `ALLOW`).
+ */
+export function findFirewallZoneAccessModeId(
+	dataModelId: string
+): FirewallZoneAccessModeId | undefined {
+	return FIREWALL_ZONE_ACCESS_MODE_IDS.find(
+		id => FIREWALL_ZONE_ACCESS_MODE_DATA_MODEL_IDS[id] === dataModelId
+	);
+}
 
 export const MAX_FIREWALL_ZONE_NAME_LENGTH = 50;
 

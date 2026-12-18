@@ -9,6 +9,9 @@ new tuple, use `scripts/run_evaluation.py` from SKILL.md §3: E2E has no stop-be
 option and discards compatibility, static profiling, workspace creation and
 source generation when the build fails.
 
+Exception: the runner can't capture CTF traces over RTT. For a workspace that
+outputs CTF over RTT, use this route even on a first run.
+
 E2E also cannot select a template, set a custom trace filename, or capture
 native USB.
 
@@ -36,6 +39,12 @@ there.
 ## Behavior
 
 - `DEBUGGER` is `JLink` or `CMSIS-DAP`.
+- The example command is for serial output. When the workspace outputs its
+  traces over RTT, remove `--port "$PORT"` from it: E2E captures from the
+  J-Link RTT telnet server, and warns that `--port` is ignored if you pass it.
+  RTT capture needs `cfs.jlink.path` in the `cfsutil` `config.json`. `cfsutil`
+  doesn't read VS Code user settings, and the workspace E2E creates doesn't set
+  it, so without it the capture is empty.
 - Omit `--dataset` when intentionally using synthetic inputs.
 - Set `--core` to the user's chosen model core or the core fixed by the selected
   workflow/plugin. If multiple eligible cores remain without a predefined choice,
@@ -46,11 +55,13 @@ there.
   runs, so always invoke it in text mode. Do not pass `--quiet` when you need the
   capture and report paths, because it hides that output too.
 
-E2E validates `--soc` and `--port` up front and fails immediately if either is
-unknown. It then runs, in order: compatibility checking; optional **static**
-resource profiling; AI workspace creation / model integration / runtime-source
-generation; then the generated flash/run task with its build dependency and
-serial capture.
+E2E validates `--soc` up front and fails immediately if it is unknown. It then
+runs, in order: compatibility checking; optional **static** resource profiling;
+AI workspace creation / model integration / runtime-source generation; then the
+generated flash/run task with its build dependency and capture over serial or
+RTT. E2E checks `--port` only for serial output, after workspace creation and
+before the flash/run task builds the firmware. A port failure is therefore no
+evidence that the firmware built.
 
 `--run-profiler` requests and generates a static profile estimate — it does not configure
 runtime instrumentation.
@@ -77,6 +88,11 @@ to it alone does not resolve this ambiguity.
 Retain command output, the static report at `<output>/<name>.cfsreport`, and
 the actual emitted trace paths. Compatibility evidence may live in the captured
 log rather than a separate report file.
+
+If the workspace outputs text traces, as the Alif profiling template does, this route
+is capture-only: `build_bundle.py` can't normalize E2E `.txt` captures. Skip the
+normalization step, retain the `.txt` capture, and report it as raw text output
+without runtime statistics. Use the runner when the user needs statistics.
 
 Afterwards apply SKILL.md §6 ("Measurement integrity") to the retained evidence.
 Normalize it with `scripts/build_bundle.py --evidence "$EVIDENCE" --workspace

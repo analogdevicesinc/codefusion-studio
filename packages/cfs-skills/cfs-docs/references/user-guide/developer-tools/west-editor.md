@@ -1,7 +1,7 @@
 ---
 description: Use the West Editor in CodeFusion Studio to view and edit the projects, groups, and group filter of a west.yml manifest.
 author: Analog Devices
-date: 2026-11-06
+date: 2026-11-23
 ---
 
 # West Editor
@@ -17,12 +17,15 @@ The editor changes only the fields it shows and leaves the rest of the file as i
 
 ## Open the West Editor
 
-The West Editor opens by default when you open a file named `west.yml`. To open a manifest, use the `west.yml` of a west workspace that you manage yourself, such as one you create with `west init`. In a west workspace, the main manifest is in the manifest repository, for example `zephyr/west.yml`.
+The West Editor opens by default when you open a file named `west.yml`. To open a manifest from a west workspace that you manage yourself, such as one you create with `west init`:
+
+1. Open the west topdir (the folder that contains `.west/`), or a folder that contains it, as a VS Code workspace folder. The editor needs this to show project folders in the Explorer.
+2. Open the main manifest from the manifest repository, for example `zephyr/west.yml`.
 
 You can also open imported manifests that have other file names from the **Manifests** tab.
 
 !!! tip
-    Zephyr projects that CodeFusion Studio creates use the west workspace that ships with the installed Zephyr package, which you can't modify. To view this west workspace in the West Editor, open the [Packages view](../installation/package-manager/view-installed-packages.md) in the CodeFusion Studio sidebar, expand a Zephyr package, and open its `zephyr/west.yml` file. Files in the Packages view open in read-only mode. The West Editor shows your changes to that file, but they aren't saved. Use the file to see how the editor works.
+    Zephyr projects created by CodeFusion Studio use the west workspace that ships with the installed Zephyr package, which you can't modify. To view this west workspace in the West Editor, open the [Packages view](../installation/package-manager/view-installed-packages.md) in the CodeFusion Studio sidebar, expand a Zephyr package, and open its `zephyr/west.yml` file. The West Editor opens this file in [read-only mode](#edit-a-manifest), but you can still use it to browse the tabs, search, and filters.
 
 ### Switch between the West Editor and text
 
@@ -59,18 +62,22 @@ The **Projects** tab shows one card for each project in the manifest. Each card 
 - The **Groups** the project belongs to
 - The path west checks the project out to, and the URL west fetches it from
 
+To reveal a project folder in the VS Code Explorer, select its path. The path isn't selectable for projects marked **Disabled** or **Not Cloned**. The Explorer can reveal the folder only if it's inside an open workspace folder.
+
+To open a remote repository in your browser, select its HTTP or HTTPS URL. To copy the project path or any remote URL to the clipboard, select **Copy path** or **Copy URL** next to it.
+
 The status badge shows the first of the following that applies to the project:
 
 | Status | Meaning |
-|--------|---------|
+| --- | --- |
 | Disabled | West treats the project as inactive, for example because the group filter disables its groups. |
 | Not Cloned | The project is enabled but hasn't been cloned, or has been removed from your local workspace. Run `west update` to clone it. |
-| Different Revision | The checked-out commit doesn't match the revision that `west.yml` defines. |
+| Different Revision | The checked-out commit doesn't match the revision that `west.yml` defines. See [Resolve a different revision](#resolve-a-different-revision). |
 | Modified Files | The project has uncommitted changes to tracked files. |
 | Untracked Files | The project has files that Git doesn't track. |
 | In Sync | The project in your local workspace matches what `west.yml` defines, with no local changes. |
 
-The editor reads statuses from your workspace with `west` and Git, and refreshes them when you save the file.
+The editor reads statuses from your workspace with `west` and Git, and updates them while the editor is open. When a project's files, Git state, or revision change on disk, the editor refreshes the status badge of that project without a save or tab switch, and the status filters update with it.
 
 ![Three project cards showing the Different Revision, Modified Files, and Untracked Files status badges, with the matching status filter chips turned on](./images/west-editor-status-badges-dark.png#only-dark)
 ![Three project cards showing the Different Revision, Modified Files, and Untracked Files status badges, with the matching status filter chips turned on](./images/west-editor-status-badges-light.png#only-light)
@@ -102,13 +109,57 @@ To find projects, enter text in **Search Projects**. The editor filters the list
 
 ## Edit a manifest
 
-To edit the manifest of a west workspace that you manage, open the `west.yml` file, make your changes, and save the file. Your changes apply to the open file and are written to disk when you save. The editor then refreshes the project statuses from your workspace.
+You can edit a manifest that's inside your VS Code workspace. Open the `west.yml` file, make your changes, and save the file. Your changes apply to the open file and are written to disk when you save. The editor also refreshes the project statuses from your workspace.
+
+To prevent accidental changes, the West Editor opens some manifests in read-only mode. A ribbon explains why. The editing controls are disabled, and the editor rejects changes to the file.
+
+| Manifest location | Ribbon message | Can you unlock it in the West Editor? |
+| --- | --- | --- |
+| Inside an installed CodeFusion Studio package, or inside a tool search folder (see the `cfs.tools.searchDirectories` setting) | **Read-only: this manifest is part of a package-managed workspace.** | No. |
+| Outside every folder of your VS Code workspace | **Read-only: West Manifest is outside of the current workspace.** | Yes. Select **Edit** on the ribbon. The manifest stays editable until you close the editor. |
+
+If you open a manifest from a package or tool search folder as text with **Open west.yml as Text**, the text editor is also read-only.
 
 If the editor shows `Could not sync west.yml:`, it couldn't read or update the manifest. See [Fix manifest errors](#fix-manifest-errors).
 
 ### Edit a project revision
 
 On the **Projects** tab, edit the **Revision** field on the project card.
+
+### Resolve a different revision
+
+When a project card shows **Different Revision**, the checked-out revision differs from the manifest. This can happen when you check out a different commit or branch in the project, or change its revision in `west.yml` without running `west update`.
+
+To resolve the mismatch for one project, select an action on its card:
+
+- **Update Manifest:** Sets the project revision in `west.yml` to the full Git commit ID of the checked-out commit. The file remains unsaved so you can review or undo the edit. The button is disabled when the manifest is read-only.
+- **Update Project:** Saves any unsaved changes to `west.yml`, then runs `west update <project>` to check out the project revision that the manifest defines. The command times out after 10 minutes.
+
+![A project card showing the Different Revision status badge, with the Update Manifest and Update Project buttons](./images/west-editor-different-revision-dark.png#only-dark)
+![A project card showing the Different Revision status badge, with the Update Manifest and Update Project buttons](./images/west-editor-different-revision-light.png#only-light)
+
+To resolve mismatches for all projects, select an action in the out-of-sync warning on the **Projects** tab:
+
+- **Update Manifest:** Does the same as **Update Manifest** on a project card, for every project with a different revision. The changes form a single edit, so one undo reverts them all.
+- **Update Projects:** Does the same as **Update Project** on a project card, for every project with a different revision, one at a time. If an update fails, the remaining updates continue.
+
+The warning counts projects with a different revision, modified files, or untracked files. Both actions apply only to projects with a different revision and are disabled when no projects have that status.
+
+!!! note
+    Both **Update Manifest** actions also immediately move the Git `manifest-rev` reference of each affected project to its checked-out commit. Undoing the edit to `west.yml` doesn't restore these references.
+
+#### Troubleshoot updates
+
+If an update fails, the project card displays the output from west or Git.
+
+If projects fail during a bulk update, an error message also shows how many failed. Select the chevron icon :material-chevron-down: to list the failed projects, then select a project name to scroll to its card and read the output. Selecting a project name also clears the search and filters.
+
+To close the output or dismiss the error message, select the × icon.
+
+![The out-of-sync warning with the Update Manifest and Update Projects buttons, and an error message reporting that one project failed to update, expanded to list hal_adi](./images/west-editor-update-failed-dark.png#only-dark)
+![The out-of-sync warning with the Update Manifest and Update Projects buttons, and an error message reporting that one project failed to update, expanded to list hal_adi](./images/west-editor-update-failed-light.png#only-light)
+
+If a project follows a branch, such as `main`, it can show **Different Revision** even if you haven't changed the project, for example after a failed `west update`. Select **Update Project** to retry the update and refresh the status.
 
 ### Add a group to a project
 
@@ -133,7 +184,7 @@ On the **Groups** tab, set each group to **Enabled**, **Disabled**, or **None**.
 
 ## Add a project
 
-In the current version, the West Editor doesn't support adding projects. To add one, open `west.yml` as text and add the project entry. The editor then shows the new project as a card.
+In the current version, the West Editor doesn't support adding projects. To add one, open `west.yml` as text and add the project entry. The editor then shows the new project as a card. If the manifest is read-only, see [Edit a manifest](#edit-a-manifest).
 
 ## Fix manifest errors
 

@@ -20,7 +20,7 @@ $ npm install -g cfsutil
 $ cfsutil COMMAND
 running command...
 $ cfsutil (--version)
-cfsutil/2.4.0 linux-x64 node-v24.22.2
+cfsutil/2.5.0 darwin-arm64 node-v22.23.1
 $ cfsutil --help [COMMAND]
 USAGE
   $ cfsutil COMMAND
@@ -45,6 +45,7 @@ USAGE
 * [`cfsutil auth login`](#cfsutil-auth-login)
 * [`cfsutil auth logout`](#cfsutil-auth-logout)
 * [`cfsutil auth status`](#cfsutil-auth-status)
+* [`cfsutil autocomplete [SHELL]`](#cfsutil-autocomplete-shell)
 * [`cfsutil catalog restore`](#cfsutil-catalog-restore)
 * [`cfsutil catalog update`](#cfsutil-catalog-update)
 * [`cfsutil cfsplugins list`](#cfsutil-cfsplugins-list)
@@ -70,6 +71,7 @@ USAGE
 * [`cfsutil pkg dependencies PACKAGEREFERENCE`](#cfsutil-pkg-dependencies-packagereference)
 * [`cfsutil pkg disable-remote REMOTENAME`](#cfsutil-pkg-disable-remote-remotename)
 * [`cfsutil pkg enable-remote REMOTENAME`](#cfsutil-pkg-enable-remote-remotename)
+* [`cfsutil pkg git-remote setup`](#cfsutil-pkg-git-remote-setup)
 * [`cfsutil pkg info PACKAGEREFERENCE`](#cfsutil-pkg-info-packagereference)
 * [`cfsutil pkg install [REFERENCE]`](#cfsutil-pkg-install-reference)
 * [`cfsutil pkg list [PATTERN]`](#cfsutil-pkg-list-pattern)
@@ -240,9 +242,9 @@ Full end-to-end workflow for ai model inference
 
 ```
 USAGE
-  $ cfsutil ai e2e -s <value> --board <value> -m <value> -d JLink|CMSIS-DAP --port <value> [-f json|text]
-    [-v | -q] [-c <value>] [--dataset <value>] [-o <value>] [--name <value>] [--skip-compat] [--run-profiler] [-x
-    <value>...] [--timeout <value>] [--create-reports]
+  $ cfsutil ai e2e -s <value> --board <value> -m <value> -d JLink|CMSIS-DAP [-f json|text] [-v | -q] [-c
+    <value>] [--dataset <value>] [-o <value>] [--name <value>] [--skip-compat] [--run-profiler] [-x <value>...] [--port
+    <value>] [--timeout <value>] [--create-reports]
 
 FLAGS
   -c, --core=<value>            Target core
@@ -261,17 +263,20 @@ FLAGS
                                 --no-create-reports to skip. Only supported by workspaces that output CTF traces
       --dataset=<value>         Path or URL to the sample dataset for the model
       --name=<value>            Name for new workspace, defaults to: ws.soc.core.timestamp
-      --port=<value>            (required) Specify the serial port name (e.g., COM3, /dev/ttyUSB0)
+      --port=<value>            Specify the serial port name (e.g., COM3, /dev/ttyUSB0). Required unless the workspace
+                                outputs its traces over RTT.
       --run-profiler            Run static profiling analysis
       --skip-compat             Skip the model compatibility check
-      --timeout=<value>         [default: 20] Terminate serial capture after the given number of seconds. Use 0 to
-                                capture indefinitely.
+      --timeout=<value>         [default: 20] Terminate the capture after the given number of seconds. Use 0 to capture
+                                indefinitely.
 
 DESCRIPTION
   Full end-to-end workflow for ai model inference
 
 EXAMPLES
   $ cfsutil ai e2e --soc MAX32690 --board EvKit_V1 --model model.tflite --debugger JLink --port /dev/ttyUSB0
+
+  $ cfsutil ai e2e --soc AE822FA0E5597LS0 --board DevKit-E8 --core M55_HP --model model.tflite --debugger JLink
 ```
 
 _See code: [src/commands/ai/e2e.ts](src/commands/ai/e2e.ts)_
@@ -530,6 +535,37 @@ ALIASES
   $ cfsutil auth status
 ```
 
+## `cfsutil autocomplete [SHELL]`
+
+Display autocomplete installation instructions.
+
+```
+USAGE
+  $ cfsutil autocomplete [SHELL] [-r]
+
+ARGUMENTS
+  [SHELL]  (zsh|bash|powershell) Shell type
+
+FLAGS
+  -r, --refresh-cache  Refresh cache (ignores displaying instructions)
+
+DESCRIPTION
+  Display autocomplete installation instructions.
+
+EXAMPLES
+  $ cfsutil autocomplete
+
+  $ cfsutil autocomplete bash
+
+  $ cfsutil autocomplete zsh
+
+  $ cfsutil autocomplete powershell
+
+  $ cfsutil autocomplete --refresh-cache
+```
+
+_See code: [@oclif/plugin-autocomplete](https://github.com/oclif/plugin-autocomplete/blob/v4.0.6/src/commands/autocomplete/index.ts)_
+
 ## `cfsutil catalog restore`
 
 Restore the catalog to its original version using the backup stored in `<install_dir>/Data/SoC/catalog.zip`. This will delete the existing catalog.
@@ -701,7 +737,7 @@ USAGE
   $ cfsutil dt parse [FILEPATH] [-f json|text] [-v | -q] [-I <value>...] [-o <value>]
 
 ARGUMENTS
-  FILEPATH  Devicetree (text) file path
+  [FILEPATH]  Devicetree (text) file path
 
 FLAGS
   -I, --includeDirs=<value>...  Include file paths. -Idir1 -Idir2 -Idir3 ...
@@ -855,7 +891,7 @@ USAGE
   $ cfsutil help [COMMAND...] [-n]
 
 ARGUMENTS
-  COMMAND...  Command to show help for.
+  [COMMAND...]  Command to show help for.
 
 FLAGS
   -n, --nested-commands  Include all nested commands in the output.
@@ -1188,6 +1224,69 @@ DESCRIPTION
 
 _See code: [src/commands/pkg/enable-remote.ts](src/commands/pkg/enable-remote.ts)_
 
+## `cfsutil pkg git-remote setup`
+
+Helper command to configure shell to consume CFS packages via cfspkg custom git transport.
+
+```
+USAGE
+  $ cfsutil pkg git-remote setup [--zsh | --bash | --powershell]
+
+FLAGS
+  --bash        Output configuration script for bash shell.
+  --powershell  Output configuration script for PowerShell.
+  --zsh         Output configuration script for zsh shell.
+
+DESCRIPTION
+  Helper command to configure shell to consume CFS packages via cfspkg custom git transport.
+
+  The command can be used in two ways, both of which print to stdout:
+
+  Without flags: prints the raw path to the directory containing the git-remote helper.
+  Use it to add the helper to your PATH manually.
+
+  With a shell flag (--bash, --zsh, --powershell): prints a configuration script for that
+  shell that adds the git-remote helper directory to your PATH.
+
+  Using the configuration scripts:
+
+  bash:
+  # one-time
+  source <(cfsutil pkg git-remote setup --bash)
+  # permanent
+  cfsutil pkg git-remote setup --bash >> ~/.bashrc
+  # or, for login shells: append to the first existing login file
+  for f in ~/.bash_profile ~/.bash_login ~/.profile; do [ -f "$f" ] && break; done
+  cfsutil pkg git-remote setup --bash >> "$f"
+
+  zsh:
+  # one-time
+  source <(cfsutil pkg git-remote setup --zsh)
+  # permanent
+  cfsutil pkg git-remote setup --zsh >> ~/.zshrc
+
+  cmd (Windows):
+  # Step 1: Get the git-remote helper path
+  cfsutil pkg git-remote setup
+  # Step 2a: One-time (current session only) - use the path from step 1
+  set PATH=<path-from-step-1>;%PATH%
+  # Step 2b: Permanent: add the path from step 1 to your user PATH
+  # using the Windows Environment Variables settings. Keep existing entries.
+
+  powershell (Windows):
+  # one-time (current session only)
+  cfsutil pkg git-remote setup --powershell | Out-String | Invoke-Expression
+  # permanent (add to PowerShell profile)
+  $d = [IO.Path]::GetDirectoryName($PROFILE)
+  [IO.Directory]::CreateDirectory($d) | Out-Null
+  if (!(Test-Path -LiteralPath $PROFILE)) {
+  [IO.File]::WriteAllBytes($PROFILE, [byte[]](0xEF,0xBB,0xBF))
+  }
+  cfsutil pkg git-remote setup --powershell | Add-Content -LiteralPath $PROFILE
+```
+
+_See code: [src/commands/pkg/git-remote/setup.ts](src/commands/pkg/git-remote/setup.ts)_
+
 ## `cfsutil pkg info PACKAGEREFERENCE`
 
 Retrieve a given package metadata. The package does not need to be installed for this information to be retrieved.
@@ -1220,8 +1319,8 @@ USAGE
   $ cfsutil pkg install [REFERENCE] [-f json|text] [-v | -q] [-l] [--acceptLicense] [-t <value>]
 
 ARGUMENTS
-  REFERENCE  Package reference (name/version) or path to a manifest file. eg. somePkg/2.0.0 or
-             /absolute/path/to/.cfsdependencies
+  [REFERENCE]  Package reference (name/version) or path to a manifest file. eg. somePkg/2.0.0 or
+               /absolute/path/to/.cfsdependencies
 
 FLAGS
   -f, --format=<option>  [default: text] Output in desired format
@@ -1248,7 +1347,7 @@ USAGE
   $ cfsutil pkg list [PATTERN] [-f json|text] [-v | -q] [--filter <value>...]
 
 ARGUMENTS
-  PATTERN  Optional pattern to be matched with package names. eg. "pkgName/1.*", "pkgNa*".
+  [PATTERN]  Optional pattern to be matched with package names. eg. "pkgName/1.*", "pkgNa*".
 
 FLAGS
   -f, --format=<option>    [default: text] Output in desired format
@@ -1274,7 +1373,7 @@ USAGE
   $ cfsutil pkg list-cache [PATTERN] [-f json|text] [-v | -q]
 
 ARGUMENTS
-  PATTERN  Optional pattern to be matched with package names. e.g. "pkgName/1.*", "pkgNa*".
+  [PATTERN]  Optional pattern to be matched with package names. e.g. "pkgName/1.*", "pkgNa*".
 
 FLAGS
   -f, --format=<option>  [default: text] Output in desired format
@@ -1589,7 +1688,7 @@ USAGE
   $ cfsutil plugins remove [PLUGIN...] [-h] [-v]
 
 ARGUMENTS
-  PLUGIN...  plugin to uninstall
+  [PLUGIN...]  plugin to uninstall
 
 FLAGS
   -h, --help     Show CLI help.
@@ -1630,7 +1729,7 @@ USAGE
   $ cfsutil plugins uninstall [PLUGIN...] [-h] [-v]
 
 ARGUMENTS
-  PLUGIN...  plugin to uninstall
+  [PLUGIN...]  plugin to uninstall
 
 FLAGS
   -h, --help     Show CLI help.
@@ -1658,7 +1757,7 @@ USAGE
   $ cfsutil plugins unlink [PLUGIN...] [-h] [-v]
 
 ARGUMENTS
-  PLUGIN...  plugin to uninstall
+  [PLUGIN...]  plugin to uninstall
 
 FLAGS
   -h, --help     Show CLI help.
@@ -1747,7 +1846,7 @@ USAGE
     <value>] [-o <value>] [-s <value>...]
 
 ARGUMENTS
-  SOCNAME  SoC to export, not including package
+  [SOCNAME]  SoC to export, not including package
 
 FLAGS
   -f, --format=<option>         [default: text] Output in desired format
@@ -1849,7 +1948,7 @@ USAGE
     <value>] [-o <value>] [-s <value>...]
 
 ARGUMENTS
-  SOCNAME  SoC to export, not including package
+  [SOCNAME]  SoC to export, not including package
 
 FLAGS
   -f, --format=<option>         [default: text] Output in desired format
@@ -2279,9 +2378,11 @@ Generates a workspace based on a configuration file or command line arguments.
 ```
 USAGE
   $ cfsutil workspace create [-f json|text] [-v | -q] [-s <value>...] [-i <value>] [-o <value>] [--name <value>]
-    [--soc <value>] [--board <value>] [--package <value>] [--template-id <value>] [--template-version <value>]
+    [--soc <value>] [--board <value>] [--package <value>] [--template-id <value>] [--template-version <value>] [-c
+    <value>]
 
 FLAGS
+  -c, --core=<value>              Target core. Required when template supports more than one core for the selected SoC
   -f, --format=<option>           [default: text] Output in desired format
                                   <options: json|text>
   -i, --input=<value>             File path for existing .cfsworkspace file
@@ -2303,6 +2404,8 @@ EXAMPLES
   $ cfsutil workspace create --workspace-file-path ./my_workspace.cfsworkspace
 
   $ cfsutil workspace create -o c:/tmp --name myNewWorkspace --soc ADSP-SC835 --board ADSPSC835-EV-SOM --template-id com.analog.sharcfx.example --template-version 1.0.1
+
+  $ cfsutil workspace create -o c:/tmp --name myNewWorkspace --soc AE822FA0E5597LS0 --board DevKit-E8 --template-id com.analog.zephyr.workspace.tflm.prof.alif --core M55_HP
 ```
 
 _See code: [src/commands/workspace/create.ts](src/commands/workspace/create.ts)_

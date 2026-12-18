@@ -15,13 +15,15 @@
 
 import type {
 	FirewallZone,
-	ResponderConfig
+	ResponderConfig,
+	UnresolvedFirewallEntry
 } from '../../types/firewall';
 import {areRangesOverlapping} from '../../utils/memory';
 import {
 	findResponderChild,
 	getResponderRegionInfo,
-	isMemoryRegionResponder
+	isMemoryRegionResponder,
+	parseEntryKey
 } from './firewall-data';
 import {FIREWALL_ZONE_ACCESS_MODE_IDS} from './firewall-zones/constants';
 
@@ -56,9 +58,11 @@ export function getZoneRegionRanges(
 	const seen = new Set<string>();
 
 	(zone?.selectedFirewalls ?? []).forEach(entryKey => {
-		const [column, parent, child] = entryKey.split('::');
+		const parsed = parseEntryKey(entryKey);
 
-		if (column !== 'responders' || !parent || !child) return;
+		if (parsed?.column !== 'responders') return;
+
+		const {parent, child} = parsed;
 
 		// A zone can only conflict with a region once, even if the key repeats.
 		if (seen.has(entryKey)) return;
@@ -217,19 +221,17 @@ export function getZoneAccessModeConflicts(
 					return;
 				}
 
-				const initiatorName = initiatorKey.split('::')[2];
-				const [, responderParent, responderChild] =
-					responderKey.split('::');
+				const initiator = parseEntryKey(initiatorKey);
+				const responder = parseEntryKey(responderKey);
 
 				conflicts.set(pairKey, {
 					initiatorKey,
 					responderKey,
-					initiatorName: initiatorName ?? initiatorKey,
-					responderName:
-						responderParent && responderChild
-							? (findResponderChild(responderParent, responderChild)
-									?.name ?? responderChild)
-							: responderKey,
+					initiatorName: initiator?.child ?? initiatorKey,
+					responderName: responder
+						? (findResponderChild(responder.parent, responder.child)
+								?.name ?? responder.child)
+						: responderKey,
 					conflictingZoneNames: [other.name]
 				});
 			});
@@ -341,8 +343,24 @@ function getAccessModeConflictCounts(
 }
 
 /**
- * Finds the zones containing at least one address overlap or access-mode
- * conflict.
+ * Lists the persisted entries of a zone whose group the SoC data model does
+ * not define. They cannot be generated, so each one is an error until removed.
+ *
+ * @param zone - The zone to validate.
+ * @returns The unresolved initiators followed by the unresolved responders.
+ */
+export function getZoneUnresolvedEntries(
+	zone: FirewallZone | undefined
+): UnresolvedFirewallEntry[] {
+	return [
+		...(zone?.unresolvedInitiators ?? []),
+		...(zone?.unresolvedResponders ?? [])
+	];
+}
+
+/**
+ * Finds the zones containing at least one address overlap, access-mode
+ * conflict or unresolved entry.
  *
  * @param zones - The configured firewall zones.
  * @param responderConfigs - The persisted responder config overrides.
@@ -358,6 +376,7 @@ export function getConflictingZoneIds(
 		.filter(
 			(zone, zoneIndex) =>
 				accessModeCounts[zoneIndex] > 0 ||
+				getZoneUnresolvedEntries(zone).length > 0 ||
 				Object.keys(getZoneOverlapConflicts(zone, responderConfigs))
 					.length > 0
 		)
@@ -367,7 +386,8 @@ export function getConflictingZoneIds(
 /**
  * Counts every conflict across all zones, which is the number of issues a user
  * has to resolve rather than the number of affected zones. Both sides of a
- * conflict are counted, matching the indicators shown on each zone.
+ * conflict are counted, matching the indicators shown on each zone, and each
+ * unresolved entry counts once.
  *
  * @param zones - The configured firewall zones.
  * @param responderConfigs - The persisted responder config overrides.
@@ -384,7 +404,8 @@ export function getFirewallErrorCount(
 			total +
 			Object.keys(getZoneOverlapConflicts(zone, responderConfigs))
 				.length +
-			accessModeCounts[zoneIndex],
+			accessModeCounts[zoneIndex] +
+			getZoneUnresolvedEntries(zone).length,
 		0
 	);
 }

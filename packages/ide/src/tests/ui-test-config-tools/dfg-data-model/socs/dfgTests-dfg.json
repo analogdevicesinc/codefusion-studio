@@ -58619,6 +58619,7 @@
       "AssociatedCore": "CMxx",
       "MinInputStreamBufferSize": 32,
       "MinOutputStreamBufferSize": 32,
+      "CanRouteToSelf": true,
       "InputStreams": [
         {
           "Config": {
@@ -60352,6 +60353,7 @@
       "OutputBufferSize": 1024,
       "MinInputStreamBufferSize": 32,
       "MinOutputStreamBufferSize": 32,
+      "CanRouteToSelf": true,
       "InputStreams": [
         {
           "Config": {
@@ -60838,6 +60840,7 @@
       "AssociatedCore": "AUXCORE",
       "MinInputStreamBufferSize": 32,
       "MinOutputStreamBufferSize": 32,
+      "CanRouteToSelf": true,
       "InputStreams": [
         {
           "Config": {
@@ -69194,6 +69197,7 @@
       "InputBufferSize": 65536,
       "OutputBufferSize": 2048,
       "InputAndOutputBuffersTied": true,
+      "CanRouteToSelf": true,
       "InputStreams": [
         {
           "BufferStart": 0,
@@ -72655,6 +72659,7 @@
       "OutputBufferSize": 16384,
       "MinInputStreamBufferSize": 32,
       "MinOutputStreamBufferSize": 32,
+      "CanRouteToSelf": true,
       "InputStreams": [
         {
           "Config": {
@@ -77292,6 +77297,7 @@
       "OutputBufferSize": 2048,
       "MinInputStreamBufferSize": 32,
       "MinOutputStreamBufferSize": 32,
+      "CanRouteToSelf": true,
       "InputStreams": [
         {
           "Config": {

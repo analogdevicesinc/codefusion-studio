@@ -59,6 +59,7 @@ import {
 	setScopes
 } from '../slices/scopes/scopes.reducer';
 import {formatDfgStreamsForPersistence} from './dfg-persistence-middleware';
+import {SocGasket} from 'cfs-types';
 
 export const scopedValueActions: Array<
 	ActionCreatorWithPayload<any>
@@ -172,7 +173,9 @@ function buildCurrentConfigOptionsFromState(
 }
 
 export function getScopesListenerMiddleware(
-	actionsArray: Array<ActionCreatorWithPayload<unknown>>
+	actionsArray: Array<ActionCreatorWithPayload<unknown>>,
+	gaskets: SocGasket[],
+	primaryProjectId: string
 ) {
 	const listenerMiddleware = createListenerMiddleware();
 
@@ -193,7 +196,9 @@ export function getScopesListenerMiddleware(
 
 			const updatedScopes = buildScopesDictionary(
 				controlsByProjectScope,
-				buildCurrentConfigOptionsFromState(state)
+				buildCurrentConfigOptionsFromState(state),
+				gaskets,
+				primaryProjectId
 			);
 
 			const scopes = replaceScopeEntriesByControlScope({

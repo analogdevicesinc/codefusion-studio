@@ -1,0 +1,23 @@
+{
+	"name": "Variables Tool V2",
+	"description": "A v2.0 tool with custom variables",
+	"id": "vars.v2",
+	"vendor": "ADI",
+	"version": "2.2.0",
+	"schemaVersion": "2.0",
+	"variables": {
+		"compilerPath": {
+			"value": "bin/gcc",
+			"relativePath": true
+		},
+		"debuggerPath": {
+			"value": "bin/gdb",
+			"relativePath": true
+		},
+		"sdkVersion": "2.2.0",
+		"absoluteConfig": {
+			"value": "/etc/tool/config.json",
+			"relativePath": false
+		}
+	}
+}

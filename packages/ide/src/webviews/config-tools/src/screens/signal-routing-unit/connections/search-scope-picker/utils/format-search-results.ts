@@ -21,11 +21,9 @@ import type {
 	SruGroupScopeMatch,
 	SruSignalMatch
 } from '../../../../../utils/sru-search';
+import {getCollator} from '@common/utils/collation';
 
-const collator = new Intl.Collator(undefined, {
-	numeric: true,
-	sensitivity: 'base'
-});
+const collator = getCollator('natural');
 
 const sortByDisplayName = <T extends {displayName: string}>(
 	items: readonly T[]

@@ -29,6 +29,7 @@ import type {
 import {getEntryKey} from '../../firewall-data';
 import {
 	initializeFirewallTestData,
+	OPEN_TEST_ACCESS_MODES,
 	withFirewallTestData
 } from '../../firewall-test-data';
 import FirewallConfigSidebar from './firewall-config-sidebar';
@@ -65,12 +66,7 @@ const overlappingZone: FirewallZone = {
 	name: 'Test Zone',
 	description: '',
 	accessMode: 'open',
-	accessModes: {
-		nonSecureNonPrivileged: true,
-		nonSecurePrivileged: true,
-		secureNonPrivileged: true,
-		securePrivileged: true
-	}
+	accessModes: OPEN_TEST_ACCESS_MODES
 };
 
 /**
@@ -125,6 +121,17 @@ describe('FirewallConfigSidebar', () => {
 			cy.dataTest(`${PANEL}:name:trigger`).should('not.exist');
 		});
 
+		it('should render the group name as the subtitle when the responder has no type', () => {
+			const reduxStore = configurePreloadedStore(soc);
+			reduxStore.dispatch(setActiveResponderConfig(readOnlyTarget));
+
+			cy.mount(<TestFirewallConfigSidebar />, reduxStore);
+
+			cy.dataTest(PANEL)
+				.contains('div', /^M55_ITCM$/)
+				.should('exist');
+		});
+
 		it('should not render editable controls for a read-only responder', () => {
 			const reduxStore = configurePreloadedStore(soc);
 			reduxStore.dispatch(setActiveResponderConfig(readOnlyTarget));
@@ -165,6 +172,41 @@ describe('FirewallConfigSidebar', () => {
 	});
 
 	describe('editable responder', () => {
+		it('should render a readable type and the responder name as the subtitle', () => {
+			const reduxStore = configurePreloadedStore(soc);
+			reduxStore.dispatch(setActiveResponderConfig(editableTarget));
+
+			cy.mount(<TestFirewallConfigSidebar />, reduxStore);
+
+			cy.dataTest(PANEL).should(
+				'contain.text',
+				'PROGRAMMABLE REGION · D2D_DD_MEM_0'
+			);
+			cy.dataTest(PANEL).should(
+				'not.contain.text',
+				'PROGRAMMABLEREGION'
+			);
+		});
+
+		it('should keep the data-model responder name in the subtitle when the name is overridden', () => {
+			const reduxStore = configurePreloadedStore(soc);
+			reduxStore.dispatch(
+				updateResponderConfig({
+					parent: editableTarget.parent,
+					child: editableTarget.child,
+					updates: {name: 'Region A'}
+				})
+			);
+			reduxStore.dispatch(setActiveResponderConfig(editableTarget));
+
+			cy.mount(<TestFirewallConfigSidebar />, reduxStore);
+
+			cy.dataTest(PANEL).should(
+				'contain.text',
+				'PROGRAMMABLE REGION · D2D_DD_MEM_0'
+			);
+		});
+
 		it('should render the editable name, description and start address controls', () => {
 			const reduxStore = configurePreloadedStore(soc);
 			reduxStore.dispatch(setActiveResponderConfig(editableTarget));

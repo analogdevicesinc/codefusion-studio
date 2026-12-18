@@ -21,6 +21,11 @@
 
 import { By } from "selenium-webdriver";
 
+// Grid column numbers in the DFG stream table
+export const SOURCE_COLUMN = 2;
+export const DESTINATION_COLUMN = 3;
+export const DESCRIPTION_COLUMN = 5;
+
 // Stream table validation selectors
 export function tableCellByText(text: string): By {
   return By.xpath(`//vscode-data-grid-cell[text()='${text}']`);
@@ -43,7 +48,7 @@ export function streamRowEditButtonWithDescription(
   description: string,
 ): By {
   return By.xpath(
-    `//vscode-data-grid-row[.//vscode-data-grid-cell[text()='${source}'] and .//vscode-data-grid-cell[text()='${destination}'] and .//vscode-data-grid-cell[text()='${description}']]//vscode-button[@appearance='icon']`,
+    `//vscode-data-grid-row[.//vscode-data-grid-cell[@grid-column='${SOURCE_COLUMN}' and normalize-space(.)='${source}'] and .//vscode-data-grid-cell[@grid-column='${DESTINATION_COLUMN}' and normalize-space(.)='${destination}'] and .//vscode-data-grid-cell[@grid-column='${DESCRIPTION_COLUMN}' and normalize-space(.)='${description}']]//vscode-button`,
   );
 }
 

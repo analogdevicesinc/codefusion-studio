@@ -59,14 +59,13 @@ export default class CfsPackageListRemotes extends BaseCommand<
     const remoteRows = remotes
       .map((r) => {
         remoteHasError = remoteHasError || Boolean(r.configError);
-        const authDetails =
-          r.custom && r.disabled
-            ? 'N/A'
-            : r.auth.public
-              ? 'None'
-              : 'credentialProvider' in r.auth
-                ? `${r.auth.credentialProvider} session`
-                : `username: ${r.auth.username}`;
+        const authDetails = !r.auth
+          ? 'N/A'
+          : r.auth.public
+            ? 'None'
+            : 'credentialProvider' in r.auth
+              ? `${r.auth.credentialProvider} session`
+              : `username: ${r.auth.username}`;
         return {
           name: r.name,
           url: r.url.href,

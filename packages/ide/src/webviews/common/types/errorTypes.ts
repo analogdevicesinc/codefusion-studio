@@ -23,9 +23,12 @@ export enum ShortDescErrors {
 	INVALID_TEXT = 'Invalid format for field',
 	INVALID_MIN_VAL = 'Entered value is too low',
 	INVALID_MAX_VAL = 'Entered value is too high',
+	INVALID_INCREMENT = 'Entered value offset from minimum bound is not required multiple',
 	UNCONFIGURED_VALUE = 'Unconfigured value detected',
 	HIGH_COMPUTED_VALUE = 'Computed value too high',
-	LOW_COMPUTED_VALUE = 'Computed value too low'
+	LOW_COMPUTED_VALUE = 'Computed value too low',
+	HIGH_INPUT_VALUE = 'Input value too high',
+	LOW_INPUT_VALUE = 'Input value too low'
 }
 
 export type ControlErrorTypes = Errors;
@@ -34,7 +37,9 @@ export type NodeErrorTypes =
 	| ControlErrorTypes
 	| 'UNCONFIGURED_VALUE'
 	| 'HIGH_COMPUTED_VALUE'
-	| 'LOW_COMPUTED_VALUE';
+	| 'LOW_COMPUTED_VALUE'
+	| 'HIGH_INPUT_VALUE'
+	| 'LOW_INPUT_VALUE';
 
 /**
  * The control kinds the form layer renders.

@@ -269,6 +269,32 @@ describe('ApplicationPackages', () => {
 
 			cy.dataTest(`image-card:${mockImage.id}`).should('exist');
 		});
+
+		it('should show an error and count it when the package has no images', () => {
+			const reduxStore = createStoreWithActivePackage(mockPackage);
+
+			cy.mount(<TestApplicationPackages />, reduxStore);
+
+			cy.dataTest('application-package-summary:new-app-package')
+				.should('contain.text', 'At least one image is required.')
+				.within(() => {
+					cy.dataTest('conflict-icon').should('exist');
+				});
+			cy.dataTest('peripheral:error').should('exist');
+		});
+
+		it('should not show the missing images error when the package has images', () => {
+			const reduxStore = createStoreWithActivePackage(
+				mockPackageWithImage
+			);
+
+			cy.mount(<TestApplicationPackages />, reduxStore);
+
+			cy.dataTest(
+				'application-package-summary:new-app-package'
+			).should('not.exist');
+			cy.dataTest('peripheral:error').should('not.exist');
+		});
 	});
 
 	describe('toggle enabled state', () => {
@@ -735,7 +761,8 @@ describe('ApplicationPackages', () => {
 			const pkg: ApplicationPackage = {
 				...mockPackage,
 				id: 'pkg-core-no-error-count',
-				coreId: 'CM4'
+				coreId: 'CM4',
+				images: [mockImage]
 			};
 
 			const reduxStore = createStoreWithCoresAndActivePackage(pkg);
@@ -757,16 +784,14 @@ describe('ApplicationPackages', () => {
 			cy.dataTest('package-version-control-input').should('exist');
 		});
 
-		it('should not render the version input field when only one image exists', () => {
+		it('should render the version input field when only one image exists', () => {
 			const reduxStore = createStoreWithActivePackage(
 				mockPackageWithImage
 			);
 
 			cy.mount(<TestApplicationPackages />, reduxStore);
 
-			cy.dataTest('package-version-control-input').should(
-				'not.exist'
-			);
+			cy.dataTest('package-version-control-input').should('exist');
 		});
 
 		it('should not render the version input field when no images exist', () => {
@@ -814,7 +839,7 @@ describe('ApplicationPackages', () => {
 			cy.dataTest('package-version-error').should('exist');
 		});
 
-		it('should not show validation error when version is empty and only one image', () => {
+		it('should show validation error when version is empty and only one image', () => {
 			const pkg: ApplicationPackage = {
 				...mockPackageWithImage,
 				id: 'pkg-no-version-single',
@@ -824,6 +849,38 @@ describe('ApplicationPackages', () => {
 
 			cy.mount(<TestApplicationPackages />, reduxStore);
 
+			cy.dataTest('package-version-error').should('exist');
+			cy.dataTest('peripheral:error').should('exist');
+		});
+
+		it('should not show validation error when version is empty and no images exist', () => {
+			const pkg: ApplicationPackage = {
+				...mockPackage,
+				id: 'pkg-no-version-no-images',
+				version: undefined
+			};
+			const reduxStore = createStoreWithActivePackage(pkg);
+
+			cy.mount(<TestApplicationPackages />, reduxStore);
+
+			cy.dataTest('package-version-error').should('not.exist');
+		});
+
+		it('should not render the version input field when core is not primary and only one image exists', () => {
+			const pkg: ApplicationPackage = {
+				...mockPackageWithImage,
+				id: 'pkg-non-primary-single',
+				coreId: 'NONPRIMARY',
+				version: undefined
+			};
+			const reduxStore =
+				createStoreWithNonPrimaryCoreAndActivePackage(pkg);
+
+			cy.mount(<TestApplicationPackages />, reduxStore);
+
+			cy.dataTest('package-version-control-input').should(
+				'not.exist'
+			);
 			cy.dataTest('package-version-error').should('not.exist');
 		});
 
@@ -857,7 +914,7 @@ describe('ApplicationPackages', () => {
 			);
 		});
 
-		it('should not render the security counter input field when only one image exists', () => {
+		it('should render the security counter input field when only one image exists', () => {
 			const reduxStore = createStoreWithActivePackage(
 				mockPackageWithImage
 			);
@@ -865,8 +922,30 @@ describe('ApplicationPackages', () => {
 			cy.mount(<TestApplicationPackages />, reduxStore);
 
 			cy.dataTest('package-security-counter-control-input').should(
-				'not.exist'
+				'exist'
 			);
+		});
+
+		it('should update the package security counter on input when only one image exists', () => {
+			const reduxStore = createStoreWithActivePackage(
+				mockPackageWithImage
+			);
+
+			cy.mount(<TestApplicationPackages />, reduxStore);
+
+			cy.dataTest('package-security-counter-control-input')
+				.shadow()
+				.find('input')
+				.clear()
+				.type('7');
+
+			cy.then(() => {
+				const pkg = getPackageFromStore(
+					reduxStore,
+					mockPackageWithImage.id
+				);
+				expect(pkg?.securityCounter).to.equal(7);
+			});
 		});
 
 		it('should not render the security counter input field when no images exist', () => {
@@ -913,6 +992,52 @@ describe('ApplicationPackages', () => {
 			cy.mount(<TestApplicationPackages />, reduxStore);
 
 			cy.dataTest('package-security-counter-control-input').should(
+				'not.exist'
+			);
+		});
+	});
+
+	describe('container capacity', () => {
+		function createPackageWithBinSizes(
+			id: string,
+			binFileSize: number
+		): ApplicationPackage {
+			return {
+				...mockPackage,
+				id,
+				coreId: 'CM4',
+				images: [
+					{...mockImage, slotSize: 8192, binFileSize},
+					{...mockImage2, slotSize: 8192, binFileSize}
+				]
+			};
+		}
+
+		it('should show the error on the slot size field and count it when images exceed the container slot', () => {
+			const reduxStore = createStoreWithActivePackage(
+				createPackageWithBinSizes('pkg-capacity-error', 4000)
+			);
+
+			cy.mount(<TestApplicationPackages />, reduxStore);
+
+			cy.dataTest('peripheral:error').should('exist');
+			cy.dataTest(`image-card:${mockImage.id}-header`).click();
+			cy.dataTest(`image:${mockImage.name}-slot-size-error`).should(
+				'contain.text',
+				'Signed images need an estimated 13712 bytes including headers, signatures and trailer, which exceeds the container slot size of 8192 bytes'
+			);
+		});
+
+		it('should not show a capacity error when images fit', () => {
+			const reduxStore = createStoreWithActivePackage(
+				createPackageWithBinSizes('pkg-capacity-ok', 1000)
+			);
+
+			cy.mount(<TestApplicationPackages />, reduxStore);
+
+			cy.dataTest('peripheral:error').should('not.exist');
+			cy.dataTest(`image-card:${mockImage.id}-header`).click();
+			cy.contains('exceeds the container slot size').should(
 				'not.exist'
 			);
 		});

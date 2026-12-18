@@ -13,7 +13,6 @@
  *
  */
 
-import { after, before, describe, it } from "mocha";
 import { expect } from "chai";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -51,8 +50,19 @@ type FakeProject = {
   revision?: string;
   /** The commit a tag or short SHA `revision` names; absent when it is not fetched. */
   resolvesTo?: string;
-  status?: string;
+  modified?: boolean;
+  untracked?: boolean;
+  /** The local and remote-tracking branches named `revision`, by their commits. */
+  branchTips?: string[];
+  /**
+   * Read the project's own `.git/FETCH_HEAD`, which a test writes or leaves
+   * missing; otherwise a shared one recording west's fetch of `main` at SHA_A.
+   */
+  ownFetchHead?: boolean;
 };
+
+/** What a successful west update of branch main at SHA_A leaves in FETCH_HEAD. */
+const FETCHED_MAIN = `${SHA_A}\t\tbranch 'main' of https://example.com/repo\n${SHA_B}\tnot-for-merge\ttag 'v1.0.0' of https://example.com/repo\n`;
 
 /** An open manifest naming no projects, so only west's list is classified. */
 const MANIFEST: WestManifest = {};
@@ -68,8 +78,10 @@ describe("WestEngine.getProjectStatuses", () => {
       "app/west.yml",
       "zephyr/.git/",
       "tools/bsim/.git/",
+      "broken/.git/",
     ]);
     manifestPath = path.join(topdir, "app/west.yml");
+    await fs.writeFile(path.join(topdir, "FETCH_HEAD"), FETCHED_MAIN);
   });
 
   after(async () => {
@@ -122,13 +134,36 @@ describe("WestEngine.getProjectStatuses", () => {
         return resolvesTo ? { stdout: `${resolvesTo}\n` } : { exitCode: 1 };
       }
 
-      if (call.args[0] === "rev-parse") {
+      if (call.args.includes("--git-path")) {
+        return {
+          stdout: project.ownFetchHead
+            ? ".git/FETCH_HEAD\n"
+            : `${path.join(topdir, "FETCH_HEAD")}\n`,
+        };
+      }
+
+      if (call.args.includes("rev-parse")) {
         const { head = SHA_A, manifestRev = SHA_A } = project;
 
         return { stdout: `${head}\n${manifestRev}\n` };
       }
 
-      return { stdout: project.status ?? "" };
+      if (call.args.includes("for-each-ref")) {
+        // Named as the local branch the engine asked about.
+        const ref = call.args.find((arg) => arg.startsWith("refs/heads/"));
+
+        return {
+          stdout: (project.branchTips ?? [])
+            .map((tip) => `${tip} ${ref}`)
+            .join("\n"),
+        };
+      }
+
+      if (call.args.includes("status")) {
+        return { stdout: project.modified ? " M main.c\0" : "" };
+      }
+
+      return { stdout: project.untracked ? "scratch.txt\0" : "" };
     };
   }
 
@@ -154,11 +189,16 @@ describe("WestEngine.getProjectStatuses", () => {
           active: true,
         },
       ],
+      update: async () => undefined,
     };
     const git: GitClient = {
       revisions: async () => ({ head: SHA_A, manifestRev: SHA_B }),
-      changes: async () => ({ modified: false, untracked: false }),
+      modified: async () => false,
+      untracked: async () => false,
       resolve: async () => undefined,
+      branchTips: async () => [],
+      fetchedNames: async () => undefined,
+      setManifestRev: async () => undefined,
     };
 
     const result = await new WestEngine(
@@ -176,8 +216,8 @@ describe("WestEngine.getProjectStatuses", () => {
       workspace([
         { name: "synced" },
         { name: "moved", head: SHA_B },
-        { name: "edited", status: " M main.c\n" },
-        { name: "littered", status: "?? scratch.txt\n" },
+        { name: "edited", modified: true },
+        { name: "littered", untracked: true },
         { name: "missing", cloned: false },
         { name: "off", active: false },
       ]),
@@ -218,8 +258,9 @@ describe("WestEngine.getProjectStatuses", () => {
       statuses: {
         tagged: "in-sync",
         retagged: "different-revision",
-        // A tag not fetched yet cannot be resolved offline, like a branch.
-        unfetched: "in-sync",
+        // A tag not fetched yet cannot be resolved offline, like a branch:
+        // manifest-rev was fetched as main, not as v3.0.0.
+        unfetched: "different-revision",
         pinned: "in-sync",
         // Not fetched yet: a full SHA still counts.
         repinned: "different-revision",
@@ -228,6 +269,118 @@ describe("WestEngine.getProjectStatuses", () => {
         tracking: "in-sync",
       },
     });
+  });
+
+  it("takes a checkout on the branch west.yml names as matching, wherever manifest-rev is", async () => {
+    // manifest-rev stays where the last west update left it, at SHA_A.
+    const runner = new FakeRunner(
+      workspace([
+        { name: "pulled", head: SHA_B, branchTips: [SHA_B, SHA_B] },
+        { name: "behind", head: SHA_B, branchTips: [SHA_A] },
+        { name: "nobranch", head: SHA_B },
+        {
+          name: "pinned",
+          revision: "v1.0.0",
+          resolvesTo: SHA_A,
+          head: SHA_B,
+          branchTips: [SHA_B],
+        },
+      ]),
+    );
+
+    expect(
+      await engine(runner).getProjectStatuses(manifestPath, MANIFEST),
+    ).to.deep.equal({
+      statuses: {
+        pulled: "in-sync",
+        behind: "different-revision",
+        nobranch: "different-revision",
+        pinned: "different-revision",
+      },
+    });
+  });
+
+  it("takes a revision with no commit offline as matching only on evidence", async () => {
+    // HEAD and manifest-rev at SHA_A, which west fetched as branch main.
+    for (const name of ["onmain", "renamed", "renamedlocal"]) {
+      await fs.mkdir(path.join(topdir, name, ".git"), { recursive: true });
+      await fs.writeFile(
+        path.join(topdir, name, ".git", "FETCH_HEAD"),
+        FETCHED_MAIN,
+      );
+    }
+
+    // What git leaves when the fetch of a name the remote lacks fails.
+    await fs.mkdir(path.join(topdir, "emptied", ".git"), { recursive: true });
+    await fs.writeFile(path.join(topdir, "emptied", ".git", "FETCH_HEAD"), "");
+
+    const runner = new FakeRunner(
+      workspace([
+        { name: "onmain", ownFetchHead: true },
+        { name: "renamed", revision: "main1234", ownFetchHead: true },
+        // The user's own branch with that name, at HEAD.
+        {
+          name: "renamedlocal",
+          revision: "main1234",
+          ownFetchHead: true,
+          branchTips: [SHA_A],
+        },
+        { name: "emptied", revision: "main1234", ownFetchHead: true },
+        { name: "unrecorded", revision: "main1234", ownFetchHead: true },
+        // No FETCH_HEAD, but on the local branch west.yml names.
+        { name: "onbranch", ownFetchHead: true, branchTips: [SHA_A] },
+      ]),
+    );
+
+    expect(
+      await engine(runner).getProjectStatuses(manifestPath, MANIFEST),
+    ).to.deep.equal({
+      statuses: {
+        onmain: "in-sync",
+        renamed: "different-revision",
+        renamedlocal: "in-sync",
+        emptied: "different-revision",
+        unrecorded: "different-revision",
+        onbranch: "in-sync",
+      },
+    });
+  });
+
+  it("never reads FETCH_HEAD for a revision that names a commit", async () => {
+    const runner = new FakeRunner(
+      workspace([
+        { name: "tagged", revision: "v1.0.0", resolvesTo: SHA_A },
+        { name: "pinned", revision: SHA_A },
+      ]),
+    );
+
+    await engine(runner).getProjectStatuses(manifestPath, MANIFEST);
+
+    expect(runner.calls.some((call) => call.args.includes("--git-path"))).to.be
+      .false;
+  });
+
+  it("looks for branch tips only for a branch revision HEAD has left", async () => {
+    const runner = new FakeRunner(
+      workspace([
+        { name: "synced" },
+        { name: "moved", head: SHA_B },
+        {
+          name: "pinned",
+          revision: "v1.0.0",
+          resolvesTo: SHA_A,
+          head: SHA_B,
+        },
+      ]),
+    );
+
+    await engine(runner).getProjectStatuses(manifestPath, MANIFEST);
+
+    expect(
+      runner.calls
+        .filter((call) => call.args.includes("for-each-ref"))
+        .map((call) => path.basename(call.cwd)),
+    ).to.deep.equal(["moved"]);
   });
 
   it("runs west in the topdir and git only for active, cloned projects", async () => {
@@ -253,6 +406,90 @@ describe("WestEngine.getProjectStatuses", () => {
     ]).to.deep.equal([path.join(topdir, "synced")]);
   });
 
+  describe("checks in badge order, cheapest first", () => {
+    // Two quick rev-parse calls come first: HEAD with manifest-rev, then the
+    // commit west.yml names.
+    /** The git subcommands run for one project. */
+    async function checksFor(project: FakeProject): Promise<string[]> {
+      const runner = new FakeRunner(workspace([project]));
+
+      await engine(runner).getProjectStatuses(manifestPath, MANIFEST);
+
+      return runner.calls
+        .filter((call) => call.command === "git")
+        .map((call) => call.args[1]);
+    }
+
+    it("stops at a revision mismatch", async () => {
+      // "main" is a branch: whether HEAD is on it settles the mismatch.
+      expect(await checksFor({ name: "p", head: SHA_B })).to.deep.equal([
+        "rev-parse",
+        "rev-parse",
+        "for-each-ref",
+      ]);
+    });
+
+    // At manifest-rev, a branch revision also asks where FETCH_HEAD is.
+    it("stops at modified files", async () => {
+      expect(await checksFor({ name: "p", modified: true })).to.deep.equal([
+        "rev-parse",
+        "rev-parse",
+        "rev-parse",
+        "status",
+      ]);
+    });
+
+    it("looks for untracked files last", async () => {
+      expect(await checksFor({ name: "p" })).to.deep.equal([
+        "rev-parse",
+        "rev-parse",
+        "rev-parse",
+        "status",
+        "ls-files",
+      ]);
+    });
+  });
+
+  it("leaves projects nested in another out of its checks", async () => {
+    const runner = new FakeRunner((call) =>
+      call.command === "west"
+        ? {
+            stdout: [
+              ["outer", "outer", path.join(topdir, "outer")],
+              ["inner", "outer/inner", path.join(topdir, "outer/inner")],
+              ["deeper", "outer/x/deeper", path.join(topdir, "outer/x/deeper")],
+              ["sibling", "outerside", path.join(topdir, "outerside")],
+            ]
+              .map((row) => [...row, "main", "cloned", "active"].join("\t"))
+              .join("\n"),
+          }
+        : call.args.includes("--git-path")
+          ? { stdout: `${path.join(topdir, "FETCH_HEAD")}\n` }
+          : call.args.includes("rev-parse")
+            ? { stdout: `${SHA_A}\n${SHA_A}\n` }
+            : {},
+    );
+
+    await engine(runner).getProjectStatuses(manifestPath, MANIFEST);
+
+    const outerChecks = runner.calls.filter(
+      (call) =>
+        call.cwd === path.join(topdir, "outer") &&
+        !call.args.includes("rev-parse"),
+    );
+
+    expect(outerChecks).to.have.length(2);
+
+    for (const call of outerChecks) {
+      expect(call.args.slice(call.args.indexOf("--"))).to.deep.equal([
+        "--",
+        ".",
+        ":(exclude,literal)inner",
+        ":(exclude,literal)x/deeper",
+      ]);
+    }
+  });
+
   describe("projects of the open file that west does not list", () => {
     // tools/bsim/.git exists in the layout; missing is nowhere on disk.
     const BSIM = { name: "bsim", path: "tools/bsim", revision: "0673623" };
@@ -263,10 +500,14 @@ describe("WestEngine.getProjectStatuses", () => {
       const engine = new WestEngine(
         { getEnvironment: async () => ({}), scope },
         {
-          west: { listProjects: async () => [] },
+          west: { listProjects: async () => [], update: async () => undefined },
           git: {
             revisions: async () => ({ head: SHA_A }),
-            changes: async () => ({ modified: false, untracked: false }),
+            branchTips: async () => [],
+            fetchedNames: async () => undefined,
+            setManifestRev: async () => undefined,
+            modified: async () => false,
+            untracked: async () => false,
             resolve: async (_dir, revision) => {
               resolved.push(revision);
 
@@ -308,7 +549,7 @@ describe("WestEngine.getProjectStatuses", () => {
 
     it("reports local changes", async () => {
       const { engine } = unlistedEngine({
-        changes: async () => ({ modified: false, untracked: true }),
+        untracked: async () => true,
       });
 
       const { statuses } = await engine.getProjectStatuses(manifestPath, {
@@ -373,6 +614,23 @@ describe("WestEngine.getProjectStatuses", () => {
 
     expect(result).to.deep.equal({ statuses: { synced: "in-sync" } });
     expect(failures).to.deep.equal(["broken"]);
+  });
+
+  it("gives Not cloned to a listed project removed from disk since", async () => {
+    const failures: string[] = [];
+    const answer = workspace([{ name: "gone" }]);
+    const runner = new FakeRunner((call) =>
+      call.command === "git"
+        ? { exitCode: 128, stderr: "fatal: not a git repository" }
+        : answer(call),
+    );
+
+    const result = await engine(runner, (name) =>
+      failures.push(name),
+    ).getProjectStatuses(manifestPath, MANIFEST);
+
+    expect(result).to.deep.equal({ statuses: { gone: "not-cloned" } });
+    expect(failures).to.deep.equal([]);
   });
 
   it("reports a file outside any workspace", async () => {
@@ -452,7 +710,7 @@ describe("WestEngine.getProjectStatuses", () => {
     );
 
     expect(Object.keys(statuses)).to.have.length(10);
-    expect(peak).to.equal(8); // four projects, two git processes each
+    expect(peak).to.equal(4); // four projects, one git process each
   });
 
   it("rejects when cancelled instead of dropping badges", async () => {
@@ -469,6 +727,141 @@ describe("WestEngine.getProjectStatuses", () => {
       await engine(runner).getProjectStatuses(manifestPath, MANIFEST);
     } catch (error) {
       expect((error as WestEngineError).kind).to.equal("aborted");
+
+      return;
+    }
+
+    throw new Error("expected a rejection");
+  });
+});
+
+describe("WestEngine.findProjectAbspath", () => {
+  const west: WestClient = {
+    listProjects: async () => [
+      {
+        name: "hal",
+        path: "vendor/modules/hal",
+        abspath: "/ws/vendor/modules/hal",
+        revision: "main",
+        cloned: true,
+        active: true,
+      },
+    ],
+    update: async () => undefined,
+  };
+  const git = {} as GitClient;
+
+  it("returns where west put the project, path-prefix included", async () => {
+    const engine = new WestEngine(
+      { getEnvironment: async () => ({}) },
+      { west, git },
+    );
+
+    expect(await engine.findProjectAbspath("/ws", "hal")).to.equal(
+      "/ws/vendor/modules/hal",
+    );
+    expect(await engine.findProjectAbspath("/ws", "other")).to.equal(undefined);
+  });
+
+  it("returns undefined when west fails", async () => {
+    const engine = new WestEngine(
+      { getEnvironment: async () => ({}) },
+      {
+        west: {
+          listProjects: async () => {
+            throw new Error("west failed");
+          },
+          update: async () => undefined,
+        },
+        git,
+      },
+    );
+
+    expect(await engine.findProjectAbspath("/ws", "hal")).to.equal(undefined);
+  });
+});
+
+describe("WestEngine.checkedOutCommit", () => {
+  const listed = [
+    {
+      name: "hal",
+      path: "vendor/hal",
+      abspath: "/ws/vendor/hal",
+      revision: "main",
+      cloned: true,
+      active: true,
+    },
+  ];
+
+  // The caller lists the workspace once for every project it asks about.
+  const unlisting: WestClient = {
+    listProjects: async () => {
+      throw new Error("west list should not run");
+    },
+    update: async () => undefined,
+  };
+
+  /** Git that reports `head` for any directory, recording which it read. */
+  function gitAt(head: string | undefined, read: string[] = []): GitClient {
+    return {
+      revisions: async (dir) => {
+        read.push(dir);
+
+        return { head };
+      },
+      modified: async () => false,
+      untracked: async () => false,
+      resolve: async () => undefined,
+      branchTips: async () => [],
+      fetchedNames: async () => undefined,
+      setManifestRev: async () => undefined,
+    };
+  }
+
+  it("reads HEAD where west put the project, without listing again", async () => {
+    const read: string[] = [];
+    const engine = new WestEngine(
+      { getEnvironment: async () => ({}) },
+      { west: unlisting, git: gitAt(SHA_A, read) },
+    );
+
+    expect(
+      await engine.checkedOutCommit(
+        "/ws",
+        { name: "hal", path: "hal" },
+        listed,
+      ),
+    ).to.deep.equal({ abspath: "/ws/vendor/hal", commit: SHA_A });
+    expect(read).to.deep.equal(["/ws/vendor/hal"]);
+  });
+
+  it("falls back to the manifest path for a project west does not list", async () => {
+    const engine = new WestEngine(
+      { getEnvironment: async () => ({}) },
+      { west: unlisting, git: gitAt(SHA_A) },
+    );
+
+    expect(
+      (
+        await engine.checkedOutCommit(
+          "/ws",
+          { name: "bsim", path: "tools/bsim" },
+          listed,
+        )
+      ).abspath,
+    ).to.equal(path.join("/ws", "tools/bsim"));
+  });
+
+  it("rejects when the project has no commit checked out", async () => {
+    const engine = new WestEngine(
+      { getEnvironment: async () => ({}) },
+      { west: unlisting, git: gitAt(undefined) },
+    );
+
+    try {
+      await engine.checkedOutCommit("/ws", { name: "hal" }, listed);
+    } catch (error) {
+      expect(error).to.be.instanceOf(WestEngineError);
 
       return;
     }

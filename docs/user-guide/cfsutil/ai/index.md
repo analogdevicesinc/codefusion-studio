@@ -1,7 +1,7 @@
 ---
 description: cfsutil AI tools and model management
 author: Analog Devices
-date: 2026-09-24
+date: 2026-12-14
 ---
 
 # AI
@@ -42,16 +42,16 @@ The following option is available for all `cfsutil ai` commands.
 
 | Flag | Description |
 | ---- | ----------- |
-| `--json` | Format output as JSON. Affects console output only, not generated files. |
+| `-f, --format` | Output format: `text` (default) or `json`. JSON output uses the [JSON output envelope](../index.md#json-output-envelope) and affects console output only, not generated files. `ai e2e` supports only `text`. |
 
 !!! example
     ```sh
-    cfsutil ai build --soc MAX32690 --core CM4 --model model.tflite --json
+    cfsutil ai build --soc MAX32690 --core CM4 --model model.tflite --format json
     ```
 
 ## Data model search path
 
-The `ai build`, `ai compat`, and `ai profile` commands rely on a `.cfsdatamodels` index file to look up supported SoCs, cores, and accelerators. A default data model is bundled with the installation, but users can override it by generating their own data model index file. See the [:octicons-link-external-24: CodeFusion Studio GitHub repository](https://github.com/analogdevicesinc/codefusion-studio/tree/main/packages/cli/development.md){:target="_blank"} for instructions on generating a data model index file.
+The `ai build`, `ai compat`, and `ai profile` commands rely on a `.cfsdatamodels` index file to look up supported SoCs, cores, and accelerators. A default data model is bundled with the installation. To use a different data model, point to a directory that contains its own `.cfsdatamodels` index file.
 
 Use `--search-path` (`-x`) to provide an additional directory containing data model files. This flag can be specified multiple times.
 

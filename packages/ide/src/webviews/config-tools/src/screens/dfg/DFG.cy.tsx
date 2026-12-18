@@ -54,7 +54,9 @@ function createStream(
 		destinationBufferSize
 	} = streamParams;
 
-	cy.get('#create-stream-button').scrollIntoView().click();
+	cy.get('#create-stream-button')
+		.should('be.visible')
+		.click({force: true});
 
 	cy.get('[data-test="stream-source"]').click({force: true});
 
@@ -549,11 +551,12 @@ describe('DFG Configuration Screen', () => {
 		}
 	});
 
-	it('sidepanel errors and button persists', function () {
+	it('preserves stream validation errors and disables submission', function () {
 		const reduxStore = configurePreloadedStore(
 			this.soc,
 			{} as CfsConfig
 		);
+
 		cy.mount(
 			<LocalizationProvider namespace='cfgtools'>
 				<div>
@@ -572,42 +575,22 @@ describe('DFG Configuration Screen', () => {
 				destinationBufferSize: 512
 			},
 			() => {
-				cy.get('[data-test="accordion:ESS"]').should('exist');
+				const expectedError =
+					'The corresponding input stream must be selected for this gasket. Please create it first if necessary.';
 
-				// Wait for UI to update and ensure elements exist before asserting visibility
-				cy.get('[data-test="accordion:ASS"]').should('exist');
-				cy.get('[data-test="accordion:ESS"]').should('exist');
-
-				// Wait for stream elements to be created and rendered
-				cy.get('[data-test="source-stream-error"]', {
-					timeout: 10000
-				})
+				cy.get('[data-test="source-stream-error"]')
 					.should('exist')
-					.and(
-						'contain',
-						'The corresponding input stream must be selected for this gasket. Please create it first if necessary.'
-					);
+					.and('contain', expectedError);
 
-				cy.wrap('anything').then(() => {
-					reduxStore.dispatch(
-						setActiveScreenSubscreen(navigationItems.dfgStreamList)
-					);
+				reduxStore.dispatch(
+					setActiveScreenSubscreen(navigationItems.dfgStreamList)
+				);
 
-					// The error is still present
-					cy.get('[data-test="source-stream-error"]', {
-						timeout: 10000
-					})
-						.should('exist')
-						.and(
-							'contain',
-							'The corresponding input stream must be selected for this gasket. Please create it first if necessary.'
-						);
+				cy.get('[data-test="source-stream-error"]')
+					.should('exist')
+					.and('contain', expectedError);
 
-					// The button is still enabled
-					cy.get('[id="sidepanel-create-stream"]', {
-						timeout: 10000
-					}).should('be.enabled');
-				});
+				cy.get('#sidepanel-create-stream').should('be.disabled');
 			}
 		);
 	});

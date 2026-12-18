@@ -15,6 +15,14 @@
 
 import type { ReportInfo } from "./cfs-ai.js";
 
+export type ProfilingAction = "flash" | "capture";
+
+/**
+ * The interface the firmware outputs its profiling traces on. `RTT` traces
+ * are read from the RTT telnet server of a running J-Link GDB server.
+ */
+export type ProfilingOutputInterface = "UART" | "JTAG" | "RTT";
+
 export interface CfsAiProfilingData {
 	Soc: string;
 	Package: string;
@@ -23,7 +31,7 @@ export interface CfsAiProfilingData {
 	Version: string;
 	Debuggers: Record<string, string>;
 	Output: {
-		Interface: "UART" | "JTAG";
+		Interface: ProfilingOutputInterface;
 		Port?: string;
 		Format: "CTF" | "TEXT";
 	};
@@ -31,6 +39,14 @@ export interface CfsAiProfilingData {
 
 	SelectedPort?: string;
 	SelectedDebugger?: string;
+	/**
+	 * The local TCP port of the debug server's RTT telnet server to capture
+	 * `RTT` traces from. Defaults to the J-Link GDB server's default port
+	 * when not set.
+	 */
+	RttPort?: number;
+	RunOrder?: ProfilingAction[];
+	DebugMessage?: string;
 }
 
 export type CfsAiProfilingRamStatus = "CRITICAL" | "WARNING" | "OK";

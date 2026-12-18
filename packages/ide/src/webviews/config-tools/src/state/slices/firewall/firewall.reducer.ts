@@ -37,7 +37,8 @@ export const firewallInitialState: FirewallState = {
 	manageFirewallsView: false,
 	manageFirewallsColumn: 'initiators',
 	activeResponderConfig: undefined,
-	responderConfigs: {}
+	responderConfigs: {},
+	unresolvedResponderOverrides: []
 };
 
 /**

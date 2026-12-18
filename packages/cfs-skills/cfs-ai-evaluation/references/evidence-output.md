@@ -13,7 +13,7 @@ The runner prints one compact JSON record on stdout (full version at
   resource.cfsreport   cfsutil ai profile
   run.ctf / run.tef    raw and decoded trace, preserved
   analysis.json  gate.json  elf_size.json  size.txt  build_timing_check.json  logs/
-  # non-Zephelin fallback instead of run.ctf/run.tef/analysis.json:
+  # text runs instead of run.ctf/run.tef/analysis.json:
   text_capture/<run-id>/<capture>.txt  text_analysis.json
 ```
 
@@ -33,6 +33,7 @@ dropping a row.
 | Status | `execution.status`, and the endpoint reached |
 | CFS | recorded `cfsutil --version` |
 | Target | SoC / board / core / package, plus the silkscreen revision the user reported |
+| Accelerator / backend | `execution.ai_model_target`; `unavailable` with the reason if missing |
 | Template | `execution.template` id and version |
 | Probe / transport | probe, and `execution.capture` interface, port and format |
 | Zephyr | `gate.resolved_zephyr` and whether zephelin was present |
@@ -52,8 +53,9 @@ dropping a row.
 Use one table, with the category named on every row. The three categories
 below are *not* interchangeable and a reader must never have to guess which one a
 number belongs to. The fourth category, **derived values**, is deliberately absent: do
-not add a measured-vs-estimated ratio row, a throughput figure or a reclaimable-RAM
-row. Those are comparisons, and they belong to `cfs-ai-report`.
+not add a measured-vs-estimated ratio row or a reclaimable-RAM row. Those are
+comparisons, and they belong to `cfs-ai-report`. Neither skill reports a throughput
+figure: the stock workload does not measure one.
 
 | Category | Metric | Source |
 | --- | --- | --- |
@@ -75,7 +77,7 @@ row. Those are comparisons, and they belong to `cfs-ai-report`.
 | `runtime.cfsreport` | Use `reports.runtime` only when non-null. Opens in the CFS report viewer when complete numeric timing exists; otherwise it is intentionally omitted. |
 | `run.tef` | Chrome-trace timeline; loads directly in Perfetto |
 | `run.ctf` | raw capture, preserved and hashed |
-| `text_capture/<run-id>/*.txt` | text smoke output, preserved and hashed; used instead of CTF/TEF for text runs |
+| `text_capture/<run-id>/*.txt` | text output, preserved and hashed; used instead of CTF/TEF for text runs |
 
 Then state, in prose and only once: anything in `caveats[]` that changes what the
 numbers mean, and that **accuracy was not measured and cannot be** from this build
@@ -93,5 +95,5 @@ and caveat flags — `cfs-ai-report` consumes them in mode B.
 
 Four categories stay distinct and must not be merged: **static estimates**, **linked
 firmware allocations**, **measured instrumented timings**, **derived values**. Tensor
-arena usage is not total RAM. Never invert a single inference time into a throughput
-figure — the stock workload is startup-only.
+arena usage is not total RAM. Never derive a throughput figure from latency or quote
+`throughput_ips` from `runtime.cfsreport` — no run mode measures throughput.

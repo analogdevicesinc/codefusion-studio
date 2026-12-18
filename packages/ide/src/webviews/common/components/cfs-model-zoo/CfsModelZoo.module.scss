@@ -17,6 +17,9 @@
 @use '#colors' as colors;
 @use '#fonts' as fonts;
 
+// Below this width the toolbar and the model list scroll horizontally together
+$min-body-width: 500px;
+
 .dialog {
 	height: 75vh;
 	width: 75vw;
@@ -77,7 +80,12 @@
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
-	overflow: hidden;
+	overflow-x: auto;
+	overflow-y: hidden;
+
+	& > * {
+		min-width: $min-body-width;
+	}
 }
 
 .closeButton {

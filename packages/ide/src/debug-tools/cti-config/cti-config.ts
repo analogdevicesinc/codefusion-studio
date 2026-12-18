@@ -13,6 +13,7 @@
  *
  */
 
+import * as path from "path";
 import * as vscode from "vscode";
 import {
   CtiConfigTreeProvider,
@@ -22,14 +23,11 @@ import {
   SerializedConnection,
 } from "./tree-provider";
 import { TraceManager, CtiNoCapacityError } from "../trace/trace-manager";
-import { CfsDebugManager, CfsDebugSession } from "../debug-manager";
 import { Mutex } from "../../utils/mutex";
 import { v0_1, type CtiConfigFile } from "./cti-config-schema";
-import type { ValidateFunction } from "ajv";
-import { ajv } from "../../utils/ajv-wrapper";
+import { CfsSchemaValidator } from "cfs-lib";
 import type { CtiTriggerPair } from "../trace/trace-types";
-
-let v0_1Validator: ValidateFunction<v0_1.CtiConfigFile> | undefined;
+import { logger } from "../../utils/logger";
 
 /**
  * Manages the CTI Configuration view and commands.
@@ -40,40 +38,28 @@ export class CfsCtiConfigView {
   private disposables: vscode.Disposable[] = [];
   private static readonly STORAGE_KEY = "cfs.cti.connections";
   private traceManager: TraceManager;
-  private debugManager: CfsDebugManager;
   private ctiMutex: Mutex = new Mutex();
-  private sessionDisposables = new Map<string, vscode.Disposable[]>();
-  /**
-   * True once reconciliation is considered complete for the current target
-   * session. Set after a successful commit or a user dismissal (which discards
-   * all shown hardware connections); left false on hardware failures so the
-   * next halt retries. Reset when the last session stops.
-   */
+  /** Whether device connections have been reconciled for the current session. */
   private reconciled = false;
-  /**
-   * Identity token for the reconciliation currently in progress.
-   * A halt that arrives while this is set skips reconciliation and goes
-   * straight to applyConnections; the next halt retries if still needed.
-   * Cleared when reconciliation finishes or when the last session stops
-   * (which also orphans any open picker so its result cannot affect the
-   * next session's state).
-   */
-  private reconciliationToken: object | undefined;
+  /** Incremented each time a new session starts, so stale onHalt() invocations can detect session changes. */
+  private reconcileGeneration = 0;
+
+  private readonly schemaValidator =
+    new CfsSchemaValidator<v0_1.CtiConfigFile>().addSchema(
+      v0_1.ctiConfigSchema,
+      "0.1",
+    );
 
   /**
    * Creates the CTI Configuration view, restoring persisted connections, registering
-   * the tree view and all commands, and wiring into the debug session lifecycle.
+   * the tree view and all commands, and wiring into the debug session lifecycle via
+   * the {@link TraceManager} aggregated state.
    * @param context The VS Code extension context used for workspace state and icon resolution.
-   * @param traceManager The trace manager used to issue CTI connect/disconnect calls.
-   * @param debugManager The debug manager used to listen for session start/halt/stop events.
+   * @param traceManager The trace manager used to issue CTI connect/disconnect calls and
+   *   to receive aggregated session-state events.
    */
-  constructor(
-    context: vscode.ExtensionContext,
-    traceManager: TraceManager,
-    debugManager: CfsDebugManager,
-  ) {
+  constructor(context: vscode.ExtensionContext, traceManager: TraceManager) {
     this.traceManager = traceManager;
-    this.debugManager = debugManager;
     // Detect multiple instances without falling into singleton trap
     // (i.e. forcing dependency injection if actually needed)
     CfsCtiConfigView.nInstances++;
@@ -129,9 +115,8 @@ export class CfsCtiConfigView {
           const enabled = state === vscode.TreeItemCheckboxState.Checked;
           this.treeProvider.setConnectionEnabled(item, enabled);
         }
-        const session = this.traceManager.getDebugSession();
-        if (session) {
-          await this.applyConnections(session);
+        if (this.traceManager.traceState !== "no-session") {
+          await this.applyConnections();
         }
       }),
     );
@@ -140,64 +125,90 @@ export class CfsCtiConfigView {
     this.registerCommands();
 
     this.disposables.push(
-      this.debugManager.onStartSession((session) =>
-        this.onSessionStart(session),
-      ),
+      traceManager.onTraceEvent({
+        onTraceStateChange: (state) => {
+          switch (state) {
+            case "halted":
+              if (this.traceManager.haltReason === "entry" && this.reconciled) {
+                this.reconciled = false;
+                this.reconcileGeneration++;
+              }
+              void this.onHalt();
+              break;
+            case "no-session":
+              void this.ctiMutex.withLock(() =>
+                this.setAllConnectionsOffline(),
+              );
+              this.reconciled = false;
+              this.reconcileGeneration++;
+              break;
+          }
+        },
+      }),
     );
   }
 
   /**
-   * Wires up per-session event handlers when a new debug session starts.
-   * Transitions enabled connections to Pending and subscribes to halt/stop events.
-   * On the first non-entry halt, device connections absent from the UI are discovered
-   * and the user is prompted to keep or discard each one before connections are applied.
-   * Confirming keeps selected connections and discards the rest; dismissing the picker
-   * (Escape or click away) discards all shown connections from hardware.
-   * Subsequent halts skip reconciliation and apply connections directly.
-   * @param session The debug session that just started.
+   * Called on every halt via `onTraceStateChange`.  On the first halt of a new
+   * session, transitions connections to Pending, reconciles device connections
+   * against the UI state, and then applies all pending connections.  Subsequent
+   * halts skip reconciliation.
+   *
+   * If reconciliation is interrupted by a new halt arriving mid-dialog (the
+   * halt token changes), the loop retries immediately — no manual break is
+   * needed to recover.  A hardware failure during the same halt is not retried
+   * immediately; it is deferred until the next halt to avoid flooding the debug
+   * adapter and repeatedly reopening the picker.
    */
-  private async onSessionStart(session: CfsDebugSession): Promise<void> {
-    const disposables: vscode.Disposable[] = [];
-    this.sessionDisposables.set(session.vscodeSession.id, disposables);
-    disposables.push(
-      session.onHalt(async (info) => {
-        if (info.reason == "entry" && this.sessionDisposables.size <= 1) {
-          // No other session active — reset connections to Pending so the UI
-          // reflects that this is the first session starting up.
-          this.setAllConnectionsPending();
-          return;
-        }
-        // TODO(CFSIO-26502): cover the case where a second core's entry halt
-        // triggers reconciliation while the first core's connections are Active.
-        // Non-entry halt, or entry halt while another session is already active:
-        // reconcile once then apply, without resetting Active connections.
-        await this.tryReconcileAndApply(session);
-      }),
-      session.onStop(async () => {
-        disposables.forEach((d) => d.dispose());
-        this.sessionDisposables.delete(session.vscodeSession.id);
-        if (this.debugManager.getAllSessions().length === 0) {
-          this.reconciled = false;
-          this.reconciliationToken = undefined;
-          await this.ctiMutex.withLock(() => this.setAllConnectionsOffline());
-          return;
-        }
-        // A non-last session stopped. Defer so sessions.delete has run before we
-        // inspect the remaining sessions. If a halted session remains, retry the
-        // full reconcile+apply flow through it — hardware that was unreachable
-        // while this session was running is now accessible.
-        void Promise.resolve().then(async () => {
-          const lastHalted = this.traceManager.getDebugSession();
-          if (lastHalted) {
-            await this.tryReconcileAndApply(lastHalted);
-          }
-        });
-      }),
-    );
-
-    // Transition enabled connections to Pending immediately so the UI reflects
-    // that a session is active while waiting for the adapter to become ready.
-    await this.applyConnections(session);
+  private async onHalt(): Promise<void> {
+    // Capture the session generation synchronously so that after any await we
+    // can detect whether a no-session event has started a newer invocation.
+    // An older invocation must never reset or duplicate a newer one's work.
+    const generation = this.reconcileGeneration;
+    if (!this.reconciled) {
+      // First halt of a new session: hardware is reachable but connections have
+      // not been applied yet — mark them Pending so the UI reflects that.
+      this.setAllConnectionsPending();
+    }
+    // On entry halt, JLink's DAP is not yet settled — sending monitor ReadMemAP
+    // during this window causes a "target is running" error that Cortex-Debug
+    // surfaces as a notification before our code even sees the exception.
+    // Defer all hardware operations to the first user-triggered halt
+    // (breakpoint, step, pause), where both reads and writes are safe.
+    // reconciled stays false so that halt triggers the full reconciliation.
+    if (this.traceManager.haltReason === "entry") {
+      return;
+    }
+    while (!this.reconciled) {
+      // Capture the halt identity before the first await so we can distinguish
+      // a new halt (token changed → retry) from a hardware failure on the same
+      // halt (token unchanged → defer until next halt).
+      const haltToken = this.traceManager.currentHaltToken;
+      // Set synchronously before the first await so that any concurrent onHalt
+      // invocation that fires while the dialog is open sees reconciled === true
+      // and skips straight to applyConnections, preventing a second dialog.
+      this.reconciled = true;
+      if (await this.reconcileDeviceConnections()) {
+        break;
+      }
+      // If the session changed while we were awaiting, a newer onHalt() invocation
+      // has already taken ownership. Retire silently without touching reconciled.
+      if (this.reconcileGeneration !== generation) {
+        return;
+      }
+      this.reconciled = false;
+      // Retry only when the halt token changed — a new halt arrived while the
+      // dialog was open and the hardware failure belongs to the previous halt.
+      // An unchanged token means the same halt is still active but hardware
+      // operations failed; defer until the next halt.
+      if (
+        this.traceManager.traceState !== "halted" ||
+        this.traceManager.currentHaltToken === haltToken
+      ) {
+        return;
+      }
+    }
+    await this.applyConnections();
   }
 
   /**
@@ -209,9 +220,7 @@ export class CfsCtiConfigView {
    * A device connection is considered different from a UI connection if the resulting set
    * of input or output triggers does not exactly match any existing UI connection.
    */
-  private async reconcileDeviceConnections(
-    session: CfsDebugSession,
-  ): Promise<"completed" | "failed"> {
+  private async reconcileDeviceConnections(): Promise<boolean> {
     type ReconcileItem = {
       label: string;
       description: string;
@@ -222,9 +231,9 @@ export class CfsCtiConfigView {
     };
 
     // Capture halt identity synchronously before the first await so that a
-    // resume+halt during the hardware read cannot update lastStopInfo and cause
-    // Phase 3 to accept choices built from a stale read.
-    const haltToken = session.lastStopInfo;
+    // resume+halt during the hardware read cannot replace currentHaltToken and
+    // cause Phase 3 to accept choices built from a stale read.
+    const haltToken = this.traceManager.currentHaltToken;
 
     // Read hardware state and compute items under the lock so no other hardware
     // operation interleaves between the hardware read and building the dialog list.
@@ -236,14 +245,17 @@ export class CfsCtiConfigView {
     await this.ctiMutex.withLock(async () => {
       try {
         deviceConnections = await this.traceManager.ctiReadActiveConnections();
-      } catch {
+      } catch (err) {
+        logger.warn(
+          `CTI hardware read failed during reconciliation: ${(err as Error).message}`,
+        );
         return;
       }
       // Validate that the session is still active at the same halt after the async read.
       if (
-        !this.sessionDisposables.has(session.vscodeSession.id) ||
-        !session.isHalted() ||
-        session.lastStopInfo !== haltToken
+        this.traceManager.traceState === "no-session" ||
+        this.traceManager.traceState === "running" ||
+        this.traceManager.currentHaltToken !== haltToken
       ) {
         return;
       }
@@ -301,7 +313,7 @@ export class CfsCtiConfigView {
         }
       }
       if (anyDisabledDisconnectFailed) {
-        // Signal failure so reconcileDeviceConnections returns "failed", which
+        // Signal failure so reconcileDeviceConnections returns false, which
         // keeps `reconciled` false and allows the next halt to retry.
         // Without this, the UI stays Offline while the hardware route remains
         // active and is never retried within this session.
@@ -360,40 +372,79 @@ export class CfsCtiConfigView {
     });
 
     if (!hardwareReadSucceeded) {
-      return "failed";
+      return false;
     }
     if (!items) {
-      return "completed";
+      return true;
     }
 
     // Show the dialog outside the lock — showQuickPick is unbounded and holding
     // the mutex would block applyConnections and any other hardware operations
     // until the user responds.
     if (
-      !this.sessionDisposables.has(session.vscodeSession.id) ||
-      !session.isHalted() ||
-      session.lastStopInfo !== haltToken
+      this.traceManager.traceState === "no-session" ||
+      this.traceManager.traceState === "running" ||
+      this.traceManager.currentHaltToken !== haltToken
     ) {
-      return "failed";
+      return false;
     }
-    const selected = await vscode.window.showQuickPick(items, {
-      canPickMany: true,
-      title: vscode.l10n.t("CTI connections found on device"),
-      placeHolder: vscode.l10n.t(
-        "Select connections to keep — dismiss (Escape) to discard all",
-      ),
+
+    // Cancel the dialog automatically if a new session starts or the halt ends
+    // while it is open — the user's choices would be based on stale hardware
+    // state and phase 3 would reject them anyway.  Dismissing early lets the
+    // user know the dialog is no longer relevant and avoids a silent no-op.
+    let cancelledByStateChange = false;
+    const cancelSource = new vscode.CancellationTokenSource();
+    const stateWatcher = this.traceManager.onTraceEvent({
+      onTraceStateChange: () => {
+        if (this.traceManager.currentHaltToken !== haltToken) {
+          cancelledByStateChange = true;
+          cancelSource.cancel();
+        }
+      },
     });
+    const selected = await vscode.window.showQuickPick(
+      items,
+      {
+        canPickMany: true,
+        ignoreFocusOut: true,
+        title: vscode.l10n.t("CTI connections found on device"),
+        placeHolder: vscode.l10n.t(
+          "Select connections to keep — dismiss to be asked for confirmation",
+        ),
+      },
+      cancelSource.token,
+    );
+    stateWatcher.dispose();
+    cancelSource.dispose();
+
+    if (cancelledByStateChange) {
+      return false;
+    }
 
     if (selected === undefined) {
-      // User dismissed — discard all shown hardware connections.
+      // undefined can mean Escape OR another quick-input UI replacing this one
+      // (e.g. Command Palette).  Require explicit confirmation before discarding
+      // so an accidental UI replacement does not silently remove hardware routes.
+      const confirmed = await vscode.window.showWarningMessage(
+        vscode.l10n.t("Discard all CTI connections found on device?"),
+        { modal: true },
+        vscode.l10n.t("Discard"),
+      );
+      if (confirmed === undefined) {
+        // User cancelled the confirmation — allow a later retry.
+        return false;
+      }
+
+      // User confirmed — discard all shown hardware connections.
       const capturedItemsForDiscard = items;
       let sessionInvalid = false;
       let allDiscarded = true;
       await this.ctiMutex.withLock(async () => {
         if (
-          !this.sessionDisposables.has(session.vscodeSession.id) ||
-          !session.isHalted() ||
-          session.lastStopInfo !== haltToken
+          this.traceManager.traceState === "no-session" ||
+          this.traceManager.traceState === "running" ||
+          this.traceManager.currentHaltToken !== haltToken
         ) {
           sessionInvalid = true;
           return;
@@ -411,7 +462,7 @@ export class CfsCtiConfigView {
         this.treeProvider.refresh();
       });
       if (sessionInvalid) {
-        return "failed";
+        return false;
       }
       if (!allDiscarded) {
         void vscode.window.showErrorMessage(
@@ -420,7 +471,7 @@ export class CfsCtiConfigView {
           ),
         );
       }
-      return allDiscarded ? "completed" : "failed";
+      return allDiscarded;
     }
 
     // Apply choices under the lock: UI updates and hardware disconnects must not
@@ -434,9 +485,9 @@ export class CfsCtiConfigView {
     const capturedItems = items;
     await this.ctiMutex.withLock(async () => {
       if (
-        !this.sessionDisposables.has(session.vscodeSession.id) ||
-        !session.isHalted() ||
-        session.lastStopInfo !== haltToken
+        this.traceManager.traceState === "no-session" ||
+        this.traceManager.traceState === "running" ||
+        this.traceManager.currentHaltToken !== haltToken
       ) {
         return;
       }
@@ -520,7 +571,7 @@ export class CfsCtiConfigView {
       }
       this.treeProvider.refresh();
       if (anyDiscardFailed) {
-        // Do not set committed so reconcileDeviceConnections returns "failed",
+        // Do not set committed so reconcileDeviceConnections returns false,
         // keeping `reconciled` false and allowing the next halt to re-offer
         // the still-active hardware connections for discard.
         void vscode.window.showErrorMessage(
@@ -532,7 +583,7 @@ export class CfsCtiConfigView {
       }
       committed = true;
     });
-    return committed ? "completed" : "failed";
+    return committed;
   }
 
   private static formatCtiLabel(inputs: string[], outputs: string[]): string {
@@ -564,70 +615,43 @@ export class CfsCtiConfigView {
     this.treeProvider.refresh();
   }
 
+  /**
+   * Disconnects `connection` from hardware and marks it Offline.
+   * Returns `true` when the row was moved to Offline (disconnect succeeded, or
+   * failed while the target was still halted so reconciliation can retry).
+   * Returns `false` when the target resumed during the disconnect — the hardware
+   * route is still active and the row stays Active; callers that were about to
+   * mutate the row (trigger edits, removal) must abort their mutation so the UI
+   * stays consistent with the hardware state.  The disable path in
+   * applyConnectionsImpl should ignore the result: Active is the correct retry
+   * state for that case.
+   */
   private async disconnectToOffline(
     connection: CtiConnectionItem,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const inputs = connection.inputTriggers.map((t) => t.name);
     const outputs = connection.outputTriggers.map((t) => t.name);
     try {
       await this.traceManager.ctiDisconnect(inputs, outputs);
     } catch {
-      // Disconnect failed; the next session's reconciliation will detect the
-      // stale mapping and offer to discard it.
+      if (this.traceManager.traceState !== "halted") {
+        // Target resumed while the disconnect was in flight; the hardware route
+        // is still active. Keep the row Active so the next halt can retry.
+        return false;
+      }
+      // Disconnect failed while still halted; the next session's reconciliation
+      // will detect the stale mapping and offer to discard it.
     }
     connection.setState("Offline");
+    return true;
+  }
+
+  private applyConnections(): Promise<void> {
+    return this.ctiMutex.withLock(() => this.applyConnectionsImpl());
   }
 
   /**
-   * Reconciles device connections (if not already done for this session) then
-   * applies all enabled connections through the given halted session.
-   * Used by both the per-session `onHalt` handler and the deferred retry that
-   * runs when a non-last running session stops and a halted session remains.
-   *
-   * Only one reconciliation runs at a time. A halt that arrives while one is
-   * in progress skips the dialog and goes straight to applyConnections; the
-   * next halt retries reconciliation if it failed. The token object ensures
-   * that a picker left open after the last session stops cannot update the
-   * state of the next debug session.
-   * @param session The halted session to reconcile and apply through.
-   */
-  private async tryReconcileAndApply(session: CfsDebugSession): Promise<void> {
-    if (this.reconciliationToken) {
-      // Picker is open — skip entirely to avoid allocating channels between
-      // Phase 1's hardware snapshot and Phase 3's superseded-row check.
-      // Application runs for all halted sessions once the picker resolves.
-      return;
-    }
-    if (!this.reconciled) {
-      const token = {};
-      this.reconciliationToken = token;
-      try {
-        const result = await this.reconcileDeviceConnections(session);
-        if (this.reconciliationToken === token && result !== "failed") {
-          this.reconciled = true;
-        }
-      } finally {
-        if (this.reconciliationToken === token) {
-          this.reconciliationToken = undefined;
-        }
-      }
-      // Apply through any other halted sessions that were skipped while the
-      // picker was open so their connections do not remain stuck in Pending.
-      for (const other of this.debugManager.getAllSessions()) {
-        if (other !== session && other.isHalted()) {
-          await this.applyConnections(other);
-        }
-      }
-    }
-    await this.applyConnections(session);
-  }
-
-  private applyConnections(session: CfsDebugSession): Promise<void> {
-    return this.ctiMutex.withLock(() => this.applyConnectionsImpl(session));
-  }
-
-  /**
-   * Applies `connection` to hardware when the session is halted. Must be called
+   * Applies `connection` to hardware when the trace state is halted. Must be called
    * while holding `ctiMutex`. Callers that modify the trigger list of an Active
    * connection must disconnect it first (via `disconnectToOffline`) before calling
    * this — `ctiConnect` is idempotent (no-op for an exact match) but does not
@@ -636,9 +660,8 @@ export class CfsCtiConfigView {
    */
   private async tryApplyConnection(
     connection: CtiConnectionItem,
-    session: CfsDebugSession,
   ): Promise<void> {
-    if (!session.isHalted()) return;
+    if (this.traceManager.traceState !== "halted") return;
     const inputNames = connection.inputTriggers.map((t) => t.name);
     const outputNames = connection.outputTriggers.map((t) => t.name);
     try {
@@ -654,18 +677,17 @@ export class CfsCtiConfigView {
     }
   }
 
-  private async applyConnectionsImpl(session: CfsDebugSession) {
-    // Guard: if the session was already cleaned up by onStop (sessionDisposables
-    // entry deleted synchronously before the mutex was queued), bail out to
-    // prevent stale completions from committing state after session termination.
-    if (!this.sessionDisposables.has(session.vscodeSession.id)) {
+  private async applyConnectionsImpl() {
+    // Guard: bail out if all sessions have already stopped.
+    if (this.traceManager.traceState === "no-session") {
       return;
     }
     return vscode.window.withProgress(
       { location: { viewId: "cfs.ctiConfig" } },
       async () => {
+        const isHalted = this.traceManager.traceState === "halted";
         // TODO Remove this once the req actions are included on DataModel
-        if (session.isHalted()) {
+        if (isHalted) {
           try {
             await this.traceManager.ctiCleanACKTriggerOutputs();
           } catch {
@@ -689,21 +711,25 @@ export class CfsCtiConfigView {
                 connection.setState("Offline");
                 break;
               }
-              await this.tryApplyConnection(connection, session);
+              await this.tryApplyConnection(connection);
               break;
             case "Active":
-              // Issues a disconnect only when the connection has been disabled while halted.
-              if (!connection.isEnabled && session.isHalted()) {
+              // Re-check live state: isHalted was captured before the ACK await
+              // and may be stale if the target resumed during that operation.
+              if (
+                !connection.isEnabled &&
+                this.traceManager.traceState === "halted"
+              ) {
                 await this.disconnectToOffline(connection);
               }
               break;
             case "Error":
               if (!connection.isEnabled) {
                 connection.setState("Offline");
-              } else if (session.isHalted()) {
+              } else if (this.traceManager.traceState === "halted") {
                 // Re-enabled — retry the connection immediately.
                 connection.setState("Pending");
-                await this.tryApplyConnection(connection, session);
+                await this.tryApplyConnection(connection);
               }
               break;
           }
@@ -728,8 +754,6 @@ export class CfsCtiConfigView {
       return;
     }
 
-    const session = this.traceManager.getDebugSession();
-
     if (item instanceof CtiTriggerItem) {
       const connection = item.parentConnection;
       const isLastInput =
@@ -741,9 +765,11 @@ export class CfsCtiConfigView {
         // Last trigger on one side — disconnect hardware (if applied) and remove atomically.
         await this.ctiMutex.withLock(async () => {
           if (this.blockIfRunning()) return;
-          const activeSession = this.traceManager.getDebugSession();
-          if (activeSession && connection.getState() === "Active") {
-            await this.disconnectToOffline(connection);
+          if (
+            this.traceManager.traceState !== "no-session" &&
+            connection.getState() === "Active"
+          ) {
+            if (!(await this.disconnectToOffline(connection))) return;
           }
           this.treeProvider.removeItem(connection);
         });
@@ -758,20 +784,23 @@ export class CfsCtiConfigView {
       await this.ctiMutex.withLock(async () => {
         if (this.blockIfRunning()) return;
         if (connection.getState() === "Active") {
-          await this.disconnectToOffline(connection);
+          if (!(await this.disconnectToOffline(connection))) return;
         }
         this.treeProvider.removeItem(item);
         effective = this.treeProvider.mergeIfDuplicate(connection);
         if (
+          this.traceManager.traceState !== "no-session" &&
           effective.isEnabled &&
-          session &&
           effective.getState() !== "Active"
         ) {
           this.treeProvider.setConnectionState(effective, "Pending");
         }
       });
-      if (effective.isEnabled && session) {
-        await this.applyConnections(session);
+      if (
+        this.traceManager.traceState !== "no-session" &&
+        effective.isEnabled
+      ) {
+        await this.applyConnections();
       }
       return;
     }
@@ -780,9 +809,11 @@ export class CfsCtiConfigView {
     // concurrent applyConnections can re-apply the connection between the two steps.
     await this.ctiMutex.withLock(async () => {
       if (this.blockIfRunning()) return;
-      const activeSession = this.traceManager.getDebugSession();
-      if (activeSession && item.getState() === "Active") {
-        await this.disconnectToOffline(item);
+      if (
+        this.traceManager.traceState !== "no-session" &&
+        item.getState() === "Active"
+      ) {
+        if (!(await this.disconnectToOffline(item))) return;
       }
       this.treeProvider.removeItem(item);
     });
@@ -842,10 +873,8 @@ export class CfsCtiConfigView {
    * Changes are allowed only when there is no session or all sessions are halted.
    */
   private blockIfRunning(): boolean {
-    const running = this.debugManager
-      .getAllSessions()
-      .find((s) => !s.isHalted());
-    if (!running) {
+    const state = this.traceManager.traceState;
+    if (state === "no-session" || state === "halted") {
       return false;
     }
     void vscode.window.showInformationMessage(
@@ -882,9 +911,8 @@ export class CfsCtiConfigView {
       return;
     }
     this.treeProvider.addConnection(selectedInputs, selectedOutputs);
-    const session = this.traceManager.getDebugSession();
-    if (session) {
-      await this.applyConnections(session);
+    if (this.traceManager.traceState !== "no-session") {
+      await this.applyConnections();
     }
   }
 
@@ -999,7 +1027,6 @@ export class CfsCtiConfigView {
     if (!selected?.length) {
       return;
     }
-    const session = this.traceManager.getDebugSession();
     // Re-check inside the lock: the target may have resumed while the picker was
     // open or while waiting to acquire the mutex.
     // Disconnect the current hardware group (if active) before expanding the trigger
@@ -1008,16 +1035,20 @@ export class CfsCtiConfigView {
     await this.ctiMutex.withLock(async () => {
       if (this.blockIfRunning()) return;
       if (connection.getState() === "Active") {
-        await this.disconnectToOffline(connection);
+        if (!(await this.disconnectToOffline(connection))) return;
       }
       this.treeProvider.addInputTriggers(connection, selected);
       effective = this.treeProvider.mergeIfDuplicate(connection);
-      if (effective.isEnabled && session && effective.getState() !== "Active") {
+      if (
+        this.traceManager.traceState !== "no-session" &&
+        effective.isEnabled &&
+        effective.getState() !== "Active"
+      ) {
         this.treeProvider.setConnectionState(effective, "Pending");
       }
     });
-    if (effective.isEnabled && session) {
-      await this.applyConnections(session);
+    if (this.traceManager.traceState !== "no-session" && effective.isEnabled) {
+      await this.applyConnections();
     }
   }
 
@@ -1037,7 +1068,6 @@ export class CfsCtiConfigView {
     if (!selected?.length) {
       return;
     }
-    const session = this.traceManager.getDebugSession();
     // Re-check inside the lock: the target may have resumed while the picker was
     // open or while waiting to acquire the mutex.
     // Disconnect the current hardware group (if active) before expanding the trigger
@@ -1046,16 +1076,20 @@ export class CfsCtiConfigView {
     await this.ctiMutex.withLock(async () => {
       if (this.blockIfRunning()) return;
       if (connection.getState() === "Active") {
-        await this.disconnectToOffline(connection);
+        if (!(await this.disconnectToOffline(connection))) return;
       }
       this.treeProvider.addOutputTriggers(connection, selected);
       effective = this.treeProvider.mergeIfDuplicate(connection);
-      if (effective.isEnabled && session && effective.getState() !== "Active") {
+      if (
+        this.traceManager.traceState !== "no-session" &&
+        effective.isEnabled &&
+        effective.getState() !== "Active"
+      ) {
         this.treeProvider.setConnectionState(effective, "Pending");
       }
     });
-    if (effective.isEnabled && session) {
-      await this.applyConnections(session);
+    if (this.traceManager.traceState !== "no-session" && effective.isEnabled) {
+      await this.applyConnections();
     }
   }
 
@@ -1074,6 +1108,35 @@ export class CfsCtiConfigView {
       return;
     }
 
+    // Some save dialogs do not automatically append the selected file extension,
+    // so ensure the destination path ends with "json".
+    let updatedUri = uri;
+    const ext = path.extname(updatedUri.fsPath).toLowerCase();
+    if (ext !== ".json") {
+      // Append .json if the user did not provide it
+      updatedUri = updatedUri.with({ path: updatedUri.path + ".json" });
+    }
+
+    // Always check whether the destination already exists and ask before
+    // overwriting it (writeFile(...) will overwrite by default).
+    const exists = await vscode.workspace.fs.stat(updatedUri).then(
+      () => true,
+      () => false,
+    );
+    if (exists) {
+      const answer = await vscode.window.showWarningMessage(
+        vscode.l10n.t(
+          '"{0}" already exists. Do you want to replace it?',
+          path.basename(updatedUri.fsPath),
+        ),
+        { modal: true },
+        vscode.l10n.t("Replace"),
+      );
+      if (!answer) {
+        return;
+      }
+    }
+
     const data: CtiConfigFile = {
       schemaVersion: "0.1",
       connections: (connection
@@ -1089,7 +1152,7 @@ export class CfsCtiConfigView {
       }),
     };
     await vscode.workspace.fs.writeFile(
-      uri,
+      updatedUri,
       new TextEncoder().encode(JSON.stringify(data, null, 2)),
     );
 
@@ -1099,9 +1162,9 @@ export class CfsCtiConfigView {
       vscode.l10n.t("Show in Folder"),
     );
     if (action === vscode.l10n.t("Open File")) {
-      await vscode.window.showTextDocument(uri);
+      await vscode.window.showTextDocument(updatedUri);
     } else if (action === vscode.l10n.t("Show in Folder")) {
-      await vscode.commands.executeCommand("revealFileInOS", uri);
+      await vscode.commands.executeCommand("revealFileInOS", updatedUri);
     }
   }
 
@@ -1123,18 +1186,10 @@ export class CfsCtiConfigView {
 
     try {
       const content = await vscode.workspace.fs.readFile(uris[0]);
-      const parsed: unknown = JSON.parse(new TextDecoder().decode(content));
-      if (!v0_1Validator) {
-        v0_1Validator = ajv.compile<v0_1.CtiConfigFile>(v0_1.ctiConfigSchema);
-      }
-      if (!v0_1Validator(parsed)) {
-        throw new Error(
-          vscode.l10n.t(
-            "Invalid configuration format: {0}",
-            ajv.errorsText(v0_1Validator.errors),
-          ),
-        );
-      }
+
+      const parsed = this.schemaValidator.parseJson(
+        new TextDecoder().decode(content),
+      );
       if (this.blockIfRunning()) {
         return;
       }
@@ -1143,9 +1198,8 @@ export class CfsCtiConfigView {
           CtiConnectionItem.fromSerialized({ ...c, enabled: true }),
         ),
       );
-      const session = this.traceManager.getDebugSession();
-      if (session) {
-        await this.applyConnections(session);
+      if (this.traceManager.traceState !== "no-session") {
+        await this.applyConnections();
       }
     } catch (error) {
       void vscode.window.showErrorMessage(
@@ -1159,10 +1213,6 @@ export class CfsCtiConfigView {
    * new instance can be created if the view is re-opened.
    */
   public dispose(): void {
-    this.sessionDisposables.forEach((disposables) =>
-      disposables.forEach((d) => d.dispose()),
-    );
-    this.sessionDisposables.clear();
     this.disposables.forEach((disposable) => disposable.dispose());
     if (CfsCtiConfigView.nInstances > 0) {
       CfsCtiConfigView.nInstances--;

@@ -18,9 +18,11 @@ import {
 	NO_RESPONSE,
 	sendMockErrorResponse,
 	sendMockMessage,
+	sendMockResponse,
 	setupMessengerMock
 } from '../../common/test-utils/messenger-mock';
 import {
+	westEditorAccessRequest,
 	westEditorChangedNotification,
 	westEditorImportsRequest,
 	westEditorOpenManifestRequest,
@@ -28,9 +30,13 @@ import {
 	westEditorRequestMessage,
 	westEditorRevealRequest,
 	westEditorStatusChangedNotification,
+	westEditorUnlockRequest,
 	westEditorUpdateRequest
 } from '@west-editor/messages';
-import type {WestManifest} from '@west-editor/types';
+import type {
+	WestEditorAccess,
+	WestManifest
+} from '@west-editor/types';
 
 const l10n = await import('../../../../l10n/bundle.l10n.en.json');
 (window as any).__webview_localization_resources__ = l10n.default;
@@ -55,6 +61,7 @@ const manifest: WestManifest = {
 describe('WestEditor navigation bar', () => {
 	beforeEach(() => {
 		setupMessengerMock({
+			[westEditorAccessRequest.method]: () => 'editable',
 			[westEditorRequestMessage.method]: () => manifest,
 			// Stands in for the host's disk lookup: the directory import of
 			// `self` has already been expanded to the file inside it.
@@ -148,6 +155,32 @@ describe('WestEditor navigation bar', () => {
 		);
 	});
 
+	it('keeps the project search and filters across a tab switch', () => {
+		cy.dataTest('west-editor:project-search-control-input')
+			.shadow()
+			.find('input')
+			.type('hal');
+		cy.dataTest('west-editor:project-filter-remotes')
+			.find('button')
+			.first()
+			.click();
+		cy.dataTest('multiselect-option-origin').click();
+
+		cy.dataTest('west-editor:navigation-bar:tab-remotes').click();
+		cy.dataTest('west-editor:navigation-bar:tab-projects').click();
+
+		cy.dataTest('west-editor:project-search-control-input').should(
+			'have.value',
+			'hal'
+		);
+		cy.dataTest('west-editor:project-filter-remotes').should(
+			'contain.text',
+			'1'
+		);
+		cy.dataTest('west-editor:project-card-1').should('exist');
+		cy.dataTest('west-editor:project-card-0').should('not.exist');
+	});
+
 	it('opens the help modal from the Help button and closes it', () => {
 		cy.get('dialog').should('not.be.visible');
 
@@ -173,6 +206,7 @@ describe('WestEditor groups tab', () => {
 
 	beforeEach(() => {
 		setupMessengerMock({
+			[westEditorAccessRequest.method]: () => 'editable',
 			[westEditorRequestMessage.method]: () => groupsManifest,
 			[westEditorImportsRequest.method]: () => [],
 			[westEditorUpdateRequest.method]: cy.stub().as('onUpdate')
@@ -235,6 +269,7 @@ describe('WestEditor groups tab', () => {
 describe('WestEditor failed write', () => {
 	it('keeps the tabs, since the manifest is still loaded', () => {
 		setupMessengerMock({
+			[westEditorAccessRequest.method]: () => 'editable',
 			[westEditorRequestMessage.method]: () => ({
 				'group-filter': ['-optional']
 			}),
@@ -266,6 +301,7 @@ describe('WestEditor project groups', () => {
 	beforeEach(() => {
 		current = {projects: [{name: 'app', groups: ['hal']}]};
 		setupMessengerMock({
+			[westEditorAccessRequest.method]: () => 'editable',
 			[westEditorRequestMessage.method]: () => current,
 			[westEditorImportsRequest.method]: () => [],
 			[westEditorUpdateRequest.method]: cy.stub().as('onUpdate')
@@ -307,6 +343,7 @@ describe('WestEditor project groups', () => {
 describe('WestEditor manifests tab', () => {
 	function mountWithImports(onOpen: (message: any) => void) {
 		setupMessengerMock({
+			[westEditorAccessRequest.method]: () => 'editable',
 			[westEditorRequestMessage.method]: () => manifest,
 			[westEditorImportsRequest.method]: () => [
 				{
@@ -363,19 +400,20 @@ describe('WestEditor manifests tab', () => {
 });
 
 describe('WestEditor project statuses', () => {
-	it('shows the status the host reports, and asks again when told to', () => {
-		const onStatus = cy
-			.stub()
-			.as('onStatus')
-			.returns({
-				statuses: {app: 'in-sync', hal_nordic: 'modified-files'}
-			});
+	/** Mounts the editor with the host answering `statuses` at first. */
+	function mountWithStatuses(statuses: Record<string, string>) {
+		const onStatus = cy.stub().as('onStatus').returns({statuses});
 		setupMessengerMock({
+			[westEditorAccessRequest.method]: () => 'editable',
 			[westEditorRequestMessage.method]: () => manifest,
 			[westEditorImportsRequest.method]: () => [],
 			[westEditorProjectStatusRequest.method]: onStatus
 		});
 		cy.mount(<App />);
+	}
+
+	it('shows the statuses the host reports, then those it pushes', () => {
+		mountWithStatuses({app: 'in-sync', hal_nordic: 'modified-files'});
 
 		cy.dataTest('west-editor:project-status-0').should(
 			'have.text',
@@ -385,19 +423,92 @@ describe('WestEditor project statuses', () => {
 			'have.text',
 			'Modified Files'
 		);
-		cy.get('@onStatus').should('have.been.calledOnce');
 
 		cy.then(() => {
-			sendMockMessage(westEditorStatusChangedNotification.method);
+			sendMockMessage(westEditorStatusChangedNotification.method, {
+				statuses: {app: 'untracked-files', hal_nordic: 'in-sync'}
+			});
 		});
 
-		cy.get('@onStatus').should('have.been.calledTwice');
+		cy.dataTest('west-editor:project-status-0').should(
+			'have.text',
+			'Untracked Files'
+		);
+		cy.dataTest('west-editor:project-status-1').should(
+			'have.text',
+			'In Sync'
+		);
+		// The push carries the statuses: nothing is asked again.
+		cy.get('@onStatus').should('have.been.calledOnce');
+	});
+
+	it('updates a filtered list when a pushed status changes', () => {
+		mountWithStatuses({app: 'modified-files', hal_nordic: 'in-sync'});
+
+		cy.dataTest('west-editor:project-filter-modified-files').click();
+		cy.dataTest('west-editor:project-card-0').should('exist');
+		cy.dataTest('west-editor:project-card-1').should('not.exist');
+
+		cy.then(() => {
+			sendMockMessage(westEditorStatusChangedNotification.method, {
+				statuses: {app: 'in-sync', hal_nordic: 'modified-files'}
+			});
+		});
+
+		cy.dataTest('west-editor:project-card-0').should('not.exist');
+		cy.dataTest('west-editor:project-card-1').should('exist');
+	});
+
+	it('takes the reply to a request made after a push', () => {
+		// The manifest breaks once, then loads again: a fresh status request.
+		const onManifest = cy.stub().returns(manifest);
+		onManifest.onSecondCall().throws(new Error('invalid YAML'));
+		const onStatus = cy
+			.stub()
+			.onFirstCall()
+			.returns({statuses: {app: 'in-sync'}})
+			.onSecondCall()
+			.returns({statuses: {app: 'modified-files'}});
+		setupMessengerMock({
+			[westEditorRequestMessage.method]: onManifest,
+			[westEditorImportsRequest.method]: () => [],
+			[westEditorProjectStatusRequest.method]: onStatus
+		});
+		cy.mount(<App />);
+		cy.dataTest('west-editor:project-status-0').should(
+			'have.text',
+			'In Sync'
+		);
+
+		cy.then(() => {
+			sendMockMessage(westEditorStatusChangedNotification.method, {
+				statuses: {app: 'untracked-files'}
+			});
+		});
+		cy.dataTest('west-editor:project-status-0').should(
+			'have.text',
+			'Untracked Files'
+		);
+
+		cy.then(() => {
+			sendMockMessage(westEditorChangedNotification.method);
+		});
+		cy.dataTest('west-editor:project-card-0').should('not.exist');
+
+		cy.then(() => {
+			sendMockMessage(westEditorChangedNotification.method);
+		});
+		cy.dataTest('west-editor:project-status-0').should(
+			'have.text',
+			'Modified Files'
+		);
 	});
 });
 
 describe('WestEditor project statuses when the host fails', () => {
 	it('stops loading and shows no badge', () => {
 		setupMessengerMock({
+			[westEditorAccessRequest.method]: () => 'editable',
 			[westEditorRequestMessage.method]: () => manifest,
 			[westEditorImportsRequest.method]: () => [],
 			[westEditorProjectStatusRequest.method]: () => {
@@ -477,5 +588,134 @@ describe('WestEditor YAML errors', () => {
 		cy.get('@onReveal').should('have.been.calledWithMatch', {
 			params: {start: 200, end: 201}
 		});
+	});
+});
+
+describe('WestEditor read-only manifest', () => {
+	const groupedManifest: WestManifest = {
+		projects: [{name: 'app', groups: ['tools']}]
+	};
+
+	/** Mounts the editor with the host answering `access`, editable once unlocked. */
+	function mountWithAccess(access: WestEditorAccess) {
+		let current = access;
+		const onUnlock = cy.stub().as('onUnlock');
+
+		setupMessengerMock({
+			[westEditorRequestMessage.method]: () => groupedManifest,
+			[westEditorImportsRequest.method]: () => [],
+			[westEditorAccessRequest.method]: () => current,
+			[westEditorUnlockRequest.method](message: unknown) {
+				onUnlock(message);
+				current = 'editable';
+			},
+			[westEditorUpdateRequest.method]: cy.stub().as('onUpdate')
+		});
+		cy.mount(<App />);
+	}
+
+	it('explains a manifest outside the workspace and offers Edit', () => {
+		mountWithAccess('outside-workspace');
+
+		cy.dataTest('west-editor:read-only-message').should(
+			'have.text',
+			'Read-only: West Manifest is outside of the current workspace.'
+		);
+		cy.dataTest('west-editor:read-only-edit').should('exist');
+	});
+
+	it('explains a package manifest without offering Edit', () => {
+		mountWithAccess('package');
+
+		cy.dataTest('west-editor:read-only-message').should(
+			'have.text',
+			'Read-only: this manifest is part of a package-managed workspace.'
+		);
+		cy.dataTest('west-editor:read-only-edit').should('not.exist');
+	});
+
+	it('disables every control that changes the manifest', () => {
+		mountWithAccess('package');
+
+		cy.dataTest('west-editor:project-remove-0').should(
+			'have.attr',
+			'disabled'
+		);
+		cy.dataTest(
+			'west-editor:project-revision-0-control-input'
+		).should('have.attr', 'disabled');
+		cy.dataTest('west-editor:project-group-add-0').should(
+			'have.attr',
+			'disabled'
+		);
+		cy.dataTest('west-editor:project-group-remove-0-tools').should(
+			'have.attr',
+			'disabled'
+		);
+
+		cy.dataTest('west-editor:navigation-bar:tab-groups').click();
+		cy.dataTest('west-editor:group-state-0').should(
+			'have.attr',
+			'disabled'
+		);
+	});
+
+	it('enables editing once Edit is clicked', () => {
+		mountWithAccess('outside-workspace');
+
+		cy.dataTest('west-editor:read-only-edit').click();
+
+		cy.get('@onUnlock').should('have.been.calledOnce');
+		cy.dataTest('west-editor:read-only').should('not.exist');
+		cy.dataTest('west-editor:project-remove-0').should(
+			'not.have.attr',
+			'disabled'
+		);
+		cy.dataTest(
+			'west-editor:project-revision-0-control-input'
+		).should('not.have.attr', 'disabled');
+	});
+
+	it('keeps editing disabled until the host answers', () => {
+		let pending: unknown;
+		setupMessengerMock({
+			[westEditorRequestMessage.method]: () => groupedManifest,
+			[westEditorImportsRequest.method]: () => [],
+			[westEditorAccessRequest.method](message: unknown) {
+				pending = message;
+
+				return NO_RESPONSE;
+			}
+		});
+		cy.mount(<App />);
+
+		cy.dataTest('west-editor:project-remove-0').should(
+			'have.attr',
+			'disabled'
+		);
+		cy.dataTest('west-editor:read-only').should('not.exist');
+
+		cy.then(() => {
+			sendMockResponse(pending, 'editable');
+		});
+
+		cy.dataTest('west-editor:project-remove-0').should(
+			'not.have.attr',
+			'disabled'
+		);
+	});
+
+	it('shows no ribbon for an editable manifest', () => {
+		mountWithAccess('editable');
+
+		cy.dataTest('west-editor:project-name-0').should(
+			'have.text',
+			'app'
+		);
+		cy.dataTest('west-editor:read-only').should('not.exist');
+		cy.dataTest('west-editor:project-remove-0').should(
+			'not.have.attr',
+			'disabled'
+		);
 	});
 });

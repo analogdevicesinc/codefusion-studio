@@ -1,6 +1,6 @@
 /**
  *
- * Copyright (c) 2024 Analog Devices, Inc.
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,20 +21,24 @@ export const controlErrorTypes: Record<string, ControlErrorTypes> = {
 	integer: 'INVALID_INTEGER',
 	text: 'INVALID_TEXT',
 	minVal: 'INVALID_MIN_VAL',
-	maxVal: 'INVALID_MAX_VAL'
+	maxVal: 'INVALID_MAX_VAL',
+	increment: 'INVALID_INCREMENT'
 };
 
 export const nodeErrorTypes: Record<string, NodeErrorTypes> = {
 	...controlErrorTypes,
 	highComputedValue: 'HIGH_COMPUTED_VALUE',
 	lowComputedValue: 'LOW_COMPUTED_VALUE',
+	highInputValue: 'HIGH_INPUT_VALUE',
+	lowInputValue: 'LOW_INPUT_VALUE',
 	unconfiguredValue: 'UNCONFIGURED_VALUE'
 };
 
 export function generateControlErrorMessage(
 	errorType: ControlErrorTypes,
 	minVal?: string | number | undefined,
-	maxVal?: string | number | undefined
+	maxVal?: string | number | undefined,
+	increment?: string | number | undefined
 ) {
 	switch (errorType) {
 		case nodeErrorTypes.integer:
@@ -49,6 +53,10 @@ export function generateControlErrorMessage(
 			checkMinMaxValues(minVal, maxVal);
 
 			return `Value exceeds the range ${minVal} to ${maxVal}`;
+		case nodeErrorTypes.increment:
+			checkIncrementValue(increment);
+
+			return `Value is not a multiple of ${String(increment)} from minimum value`;
 		default:
 			console.error('Invalid error type provided');
 
@@ -66,5 +74,15 @@ function checkMinMaxValues(
 		);
 
 		return 'invalid min and max values';
+	}
+}
+
+function checkIncrementValue(increment: string | number | undefined) {
+	if (!increment) {
+		console.error(
+			'Increment value is required to generate the error message for increment error type'
+		);
+
+		return 'invalid increment value';
 	}
 }

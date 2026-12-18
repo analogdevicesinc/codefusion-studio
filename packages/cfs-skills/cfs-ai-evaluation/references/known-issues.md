@@ -12,6 +12,7 @@ without interpreting them. Each maps to an entry below.
 | --- | --- |
 | `accuracy_structurally_impossible` | The profiling template disables console output, so the build emits timing spans and no predictions. Not "accuracy wasn't measured" — it cannot be, from this build. |
 | `power_unavailable` | `estimated_power_mw` / `power_mw` are emitted as `0`. That is absence of instrumentation, **not** zero consumption. Report as unavailable. |
+| `latency_estimate_unavailable` | No static latency estimate was found, so `runtime.cfsreport` carries `hardware_metrics.estimated_latency_ms: 0` with `estimated_latency_source: "unavailable"`. That is absence of an estimate, **not** a 0 ms estimate. The measured mean is always `inference_summary.avg_latency_ms`. |
 | `supported_ops_empty` | The report's `info.hardware` has empty `SupportedOps`, `AccelOps` and `SupportedDataTypes`. A compatibility "pass" on this target therefore verified less than it appears. Say so rather than overclaiming it. |
 | `arena_estimator_spread` | The linked arena exceeds the trace-measured high-water mark by more than 2x. See below. |
 | `report_info_version_stale` | `compat.json` / `.cfsreport` carry an older `info.version` than the install that produced them. Use the recorded `cfsutil --version` instead; never use `info.version` for a reuse test. |
@@ -23,7 +24,7 @@ without interpreting them. Each maps to an entry below.
 | `text_run_identity_unverified` | A historical text capture has a complete harness sequence but no verified firmware run marker. Its association with the requested flash is unproven; do not present it as a freshly validated run. |
 | `text_runtime_smoke` | Four stock harness invocations completed. This establishes smoke execution, not model accuracy or dataset coverage. |
 | `zephelin_ai_profiler_unavailable` | The ordinary TFLM path was selected; no Zephelin payload exists. |
-| `accuracy_unavailable` / `user_dataset_not_exercised` | The stock sine inputs and pass/fail labels do not evaluate the user's model against its dataset. |
+| `accuracy_unavailable` / `user_dataset_not_exercised` | Text output doesn't measure accuracy. The stock sine inputs and pass/fail labels, and the timing lines from a profiling template, don't evaluate the model against labeled data. |
 | `per_layer_timing_unavailable` | Text output has no per-layer spans. Whole-inference cycles exist only if the template emits them. |
 
 ## Text capture and reporting

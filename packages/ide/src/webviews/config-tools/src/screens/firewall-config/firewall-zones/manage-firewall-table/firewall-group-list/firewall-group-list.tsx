@@ -17,6 +17,7 @@ import {Badge, ConflictIcon} from 'cfs-react-library';
 import Accordion from '../../../../../../../common/components/accordion/Accordion';
 import {
 	type FirewallGroup,
+	findInitiatorChild,
 	getEntryKey
 } from '../../../firewall-data';
 import type {
@@ -147,6 +148,12 @@ function FirewallGroupList({
 											child={child}
 											displayName={displayName}
 											hasModes={hasModes}
+											supportedAccessModes={
+												hasModes
+													? (findInitiatorChild(group.parent, child)
+															?.supportedAccessModes ?? [])
+													: []
+											}
 											accessModes={accessModes}
 											isActiveResponder={isActiveResponder}
 											configureTooltip={labels.configureTooltip}

@@ -37,6 +37,14 @@
 	overflow-wrap: anywhere;
 }
 
+// The message is short and never needs to scroll. With the tight body-b1
+// line-height, fonts with tall vertical metrics (e.g. Segoe UI on Windows)
+// overflow the line box by a pixel or two, which makes the default
+// `overflow-y: auto` body show a scrollbar on non-overlay platforms.
+.container :global([class*='modalBody']) {
+	overflow: visible;
+}
+
 .container :global([class*='modalFooter']) {
 	height: fit-content;
 	padding-top: layout.$spacing-6;

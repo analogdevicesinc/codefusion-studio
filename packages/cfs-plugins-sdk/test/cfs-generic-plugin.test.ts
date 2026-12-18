@@ -2,7 +2,7 @@ import { expect } from "chai";
 import path from "node:path";
 import type {
 	CfsConfig,
-	CfsFeature,
+	CfsTemplateFeature,
 	CfsProject,
 	CfsWorkspace,
 	ConfiguredProject,
@@ -17,7 +17,7 @@ import {
 	resolveTempPath
 } from "./utilities/test-helpers.js";
 
-function createFeature(): CfsFeature {
+function createFeature(): CfsTemplateFeature {
 	return {
 		files: [],
 		templates: []

@@ -37,15 +37,15 @@ describe("CfsShellEnvProvider", function () {
 					id: "arm-gcc",
 					vendor: "ARM",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/arm-gcc",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/arm-gcc/bin",
-					envVars: [
+					path: "/opt/tools/arm-gcc",
+					variables: {
+						binaryPath: path.normalize("/opt/tools/arm-gcc/bin")
+					},
+					env: [
 						{
 							name: "ARM_GCC_HOME",
-							value: "lib/gcc",
-							isPath: true
+							value: path.normalize("/opt/tools/arm-gcc/lib/gcc"),
+							append: false
 						}
 					]
 				}
@@ -67,15 +67,13 @@ describe("CfsShellEnvProvider", function () {
 					id: "cmake",
 					vendor: "Kitware",
 					version: "3.28.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/cmake",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/cmake/bin",
-					envVars: [
+					path: "/opt/tools/cmake",
+					variables: { binaryPath: "/opt/tools/cmake/bin" },
+					env: [
 						{
 							name: "CMAKE_VERSION",
 							value: "3.28.0",
-							isPath: false
+							append: false
 						}
 					]
 				}
@@ -86,7 +84,7 @@ describe("CfsShellEnvProvider", function () {
 			expect(result).to.have.property("CMAKE_VERSION", "3.28.0");
 		});
 
-		it("should handle tools with no envVars", function () {
+		it("should handle tools with no env", function () {
 			const tools: ToolInfo[] = [
 				{
 					name: "ninja",
@@ -94,10 +92,10 @@ describe("CfsShellEnvProvider", function () {
 					id: "ninja",
 					vendor: "Ninja",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/ninja",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/ninja/bin"
+					path: "/opt/tools/ninja",
+					variables: {
+						binaryPath: "/opt/tools/ninja/bin"
+					}
 				}
 			];
 
@@ -120,15 +118,11 @@ describe("CfsShellEnvProvider", function () {
 					id: "arm-gcc",
 					vendor: "ARM",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/arm-gcc",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/arm-gcc/bin",
-					envVars: [
+					path: "/opt/tools/arm-gcc",
+					env: [
 						{
 							name: "MY_VAR",
 							value: "first_value",
-							isPath: false,
 							append: true
 						}
 					]
@@ -148,15 +142,11 @@ describe("CfsShellEnvProvider", function () {
 					id: "tool-a",
 					vendor: "Vendor",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/tool-a",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/tool-a/bin",
-					envVars: [
+					path: "/opt/tools/tool-a",
+					env: [
 						{
 							name: "SHARED_VAR",
 							value: "value_a",
-							isPath: false,
 							append: true
 						}
 					]
@@ -167,15 +157,11 @@ describe("CfsShellEnvProvider", function () {
 					id: "tool-b",
 					vendor: "Vendor",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/tool-b",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/tool-b/bin",
-					envVars: [
+					path: "/opt/tools/tool-b",
+					env: [
 						{
 							name: "SHARED_VAR",
 							value: "value_b",
-							isPath: false,
 							append: true
 						}
 					]
@@ -189,55 +175,6 @@ describe("CfsShellEnvProvider", function () {
 			);
 		});
 
-		it("should resolve path before appending when append=true and isPath=true", function () {
-			const tools: ToolInfo[] = [
-				{
-					name: "tool-a",
-					description: "Tool A",
-					id: "tool-a",
-					vendor: "Vendor",
-					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/tool-a",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/tool-a/bin",
-					envVars: [
-						{
-							name: "EXTRA_PATHS",
-							value: "lib",
-							isPath: true,
-							append: true
-						}
-					]
-				},
-				{
-					name: "tool-b",
-					description: "Tool B",
-					id: "tool-b",
-					vendor: "Vendor",
-					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/tool-b",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/tool-b/bin",
-					envVars: [
-						{
-							name: "EXTRA_PATHS",
-							value: "lib",
-							isPath: true,
-							append: true
-						}
-					]
-				}
-			];
-
-			const result = provider.getToolEnvVars(tools);
-
-			expect(result.EXTRA_PATHS).to.equal(
-				`${path.join("/opt/tools/tool-a", "lib")}${path.delimiter}${path.join("/opt/tools/tool-b", "lib")}`
-			);
-		});
-
 		it("should set env var directly when append is a custom delimiter string and no prior value", function () {
 			const tools: ToolInfo[] = [
 				{
@@ -246,15 +183,11 @@ describe("CfsShellEnvProvider", function () {
 					id: "tool-a",
 					vendor: "Vendor",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/tool-a",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/tool-a/bin",
-					envVars: [
+					path: "/opt/tools/tool-a",
+					env: [
 						{
 							name: "MY_VAR",
 							value: "only_value",
-							isPath: false,
 							append: ","
 						}
 					]
@@ -274,15 +207,11 @@ describe("CfsShellEnvProvider", function () {
 					id: "tool-a",
 					vendor: "Vendor",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/tool-a",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/tool-a/bin",
-					envVars: [
+					path: "/opt/tools/tool-a",
+					env: [
 						{
 							name: "FLAGS",
 							value: "valueA",
-							isPath: false,
 							append: ","
 						}
 					]
@@ -293,15 +222,11 @@ describe("CfsShellEnvProvider", function () {
 					id: "tool-b",
 					vendor: "Vendor",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/tool-b",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/tool-b/bin",
-					envVars: [
+					path: "/opt/tools/tool-b",
+					env: [
 						{
 							name: "FLAGS",
 							value: "valueB",
-							isPath: false,
 							append: ","
 						}
 					]
@@ -326,10 +251,8 @@ describe("CfsShellEnvProvider", function () {
 					id: "arm-gcc",
 					vendor: "ARM",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/arm-gcc",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/arm-gcc/bin"
+					path: "/opt/tools/arm-gcc",
+					variables: { binaryPath: "/opt/tools/arm-gcc/bin" }
 				}
 			];
 
@@ -370,11 +293,20 @@ describe("CfsShellEnvProvider", function () {
 					id: "openocd",
 					vendor: "OpenOCD",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/openocd",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/openocd/bin",
-					paths: ["bin", "scripts"]
+					path: "/opt/tools/openocd",
+					variables: { binaryPath: "/opt/tools/openocd/bin" },
+					env: [
+						{
+							name: "PATH",
+							value: "/opt/tools/openocd/bin",
+							append: true
+						},
+						{
+							name: "PATH",
+							value: "/opt/tools/openocd/scripts",
+							append: true
+						}
+					]
 				}
 			];
 
@@ -406,15 +338,13 @@ describe("CfsShellEnvProvider", function () {
 					id: "arm-gcc",
 					vendor: "ARM",
 					version: "1.0.0",
-					schemaVersion: "1.0.0",
-					rootPath: "/opt/tools/arm-gcc",
-					resolvedPaths: [],
-					binaryPath: "/opt/tools/arm-gcc/bin",
-					envVars: [
+					path: "/opt/tools/arm-gcc",
+					variables: { binaryPath: "/opt/tools/arm-gcc/bin" },
+					env: [
 						{
 							name: "ARM_HOME",
-							value: ".",
-							isPath: true
+							value: "/opt/tools/arm-gcc",
+							append: false
 						}
 					]
 				}
@@ -573,10 +503,8 @@ describe("CfsShellEnvProvider", function () {
 						id: "arm-gcc",
 						vendor: "ARM",
 						version: "1.0.0",
-						schemaVersion: "1.0.0",
-						rootPath: "/opt/tools/arm-gcc",
-						resolvedPaths: [],
-						binaryPath: "/opt/tools/arm-gcc/bin"
+						path: "/opt/tools/arm-gcc",
+						variables: { binaryPath: "/opt/tools/arm-gcc/bin" }
 					}
 				];
 

@@ -98,7 +98,7 @@ export default function PinTooltip({pinId}: PinTooltipProps) {
 			<div className={styles.bodyContent}>
 				{isReserved ? (
 					<div data-test='pin:tooltip:reservedLabel'>
-						<h4>Reserved pin:</h4>
+						<h4>{l10n?.reservedPin ?? 'Reserved pin'}:</h4>
 						{Description}
 					</div>
 				) : (
@@ -109,7 +109,7 @@ export default function PinTooltip({pinId}: PinTooltipProps) {
 								data-test='pin:tooltip:conflictMarker'
 							>
 								<ConflictIcon />
-								<p>Pin conflict</p>
+								<p>{l10n?.pinConflict ?? 'Pin conflict'}</p>
 							</div>
 						)}
 						{appliedSignals.length > 0 && (

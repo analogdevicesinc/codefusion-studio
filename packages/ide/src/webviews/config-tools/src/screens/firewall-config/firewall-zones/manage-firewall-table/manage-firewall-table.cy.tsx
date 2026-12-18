@@ -28,14 +28,10 @@ import type {
 	FirewallZone,
 	FirewallZoneAccessModeId
 } from '../../../../types/firewall';
-import {
-	getEntryKey,
-	INITIATOR_GROUP_NAME,
-	SUPPORTED_MODE_LABELS,
-	SUPPORTED_MODES
-} from '../../firewall-data';
+import {getEntryKey} from '../../firewall-data';
 import {
 	initializeFirewallTestData,
+	OPEN_TEST_ACCESS_MODES,
 	withFirewallTestData
 } from '../../firewall-test-data';
 import ManageFirewallTable from './manage-firewall-table';
@@ -46,17 +42,15 @@ const soc = withFirewallTestData(
 
 initializeFirewallTestData();
 
+// Every initiator these tests select belongs to the DMA group.
+const INITIATOR_GROUP_NAME = 'DMA';
+
 const testZone: FirewallZone = {
 	id: 'zone-1',
 	name: 'Test Zone',
 	description: '',
 	accessMode: 'open',
-	accessModes: {
-		nonSecureNonPrivileged: true,
-		nonSecurePrivileged: true,
-		secureNonPrivileged: true,
-		securePrivileged: true
-	}
+	accessModes: OPEN_TEST_ACCESS_MODES
 };
 
 const populatedZone: FirewallZone = {
@@ -142,19 +136,30 @@ describe('ManageFirewallTable', () => {
 		cy.contains('nss_hifi_dma').should('exist');
 	});
 
-	it('should render the supported mode badges for a selected initiator', () => {
+	it('should render the access modes each initiator supports', () => {
 		const reduxStore = configurePreloadedStore(soc);
 		reduxStore.dispatch(addFirewallZone(populatedZone));
 
 		cy.mount(<TestManageFirewalls />, reduxStore);
 
-		SUPPORTED_MODE_LABELS.forEach(mode => {
-			cy.dataTest(
-				`firewall-zones:manage-firewalls:mode-${INITIATOR_GROUP_NAME}-dma_dde_0-${mode}`
-			)
+		const modeBadge = (child: string, label: string) =>
+			`firewall-zones:manage-firewalls:mode-${INITIATOR_GROUP_NAME}-${child}-${label}`;
+
+		['NS, NP', 'NS, P', 'S, NP', 'S, P'].forEach(label => {
+			cy.dataTest(modeBadge('dma_dde_0', label))
 				.should('exist')
-				.and('contain.text', mode);
+				.and('contain.text', label);
 		});
+		cy.dataTest(modeBadge('dma_dde_0', 'ALLOW')).should('not.exist');
+
+		['NP', 'P'].forEach(label => {
+			cy.dataTest(modeBadge('nss_hifi_dma', label))
+				.should('exist')
+				.and('contain.text', label);
+		});
+		cy.dataTest(modeBadge('nss_hifi_dma', 'NS, NP')).should(
+			'not.exist'
+		);
 	});
 
 	it('should reflect the zone access modes in the supported mode badge appearance', () => {
@@ -162,6 +167,11 @@ describe('ManageFirewallTable', () => {
 		reduxStore.dispatch(
 			addFirewallZone({
 				...populatedZone,
+				selectedFirewalls: [
+					...populatedZone.selectedFirewalls!,
+					'initiators::Misc::d2d'
+				],
+				accessMode: 'restricted',
 				accessModes: {
 					nonSecureNonPrivileged: true,
 					nonSecurePrivileged: false,
@@ -173,24 +183,39 @@ describe('ManageFirewallTable', () => {
 
 		cy.mount(<TestManageFirewalls />, reduxStore);
 
-		SUPPORTED_MODES.forEach(({id, label}) => {
-			const assertion = cy
+		const badgeClass = (
+			parent: string,
+			child: string,
+			label: string
+		) =>
+			cy
 				.dataTest(
-					`firewall-zones:manage-firewalls:mode-${INITIATOR_GROUP_NAME}-dma_dde_0-${label}`
+					`firewall-zones:manage-firewalls:mode-${parent}-${child}-${label}`
 				)
 				.invoke('attr', 'class');
 
-			// Checked modes render the 'secondary' appearance; unchecked modes
-			// render the 'active' appearance.
-			if (id === 'nonSecureNonPrivileged') {
-				assertion
-					.should('contain', 'secondary')
-					.and('not.contain', 'active');
-			} else {
-				assertion
+		// Checked modes render the 'secondary' appearance; unchecked modes
+		// render the 'active' appearance.
+		[
+			{parent: 'Misc', child: 'd2d'},
+			{parent: INITIATOR_GROUP_NAME, child: 'dma_dde_0'}
+		].forEach(({parent, child}) => {
+			badgeClass(parent, child, 'NS, NP')
+				.should('contain', 'secondary')
+				.and('not.contain', 'active');
+
+			['NS, P', 'S, NP', 'S, P'].forEach(label => {
+				badgeClass(parent, child, label)
 					.should('contain', 'active')
 					.and('not.contain', 'secondary');
-			}
+			});
+		});
+
+		// NP and P are not zone permissions, so they have no unchecked state.
+		['NP', 'P'].forEach(label => {
+			badgeClass(INITIATOR_GROUP_NAME, 'nss_hifi_dma', label)
+				.should('contain', 'secondary')
+				.and('not.contain', 'active');
 		});
 	});
 

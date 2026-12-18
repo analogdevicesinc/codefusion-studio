@@ -1,7 +1,7 @@
 ---
 description: Debugging interface overview
 author: Analog Devices
-date: 2026-05-27
+date: 2026-12-17
 ---
 
 # Debugging interface
@@ -135,8 +135,22 @@ For additional information, see [Memory Viewer](../debugging/debug-tools/memory-
 
 ## Peripheral registers
 
-The **XPeripherals** view provides a nested structure of peripheral registers and user-modifiable bits.
-Hover over a register or bit to view more information, copy the value to the clipboard or modify the value.
+The **XPeripherals** view lists the peripherals of your target, and their registers and bit fields, by name. It reads the names from the System View Description (SVD) file for the device. Use it to check how a peripheral is configured and what state it's in while the core is stopped, without looking up register addresses in the reference manual. For example, check that a peripheral is set up the way your code intends after initialization, or read a status bit after an operation.
+
+To open the view, start a debug session. In the **Run and Debug** view, expand **XPeripherals**. Expand a peripheral to see its registers, then expand a register to see its bit fields. Each bit field shows its bit range and its current value.
+
+![XPeripherals view with the CAN0 peripheral expanded to show the bit fields of its MODE register](images/viewing-peripherals-dark.png#only-dark)
+![XPeripherals view with the CAN0 peripheral expanded to show the bit fields of its MODE register](images/viewing-peripherals-light.png#only-light)
+
+Hover over a peripheral to see its description. Hover over a register or bit field to see its address, reset value, and description, and its value in hexadecimal, decimal, and binary.
+
+Hover over a row to see the actions available for it:
+
+- **Pin** (peripherals): Keeps the peripheral at the top of the list, so you don't have to scroll to it. Select the pin icon again to unpin it.
+- **Copy Value** (registers and bit fields): Copies the value to the clipboard.
+- **Refresh** (peripherals and registers): Reads the value from the device again. Use it after the core has run and stopped again.
+- **Update Value** (writable registers and bit fields): Opens a prompt where you enter a new value. Prefix a hexadecimal value with `0x` or a binary value with `0b`. For a bit field that has named values in the SVD file, the prompt is a list of those names, and you select one instead. Press **Enter** to write the value or **Escape** to cancel. Read-only registers and bit fields don't have this action.
+
 !!! warning
     Some bits are reserved and not provided in the list. When writing to an entire register, make sure reserved bits are not set.
 
@@ -185,7 +199,7 @@ You can view UART serial output from the target using one of the following tools
     It is recommended to connect to the serial port before starting a debug session, or use an external serial terminal like [Minicom](#minicom) or [PuTTY](#putty).
 
 !!! note
-    You need the **Serial Monitor** extension for VS Code to use this tool. You can install it from the VS Code marketplace.
+    You need the [:octicons-link-external-24: Serial Monitor](https://marketplace.visualstudio.com/items?itemName=ms-vscode.vscode-serial-monitor){:target="_blank"} extension for VS Code to use this tool. You can install it from the VS Code Marketplace.
 
 1. Click on **Serial Monitor** in the toolbar above the terminal.
 2. Set the Monitor Mode to **Serial**.
@@ -274,6 +288,27 @@ On Linux, add the user to the **dialout** group in order to use your serial port
 ``` bash
     sudo usermod -aG dialout <username>
 ```
+
+## RTT output
+
+Some examples send console output over SEGGER Real-Time Transfer (RTT) instead of a UART. The J-Link debug probe reads the output, so you don't need a serial port. Most Zephyr examples for Alif processors use RTT. UART Echo uses a UART.
+
+For Alif Zephyr examples that use RTT, the J-Link flash task, such as **flash & run (JLink)**, leaves a J-Link GDB server running in the background to serve RTT output on a Transmission Control Protocol (TCP) port. The server keeps running while you debug.
+
+To view the output in the VS Code Serial Monitor:
+
+1. Select the **Serial Monitor** tab.
+2. Set **Monitor Mode** to **TCP**.
+3. Enter `localhost` as the host and `19021` as the port. In a multi-core workspace, use port `19022` for the M55_HP project. The Multicore IPC example is an exception: its M55_HP project shows the output from both cores on port `19021`.
+
+    If you're not sure which port a project uses, check the `-rtttelnetport` value in the server arguments of its `.vscode/launch.json` file. If it isn't set, the port is `19021`.
+
+4. Select **Start Monitoring**.
+
+Only one client can connect to the RTT output at a time. You can also view the output in the SEGGER J-Link RTT Viewer.
+
+!!! note
+    In a multi-core debug session, you see the RTT output of only one core. The J-Link probe on the board reads RTT from one core at a time, and that core is the one whose GDB server starts first. The GDB server for the other core sends the same output to its own port. To view the RTT output of another core, debug that core on its own.
 
 ## RTOS status
 

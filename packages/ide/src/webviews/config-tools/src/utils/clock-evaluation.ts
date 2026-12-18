@@ -192,6 +192,35 @@ export function evaluateClockNode({
 		};
 	}
 
+	// Check for input errors (frequency thresholds)
+	for (const input of nodeDetails.Inputs ?? []) {
+		const inputFreq = Number(computedFrequencies[input.Name]);
+
+		if (
+			typeof input.MaximumValue === 'number' &&
+			inputFreq > input.MaximumValue
+		) {
+			return {
+				enabled,
+				hasError: true,
+				errorType: nodeErrorTypes.highInputValue,
+				errorKey: input.Name
+			};
+		}
+
+		if (
+			typeof input.MinimumValue === 'number' &&
+			inputFreq < input.MinimumValue
+		) {
+			return {
+				enabled,
+				hasError: true,
+				errorType: nodeErrorTypes.lowInputValue,
+				errorKey: input.Name
+			};
+		}
+	}
+
 	// Check for output errors (frequency thresholds)
 	for (const output of nodeDetails.Outputs ?? []) {
 		const computedFreq = computedFrequencies[output.Name];

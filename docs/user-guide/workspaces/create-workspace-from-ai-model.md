@@ -1,7 +1,7 @@
 ---
 description: Create a workspace from an AI model for deploying and profiling machine learning models on hardware
 author: Analog Devices
-date: 2026-11-09
+date: 2026-12-10
 # Note: This page is linked from AI Hardware Profiling UI (ModelInstructions.tsx line 198)
 ---
 
@@ -85,8 +85,8 @@ You can access models from a custom Model Zoo. See [Use a custom model zoo](../t
 ## Field descriptions
 
 | Field | Required | Description |
-|-------|----------|-------------|
-| Model File | Yes | The AI model to deploy. Select a model from the [Model Zoo](#select-a-model-from-the-model-zoo), local file or URL. Supported formats include `.tflite` (TensorFlow Lite), `.pth.tar` (PyTorch), and others. See [Supported AI model formats](../about/supported-ai-model-formats.md). |
+| --- | --- | --- |
+| Model File | Yes | The AI model to deploy. Select a model from the [Model Zoo](#select-a-model-from-the-model-zoo), local file or URL. Use a TensorFlow Lite (`.tflite`) model. See [Supported AI model formats](../about/supported-ai-model-formats.md). |
 | Sample Data | No | Test input data matching your model's input format. Must be a binary file (`.bin`) containing the input tensor data. Example files available in `cfs-ai/examples/` directory (e.g., `hello_world_f32.bin`). |
 | Workspace Name | No | Custom name for the workspace directory. If omitted, auto-generates as `{SoC}-{Package}` (e.g., `MAX32690-TQFN`). |
 | SoC | Yes | Target microcontroller family. Only SoCs with AI plugin support are shown. Compatible SoCs display a **Compatible** badge after automatic compatibility checking. |
@@ -95,7 +95,7 @@ You can access models from a custom Model Zoo. See [Use a custom model zoo](../t
 
 ## Opening the workspace
 
-1. The workspace and its AI model code are generated in your configured workspace location (typically `~/cfs/2.4.0/`)
+1. The workspace and its AI model code are generated in your configured workspace location (typically `~/cfs/2.5.0/`)
     - The generated workspace includes a complete AI application that:
 
         - Loads your model file into memory

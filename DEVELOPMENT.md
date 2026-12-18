@@ -45,6 +45,8 @@ We recommend using NVM to install and manage NodeJS on your machine.
     - `yarn install`
     > You may get errors stating "There appears to be trouble with your network connection. Retrying..." If the number of packages increases every time you run the command, continue running it until it passes.
 
+    > If you get the error `Fatal error: cannot create directory at <path>: Filename too long`, enable long path support in Git by running `git config --global core.longpaths true`.
+
 4. Build local dependencies.
 
     - `yarn ws:ide build-local-deps`
@@ -79,7 +81,7 @@ Note: The plugins repository URL is provided as a reference. Change the URL poin
 For detailed configuration (IDE search paths, CLI config, environment variables), see:
 
 - [IDE development setup](./packages/ide/DEVELOPMENT.md#build-plugins)
-- [CLI development configuration](./packages/cli/DEVELOPMENT.md#data-model-package-paths)
+- [CLI development configuration](./packages/cli/DEVELOPMENT.md#configure-package-paths-during-development)
 
 ### Debug the VS Code extension
 
@@ -92,9 +94,14 @@ To debug the CFS IDE extension, select **Run IDE Extension** from the VS Code la
 3. Click the **Views and More Actions** menu (...) and select **Install from VSIX**.
 4. Select your **cfs-ide\<version\>.vsix** file, and click **install**.
 
-## AI Coding Tools
+### Install data models and SDKs
 
-This repository is configured for AI-assisted development with Claude Code and GitHub Copilot. See [AI_CODING_GUIDELINES.md](./AI_CODING_GUIDELINES.md) for setup instructions, available skills, and best practices.
+In order to develop for a particular processor you will need to install its associated data models and SDKs. These can be installed using the package manager UI.
+
+1. In CodeFusion Studio, click **Manage Packages** under **Home**.
+2. Log in to myAnalog if prompted.
+3. Search and select the packages you want to install.
+4. Click **Continue**, accept any licenses, and **Finish**.
 
 ## Getting help
 

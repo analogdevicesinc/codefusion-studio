@@ -26,7 +26,10 @@ import {
 	createDataSource
 } from "../../src/profiler/data-source-factory.js";
 import { SerialDataSource } from "../../src/profiler/serial-data-source.js";
-import { getWorkspaceSerialSettings } from "../../src/profiler/serial-port-settings.js";
+import {
+	getProjectSerialSettings,
+	getWorkspaceSerialSettings
+} from "../../src/profiler/serial-port-settings.js";
 
 describe("serial-port-settings", function () {
 	let workspace: string;
@@ -220,6 +223,70 @@ describe("serial-port-settings", function () {
 			expect(() =>
 				getWorkspaceSerialSettings(workspace, "m4")
 			).to.throw("Please ensure this is a valid workspace folder");
+		});
+	});
+
+	describe("getProjectSerialSettings", function () {
+		it("reads the UART settings of a loaded project", function () {
+			expect(
+				getProjectSerialSettings({
+					Peripherals: [
+						{
+							Name: "GPIO0",
+							Signals: [],
+							Config: { MODE: "IN" }
+						},
+						{
+							Name: "UART0",
+							Signals: [],
+							Config: {
+								BAUD: "57600",
+								CHAR_SIZE: "8",
+								PARITY: "ODD",
+								STOP_BITS: "ONE_STOP_BIT"
+							}
+						}
+					]
+				})
+			).to.deep.equal({
+				baudRate: 57600,
+				dataBits: 8,
+				parity: "odd",
+				stopBits: 1
+			});
+		});
+
+		it("returns undefined when no peripheral has serial settings", function () {
+			expect(
+				getProjectSerialSettings({
+					Peripherals: [
+						{
+							Name: "GPIO0",
+							Signals: [],
+							Config: { MODE: "IN" }
+						}
+					]
+				})
+			).to.be.undefined;
+		});
+
+		it("throws for invalid serial settings", function () {
+			expect(() =>
+				getProjectSerialSettings({
+					Peripherals: [
+						{
+							Name: "UART0",
+							Signals: [],
+							Config: {
+								BAUD: "0",
+								CHAR_SIZE: "8",
+								PARITY: "NONE",
+								STOP_BITS: "1"
+							}
+						}
+					]
+				})
+			).to.throw("Invalid serial port config");
 		});
 	});
 

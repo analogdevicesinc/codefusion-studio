@@ -1,7 +1,28 @@
+/**
+ *
+ * Copyright (c) 2024-2026 Analog Devices, Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+// Must be imported first: installs the messenger mock before the
+// webview modules request their startup data.
+import '../../test-utils/messenger-mocks';
 import {store} from '../../state/store';
 import {
+	setCoreConfig,
+	setCoresInitialState,
 	setSelectedBoardPackage,
-	setSelectedSoc
+	setSelectedSoc,
+	setWorkspaceTemplate
 } from '../../state/slices/workspace-config/workspace-config.reducer';
 import BoardSelection from './BoardSelection';
 import WrkspFooter from '../../components/WrkspFooter/WrkspFooter';
@@ -131,6 +152,83 @@ describe('BoardSelection', () => {
 		cy.mount(<TestComponent />, store).then(() => {
 			standardBoardsIds.concat(customBoardsIds).forEach(id => {
 				cy.dataTest(id).find('svg').should('exist');
+			});
+		});
+	});
+
+	describe('when the board or package changes', () => {
+		function createConfiguredStore() {
+			const configuredStore = {...store};
+
+			configuredStore.dispatch(setSelectedSoc('MAX32690'));
+			configuredStore.dispatch(
+				setSelectedBoardPackage({
+					boardId: 'EvKit_V1',
+					packageId: 'TQFN'
+				})
+			);
+			// The template has to be set first, because setting it removes the cores
+			configuredStore.dispatch(
+				setWorkspaceTemplate({
+					pluginId: 'template-plugin',
+					pluginVersion: '1.0.0'
+				})
+			);
+			configuredStore.dispatch(
+				setCoresInitialState(['Arm Cortex-M4F'])
+			);
+			configuredStore.dispatch(
+				setCoreConfig({
+					id: 'Arm Cortex-M4F',
+					config: {
+						pluginId: 'core-plugin',
+						pluginVersion: '1.0.0',
+						firmwarePlatform: 'MSDK',
+						platformConfig: {MsdkBoardName: 'EvKit_V1'}
+					}
+				})
+			);
+
+			return configuredStore;
+		}
+
+		it('should reset the template and the plugins of the cores but keep the selected cores', () => {
+			const configuredStore = createConfiguredStore();
+
+			configuredStore.dispatch(
+				setSelectedBoardPackage({boardId: 'FTHR', packageId: ''})
+			);
+
+			const state = configuredStore.getState().workspaceConfigReducer;
+			const core = state.cores['Arm Cortex-M4F'];
+
+			expect(state.boardPackage.boardId).to.equal('FTHR');
+			expect(state.workspaceTemplate).to.equal(undefined);
+			expect(core.pluginId).to.equal('');
+			expect(core.pluginVersion).to.equal('');
+			expect(core.platformConfig).to.deep.equal({});
+			expect(core.isEnabled).to.equal(true);
+		});
+
+		it('should not reset anything if the same board and package are selected again', () => {
+			const configuredStore = createConfiguredStore();
+
+			configuredStore.dispatch(
+				setSelectedBoardPackage({
+					boardId: 'EvKit_V1',
+					packageId: 'TQFN'
+				})
+			);
+
+			const state = configuredStore.getState().workspaceConfigReducer;
+			const core = state.cores['Arm Cortex-M4F'];
+
+			expect(state.workspaceTemplate?.pluginId).to.equal(
+				'template-plugin'
+			);
+			expect(core.pluginId).to.equal('core-plugin');
+			expect(core.platformConfig).to.deep.equal({
+				MsdkBoardName: 'EvKit_V1'
 			});
 		});
 	});

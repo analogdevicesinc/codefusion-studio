@@ -49,12 +49,12 @@ Use the following commands to interact with the GNU Debugger (GDB) and debug you
 
 ## Stack Backtrace
 
-| Command   | Shortcut | Description                                       |
-|-----------|--------------|-----------------------------------------------|
-| backtrace | bt       | Display a stack backtrace (function call history) |
-| frame     |          | Display the current stack frame                   |
-| up        |          | Move up the stack                                 |
-| down      |          | Move down the stack                               |
+| Command | Shortcut | Description |
+| --- | --- | --- |
+| backtrace | bt | Display a stack backtrace (function call history) |
+| frame | | Display the current stack frame |
+| up | | Move up the stack |
+| down | | Move down the stack |
 
 ## Info
 
@@ -102,23 +102,23 @@ Use the following commands to interact with the GNU Debugger (GDB) and debug you
 
 FMT is a repeat count, followed by a format and size letter.
 
-| Command          | Shortcut    | Description                            |
-|------------------|-------------|----------------------------------------|
-| examine/[FMT]    | x           | Examine the count in format and size   |
-| examine variable | `x foo`       | Examine memory at the address given by `foo` |
-| examine ()       | x/4c 0x581F | Show four characters at address 0x581F |
-| examine ()       | x/4xw &main | Show four words in hex at main()       |
+| Command | Shortcut | Description |
+| --- | --- | --- |
+| examine/[FMT] | x | Examine the count in format and size |
+| examine variable | `x foo` | Examine memory at the address given by `foo` |
+| examine () | x/4c 0x581F | Show four characters at address 0x581F |
+| examine () | x/4xw &main | Show four words in hex at main() |
 
 ### examine source code
 
-| Command            | Description                        |
-|--------------------|------------------------------------|
-| list               | Show source for the current location  |
-| list *0x1234       | Show source for address 0x1234     |
+| Command | Description |
+| --- | --- |
+| list | Show source for the current location |
+| list *0x1234 | Show source for address 0x1234 |
 | `list main.c:func` | Show source for `func()` from `main.c` |
-| disas func         | List ASM code for func() |
+| disas func | List ASM code for func() |
 | find /b 0x0, 0x10000, 'H', 'e', 'l', 'l', 'o' 0x581f | search for a byte pattern between 0x0 to 0x10000 |
-| x/s 0x581f         | Examine string at address 0x581f    |
+| x/s 0x581f | Examine string at address 0x581f |
 
 ## Find
 
@@ -128,8 +128,8 @@ FMT is a repeat count, followed by a format and size letter.
 
 ## Multiple image support
 
-| Command           | Description                                |
-|-------------------|--------------------------------------------|
-| add-symbol-file   | Adds new ELF file into the same GDB session |
+| Command | Description |
+| --- | --- |
+| add-symbol-file | Adds new ELF file into the same GDB session |
 
 [^1]: Breakpoint and watchpoint numbers can be determined by viewing the `$bpnum` variable immediately after creation.

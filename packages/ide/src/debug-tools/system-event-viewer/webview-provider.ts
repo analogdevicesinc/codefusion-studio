@@ -15,7 +15,7 @@
 
 import * as vscode from "vscode";
 import { readFileSync } from "fs";
-import { CfsDebugManager, CfsDebugSession } from "../debug-manager";
+import { TraceManager, type TraceSessionState } from "../trace/trace-manager";
 import { EventNode, EventTreeDataProvider } from "./tree-provider";
 import { getUri } from "../../utils/getUri";
 import { getNonce } from "../../utils/getNonce";
@@ -78,9 +78,6 @@ export class SystemEventViewerWebviewProvider
 {
   private readonly disposables: vscode.Disposable[] = [];
 
-  private debugSession: CfsDebugSession | undefined = undefined;
-  private readonly sessionDisposables: vscode.Disposable[] = [];
-
   private readonly _onDidChangeCheckboxState = new vscode.EventEmitter<
     vscode.TreeCheckboxChangeEvent<EventNode>
   >();
@@ -91,7 +88,7 @@ export class SystemEventViewerWebviewProvider
   readonly onDidChangeCheckboxState = this._onDidChangeCheckboxState.event;
 
   constructor(
-    private readonly debugManager: CfsDebugManager, // provides debug session lifecycle/state events.
+    private readonly traceManager: TraceManager, // provides aggregated trace-session state events.
     private readonly treeDataProvider: EventTreeDataProvider, // provides event-source tree data for webview requests.
     private readonly extensionUri: vscode.Uri,
   ) {}
@@ -129,8 +126,10 @@ export class SystemEventViewerWebviewProvider
 
     // At this point webview should be ready and responsive
     this.disposables.push(
-      this.debugManager.onDidChangeActiveDebugSession((session) => {
-        this.handleSessionChange(session, webview);
+      this.traceManager.onTraceEvent({
+        onTraceStateChange: (state) => {
+          this.handleTraceStateChange(state, webview);
+        },
       }),
     );
 
@@ -143,8 +142,7 @@ export class SystemEventViewerWebviewProvider
       }),
     );
 
-    const activeSession = this.debugManager.getActiveSession();
-    this.handleSessionChange(activeSession, webview);
+    this.handleTraceStateChange(this.traceManager.traceState, webview);
   }
 
   private async waitForWebviewReady(
@@ -177,15 +175,8 @@ export class SystemEventViewerWebviewProvider
   }
 
   public dispose(): void {
-    this.sessionDisposables.forEach((disposable) => {
-      disposable.dispose();
-    });
-    this.sessionDisposables.length = 0;
-
     this.disposables.forEach((disp) => disp.dispose());
     this.disposables.length = 0;
-
-    this.debugSession = undefined;
   }
 
   // Try re-using the getWebviewHtml from AbstractViewProvider
@@ -241,38 +232,20 @@ export class SystemEventViewerWebviewProvider
     `;
   }
 
-  private handleSessionChange(
-    session: CfsDebugSession | undefined,
+  private handleTraceStateChange(
+    state: TraceSessionState,
     webview: vscode.Webview,
-  ) {
-    if (this.debugSession !== undefined) {
-      // Clean previous session disposables
-      this.sessionDisposables.forEach((disposable) => {
-        disposable.dispose();
-      });
-      this.sessionDisposables.length = 0;
-    }
-
-    this.debugSession = session;
-
-    if (session !== undefined) {
-      this.sessionDisposables.push(
-        session.onContinue(() => {
-          this.handleSessionContinue(webview);
-        }),
-      );
-      this.sessionDisposables.push(
-        session.onHalt(() => {
-          this.handleSessionHalt(webview);
-        }),
-      );
-      if (session.isRunning) {
+  ): void {
+    switch (state) {
+      case "no-session":
+        this.handleSessionClose(webview);
+        break;
+      case "running":
         this.handleSessionContinue(webview);
-      } else {
+        break;
+      case "halted":
         this.handleSessionHalt(webview);
-      }
-    } else {
-      this.handleSessionClose(webview);
+        break;
     }
   }
 

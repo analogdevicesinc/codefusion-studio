@@ -37,6 +37,7 @@ site/
 src/tests/**/build/
 src/tests/**/.vscode/*
 !src/tests/**/.vscode/extensions.json
+src/tests/ui-test-package-manager/.conan-fixture/*
 
 # the auth config doesn't get committed
 # see ./DEVELOPMENT.md

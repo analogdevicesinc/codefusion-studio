@@ -21,7 +21,7 @@ import {
 import {getLocalization} from '../../../../common/utils/localization';
 import {isWorkspaceNameInvalid} from '../../../../common/utils/workspace-name';
 import type {ModelZooSelectionData} from '../../../../common/components/cfs-model-zoo/CfsModelZoo';
-import {getZooModelPlatform} from '../../../../common/components/cfs-model-zoo/model-zoo-utils';
+import type {ModelSupportedPlatform} from '../../../../common/types/model-zoo-data';
 import type {CorePart, SoC} from 'cfs-ccm-lib';
 
 export type SocCatalog = Array<
@@ -36,6 +36,15 @@ type CompatibilityStatus =
 	| 'testing'
 	| 'error'
 	| undefined;
+
+/**
+ * Describes the platform whose model files are used because the selected
+ * zoo model does not officially support the selected SoC.
+ */
+export type ZooModelFallback = Pick<
+	ModelSupportedPlatform,
+	'soc' | 'board' | 'core'
+>;
 
 type WorkspaceConfigState = {
 	modelFile: string | Draft<ModelZooSelectionData>;
@@ -53,6 +62,9 @@ type WorkspaceConfigState = {
 		runModelOn?: string;
 	};
 	compatibilityStatus: Record<string, CompatibilityStatus>;
+	// SoC -> core -> error message of a failed compatibility check
+	compatibilityErrors: Record<string, Record<string, string>>;
+	zooModelFallback?: ZooModelFallback;
 	isCreatingWorkspace: boolean;
 };
 
@@ -62,6 +74,7 @@ export const workspaceConfigInitialState: WorkspaceConfigState = {
 	workspaceName: '',
 	runModelOn: [],
 	compatibilityStatus: {},
+	compatibilityErrors: {},
 	isCreatingWorkspace: false
 };
 
@@ -76,11 +89,14 @@ const workspaceConfigSlice = createSlice({
 			state.modelFile = castDraft(action.payload);
 			delete state.errors?.modelFile;
 			state.compatibilityStatus = {};
+			state.compatibilityErrors = {};
+			state.zooModelFallback = undefined;
 		},
 		setSampleData(state, action: PayloadAction<string>) {
 			state.sampleData = action.payload;
 			delete state.errors?.sampleData;
 			state.compatibilityStatus = {};
+			state.compatibilityErrors = {};
 		},
 		setWorkspaceName(state, action: PayloadAction<string>) {
 			state.workspaceName = action.payload;
@@ -116,7 +132,13 @@ const workspaceConfigSlice = createSlice({
 		clearRunModelOn(state) {
 			state.runModelOn = [];
 		},
-		validateWorkspace(state, action: PayloadAction<SocCatalog>) {
+		setZooModelFallback(
+			state,
+			action: PayloadAction<ZooModelFallback | undefined>
+		) {
+			state.zooModelFallback = action.payload;
+		},
+		validateWorkspace(state) {
 			state.errors = {};
 
 			const l10n = getLocalization('model-wrksp')?.validationErrors;
@@ -126,34 +148,10 @@ const workspaceConfigSlice = createSlice({
 				state.modelFile.trim() === ''
 			) {
 				state.errors.modelFile = l10n?.pleaseSelectFile;
-			} else if (typeof state.modelFile !== 'string') {
-				// Zoo model: validate that the selected soc/board/core combination is supported
-				if (state.soc && state.board && state.runModelOn.length > 0) {
-					const zooModel =
-						state.modelFile as unknown as ModelZooSelectionData;
-					const socEntry = action.payload.find(
-						s => s.name === state.soc
-					);
-					const unsupportedCores = state.runModelOn.filter(core => {
-						if (
-							!socEntry?.cores.some(c => c.dataModelCoreID === core)
-						)
-							return false;
-
-						return !getZooModelPlatform({
-							selectedZooModel: zooModel.model,
-							soc: state.soc!,
-							board: state.board!,
-							core
-						});
-					});
-
-					if (unsupportedCores.length > 0) {
-						state.errors.modelFile =
-							l10n?.modelDoesNotSupportPlatform;
-					}
-				}
 			}
+			// Zoo models that do not support the selected platform are not an
+			// error: the files of another supported platform are used instead
+			// and the user is warned through zooModelFallback.
 
 			if (state.soc?.trim()) {
 				// Only validate board and runModelOn if a SoC is selected
@@ -188,11 +186,14 @@ const workspaceConfigSlice = createSlice({
 		builder.addCase(checkCompatibility.pending, state => {
 			if (state.soc) {
 				state.compatibilityStatus[state.soc] = 'testing';
+				delete state.compatibilityErrors[state.soc];
 			}
 		});
 		builder.addCase(checkCompatibility.fulfilled, (state, action) => {
 			if (state.soc) {
-				state.compatibilityStatus[state.soc] = action.payload;
+				state.compatibilityStatus[state.soc] = action.payload?.status;
+				state.compatibilityErrors[state.soc] =
+					action.payload?.errors ?? {};
 			}
 		});
 		builder.addCase(checkCompatibility.rejected, state => {
@@ -211,7 +212,8 @@ export const {
 	setSoc,
 	setBoard,
 	toggleRunModelOnCore,
-	clearRunModelOn
+	clearRunModelOn,
+	setZooModelFallback
 } = workspaceConfigSlice.actions;
 
 export const workspaceConfigReducer = workspaceConfigSlice.reducer;

@@ -21,6 +21,7 @@ import {
 	initializeFirewallTestData
 } from '../screens/firewall-config/firewall-test-data';
 import {initializeFirewall} from './firewall';
+import {getEntryKey} from '../screens/firewall-config/firewall-data';
 import {
 	applyPersistedFirewall,
 	formatFirewallPersistencePayload
@@ -144,7 +145,7 @@ describe('Firewall Persistence Utilities', () => {
 			);
 		});
 
-		it('should split entry keys into initiator and responder names', () => {
+		it('should split entry keys into initiator and responder names and groups', () => {
 			const result = formatFirewallPersistencePayload(
 				stateWith({
 					firewallZones: [
@@ -155,7 +156,7 @@ describe('Firewall Persistence Utilities', () => {
 							accessMode: 'open',
 							accessModes: openAccessModes,
 							selectedFirewalls: [
-								'initiators::Initiators::dma_dde_0',
+								'initiators::DMA::dma_dde_0',
 								'responders::M55_Itcm::m55_itcm_0'
 							]
 						}
@@ -164,7 +165,7 @@ describe('Firewall Persistence Utilities', () => {
 			);
 
 			expect(result.FirewallZones![0].Initiators).to.deep.equal([
-				'dma_dde_0'
+				{Name: 'dma_dde_0', Group: 'DMA'}
 			]);
 			expect(result.FirewallZones![0].Responders).to.deep.equal([
 				{Name: 'm55_itcm_0', Group: 'M55_Itcm'}
@@ -216,7 +217,7 @@ describe('Firewall Persistence Utilities', () => {
 							selectedFirewalls: [
 								'not-a-key',
 								'unknown::Group::entry',
-								'initiators::Initiators::dma_dde_0'
+								'initiators::DMA::dma_dde_0'
 							]
 						}
 					]
@@ -329,13 +330,13 @@ describe('Firewall Persistence Utilities', () => {
 			expect(result.activeZoneId).to.equal(first.id);
 		});
 
-		it('should rebuild entry keys from names, resolving responder groups', () => {
+		it('should rebuild entry keys from names, resolving initiator and responder groups', () => {
 			const result = applyPersistedFirewall({
 				FirewallStatus: 'enabled',
 				FirewallZones: [
 					{
 						Name: 'Zone 1',
-						Initiators: ['dma_dde_0'],
+						Initiators: ['dma_dde_0', {Name: 'd2d', Group: 'Misc'}],
 						Responders: [
 							'm55_itcm_0',
 							{Name: 'd2d_dd_mem_0', BaseAddress: '0x61000000'},
@@ -349,7 +350,8 @@ describe('Firewall Persistence Utilities', () => {
 			expect(
 				result.firewallZones![0].selectedFirewalls
 			).to.deep.equal([
-				'initiators::Initiators::dma_dde_0',
+				'initiators::DMA::dma_dde_0',
+				'initiators::Misc::d2d',
 				'responders::M55_Itcm::m55_itcm_0',
 				'responders::D2D_Dd_Mem::d2d_dd_mem_0'
 			]);
@@ -369,7 +371,7 @@ describe('Firewall Persistence Utilities', () => {
 
 			expect(
 				result.firewallZones![0].selectedFirewalls
-			).to.deep.equal(['initiators::Initiators::dma_dde_0']);
+			).to.deep.equal(['initiators::DMA::dma_dde_0']);
 		});
 
 		it('should restore the responder name, description and address overrides', () => {
@@ -631,6 +633,25 @@ describe('Firewall Persistence Utilities', () => {
 				result.firewallZones!.map(zone => zone.accessMode)
 			).to.deep.equal(['open', 'blocked', 'restricted']);
 		});
+
+		it('should treat missing access mode fields as not permitted', () => {
+			const result = applyPersistedFirewall({
+				FirewallStatus: 'enabled',
+				FirewallZones: [
+					{
+						Name: 'Zone 1',
+						AccessModes: {SecurePrivileged: true}
+					}
+				]
+			});
+
+			expect(result.firewallZones![0].accessModes).to.deep.equal({
+				nonSecureNonPrivileged: false,
+				nonSecurePrivileged: false,
+				secureNonPrivileged: false,
+				securePrivileged: true
+			});
+		});
 	});
 
 	describe('round trip', () => {
@@ -651,7 +672,7 @@ describe('Firewall Persistence Utilities', () => {
 							securePrivileged: false
 						},
 						selectedFirewalls: [
-							'initiators::Initiators::dma_dde_0',
+							'initiators::DMA::dma_dde_0',
 							'responders::M55_Itcm::m55_itcm_0',
 							'responders::D2D_Dd_Mem::d2d_dd_mem_0'
 						]
@@ -764,7 +785,8 @@ describe('Firewall Persistence Utilities', () => {
 
 	describe('responder names shared across groups', () => {
 		const COLLIDING_FIREWALL: SocFirewall = {
-			Initiators: FIREWALL_TEST_DATA.Initiators,
+			AccessModes: FIREWALL_TEST_DATA.AccessModes,
+			InitiatorGroups: FIREWALL_TEST_DATA.InitiatorGroups,
 			ResponderGroups: [
 				{
 					Name: 'Group_A',
@@ -864,6 +886,471 @@ describe('Firewall Persistence Utilities', () => {
 			expect(
 				restored.firewallZones![0].selectedFirewalls
 			).to.deep.equal(['responders::Group_A::responder_0']);
+		});
+	});
+
+	describe('initiator names shared across groups', () => {
+		const COLLIDING_FIREWALL: SocFirewall = {
+			AccessModes: FIREWALL_TEST_DATA.AccessModes,
+			InitiatorGroups: [
+				{
+					Name: 'Group_A',
+					Description: 'Group A',
+					Initiators: [
+						{
+							Name: 'initiator_0',
+							Description: 'Group A initiator 0',
+							BaseAddress: '0x40000000',
+							SupportedAccessModes: ['ALLOW']
+						}
+					]
+				},
+				{
+					Name: 'Group_B',
+					Description: 'Group B',
+					Initiators: [
+						{
+							Name: 'initiator_0',
+							Description: 'Group B initiator 0',
+							BaseAddress: '0x40001000',
+							SupportedAccessModes: ['S P']
+						}
+					]
+				}
+			],
+			ResponderGroups: FIREWALL_TEST_DATA.ResponderGroups
+		};
+
+		beforeEach(() => {
+			initializeFirewall(COLLIDING_FIREWALL);
+		});
+
+		it('should keep the later group selection across a save and reload', () => {
+			const selectedFirewalls = ['initiators::Group_B::initiator_0'];
+
+			const payload = formatFirewallPersistencePayload(
+				stateWith({
+					firewallZones: [
+						{
+							id: 'zone-1',
+							name: 'Zone 1',
+							description: '',
+							accessMode: 'open',
+							accessModes: openAccessModes,
+							selectedFirewalls
+						}
+					]
+				})
+			);
+
+			expect(payload.FirewallZones![0].Initiators).to.deep.equal([
+				{Name: 'initiator_0', Group: 'Group_B'}
+			]);
+			expect(
+				applyPersistedFirewall(payload).firewallZones![0]
+					.selectedFirewalls
+			).to.deep.equal(selectedFirewalls);
+		});
+
+		it('should keep both selections across a save and reload', () => {
+			const selectedFirewalls = [
+				'initiators::Group_A::initiator_0',
+				'initiators::Group_B::initiator_0'
+			];
+
+			const restored = applyPersistedFirewall(
+				formatFirewallPersistencePayload(
+					stateWith({
+						firewallZones: [
+							{
+								id: 'zone-1',
+								name: 'Zone 1',
+								description: '',
+								accessMode: 'open',
+								accessModes: openAccessModes,
+								selectedFirewalls
+							}
+						]
+					})
+				)
+			);
+
+			expect(
+				restored.firewallZones![0].selectedFirewalls
+			).to.deep.equal(selectedFirewalls);
+		});
+
+		it('should resolve an initiator persisted without a group by name', () => {
+			const restored = applyPersistedFirewall({
+				FirewallStatus: 'enabled',
+				FirewallZones: [
+					{
+						Name: 'Zone 1',
+						Initiators: ['initiator_0'],
+						AccessModes: openAccessModesPersisted
+					}
+				]
+			});
+
+			expect(
+				restored.firewallZones![0].selectedFirewalls
+			).to.deep.equal(['initiators::Group_A::initiator_0']);
+		});
+
+		it('should not resolve an initiator by name when its stored group is no longer defined', () => {
+			const restored = applyPersistedFirewall({
+				FirewallStatus: 'enabled',
+				FirewallZones: [
+					{
+						Name: 'Zone 1',
+						Initiators: [{Name: 'initiator_0', Group: 'Removed'}],
+						AccessModes: openAccessModesPersisted
+					}
+				]
+			});
+
+			const [zone] = restored.firewallZones!;
+
+			expect(zone.selectedFirewalls).to.deep.equal([]);
+			expect(zone.unresolvedInitiators).to.deep.equal([
+				{group: 'Removed', name: 'initiator_0'}
+			]);
+		});
+
+		it('should write an unresolved initiator back after an unrelated edit', () => {
+			const restored = applyPersistedFirewall({
+				FirewallStatus: 'enabled',
+				FirewallZones: [
+					{
+						Name: 'Zone 1',
+						Initiators: [
+							{Name: 'initiator_0', Group: 'Group_A'},
+							{Name: 'initiator_0', Group: 'Removed'}
+						],
+						AccessModes: openAccessModesPersisted
+					}
+				]
+			});
+
+			const resaved = formatFirewallPersistencePayload(
+				stateWith({
+					...restored,
+					firewallZones: restored.firewallZones!.map(zone => ({
+						...zone,
+						description: 'Edited'
+					}))
+				})
+			);
+
+			expect(resaved.FirewallZones![0].Initiators).to.deep.equal([
+				{Name: 'initiator_0', Group: 'Group_A'},
+				{Name: 'initiator_0', Group: 'Removed'}
+			]);
+		});
+	});
+
+	describe('responders in a group the data model no longer defines', () => {
+		const persisted: FirewallConfig = {
+			FirewallStatus: 'enabled',
+			FirewallZones: [
+				{
+					Name: 'Zone 1',
+					Responders: [
+						{
+							Name: 'm55_itcm_0',
+							Group: 'Removed',
+							BaseAddress: '0x61000000'
+						}
+					],
+					AccessModes: openAccessModesPersisted
+				}
+			],
+			ResponderOverrides: [
+				{Name: 'm55_itcm_0', Group: 'Removed', DisplayName: 'Kept'},
+				{Name: 'gone', Group: 'Removed', DisplayName: 'Stale'}
+			]
+		};
+
+		it('should not resolve the responder or its override by name', () => {
+			const restored = applyPersistedFirewall(persisted);
+
+			expect(
+				restored.firewallZones![0].selectedFirewalls
+			).to.deep.equal([]);
+			expect(
+				restored.firewallZones![0].unresolvedResponders
+			).to.deep.equal([
+				{
+					group: 'Removed',
+					name: 'm55_itcm_0',
+					baseAddress: '0x61000000'
+				}
+			]);
+			expect(restored.responderConfigs).to.deep.equal({});
+		});
+
+		it('should write the responder and its override back on save', () => {
+			const resaved = formatFirewallPersistencePayload(
+				stateWith(applyPersistedFirewall(persisted))
+			);
+
+			expect(resaved.FirewallZones![0].Responders).to.deep.equal(
+				persisted.FirewallZones![0].Responders
+			);
+			expect(resaved.ResponderOverrides).to.deep.equal([
+				{Name: 'm55_itcm_0', Group: 'Removed', DisplayName: 'Kept'}
+			]);
+		});
+
+		it('should drop the override once no zone references the responder', () => {
+			const restored = applyPersistedFirewall(persisted);
+			const resaved = formatFirewallPersistencePayload(
+				stateWith({
+					...restored,
+					firewallZones: restored.firewallZones!.map(zone => ({
+						...zone,
+						unresolvedResponders: []
+					}))
+				})
+			);
+
+			expect(resaved.FirewallZones![0].Responders).to.deep.equal([]);
+			expect(resaved.ResponderOverrides).to.deep.equal([]);
+		});
+	});
+
+	describe('name-only overrides of an unresolved responder', () => {
+		const nameOnlyOverride = {
+			Name: 'region_0',
+			DisplayName: 'Kept',
+			AddressStart: '0x61000000'
+		};
+
+		const persistedWith = (
+			responderName: string
+		): FirewallConfig => ({
+			FirewallStatus: 'enabled',
+			FirewallZones: [
+				{
+					Name: 'Zone 1',
+					Responders: [{Name: responderName, Group: 'Removed'}],
+					AccessModes: openAccessModesPersisted
+				}
+			],
+			ResponderOverrides: [nameOnlyOverride]
+		});
+
+		const editZoneDescription = (
+			restored: Partial<FirewallState>
+		): FirewallState =>
+			stateWith({
+				...restored,
+				firewallZones: restored.firewallZones!.map(zone => ({
+					...zone,
+					description: 'Edited'
+				}))
+			});
+
+		it('should keep the override verbatim across a load, edit and save', () => {
+			const resaved = formatFirewallPersistencePayload(
+				editZoneDescription(
+					applyPersistedFirewall(persistedWith('region_0'))
+				)
+			);
+
+			expect(resaved.FirewallZones![0].Responders).to.deep.equal([
+				{Name: 'region_0', Group: 'Removed'}
+			]);
+			expect(resaved.ResponderOverrides).to.deep.equal([
+				nameOnlyOverride
+			]);
+		});
+
+		it('should drop the override once the unresolved responder is removed', () => {
+			const restored = applyPersistedFirewall(
+				persistedWith('region_0')
+			);
+			const resaved = formatFirewallPersistencePayload(
+				stateWith({
+					...restored,
+					firewallZones: restored.firewallZones!.map(zone => ({
+						...zone,
+						unresolvedResponders: []
+					}))
+				})
+			);
+
+			expect(resaved.ResponderOverrides).to.deep.equal([]);
+		});
+
+		it('should not keep an override for a different unresolved responder', () => {
+			const resaved = formatFirewallPersistencePayload(
+				editZoneDescription(
+					applyPersistedFirewall(persistedWith('region_1'))
+				)
+			);
+
+			expect(resaved.ResponderOverrides).to.deep.equal([]);
+		});
+
+		it('should not duplicate a name-only override that still resolves by name', () => {
+			const restored = applyPersistedFirewall({
+				FirewallStatus: 'enabled',
+				FirewallZones: [
+					{
+						Name: 'Zone 1',
+						Responders: [
+							{Name: 'd2d_dd_mem_0', Group: 'Removed'},
+							{Name: 'd2d_dd_mem_0', Group: 'D2D_Dd_Mem'}
+						],
+						AccessModes: openAccessModesPersisted
+					}
+				],
+				ResponderOverrides: [
+					{Name: 'd2d_dd_mem_0', DisplayName: 'Renamed'}
+				]
+			});
+
+			expect(restored.unresolvedResponderOverrides).to.deep.equal([]);
+			expect(
+				formatFirewallPersistencePayload(stateWith(restored))
+					.ResponderOverrides
+			).to.deep.equal([
+				{
+					Name: 'd2d_dd_mem_0',
+					Group: 'D2D_Dd_Mem',
+					DisplayName: 'Renamed'
+				}
+			]);
+		});
+	});
+
+	describe('group names containing the key separator', () => {
+		const SEPARATOR_FIREWALL: SocFirewall = {
+			AccessModes: FIREWALL_TEST_DATA.AccessModes,
+			InitiatorGroups: [
+				{
+					Name: 'DMA::secure',
+					Description: 'Secure DMA',
+					Initiators: [
+						{
+							Name: 'cpu',
+							Description: 'CPU',
+							BaseAddress: '0x40000000',
+							SupportedAccessModes: ['ALLOW']
+						}
+					]
+				},
+				{
+					Name: 'DMA',
+					Description: 'DMA',
+					Initiators: [
+						{
+							Name: 'secure::cpu',
+							Description: 'Secure CPU',
+							BaseAddress: '0x40001000',
+							SupportedAccessModes: ['ALLOW']
+						}
+					]
+				}
+			],
+			ResponderGroups: [
+				{
+					Name: 'Mem::fast',
+					Description: 'Fast memory',
+					Responders: [
+						{
+							Name: 'region_0',
+							Description: 'Region 0',
+							Id: 1,
+							Type: 'ProgrammableRegion'
+						}
+					]
+				}
+			]
+		};
+
+		const SECURE_CPU = getEntryKey(
+			'initiators',
+			'DMA::secure',
+			'cpu'
+		);
+		const CPU_SECURE = getEntryKey(
+			'initiators',
+			'DMA',
+			'secure::cpu'
+		);
+		const FAST_REGION = getEntryKey(
+			'responders',
+			'Mem::fast',
+			'region_0'
+		);
+
+		const zoneWith = (selectedFirewalls: string[]) => ({
+			id: 'zone-1',
+			name: 'Zone 1',
+			description: '',
+			accessMode: 'open' as const,
+			accessModes: openAccessModes,
+			selectedFirewalls
+		});
+
+		beforeEach(() => {
+			initializeFirewall(SEPARATOR_FIREWALL);
+		});
+
+		it('should save the group and name as the data model defines them', () => {
+			const payload = formatFirewallPersistencePayload(
+				stateWith({
+					firewallZones: [zoneWith([SECURE_CPU, FAST_REGION])],
+					responderConfigs: {
+						[FAST_REGION]: {
+							name: 'Renamed',
+							startAddress: '0x61000000'
+						}
+					}
+				})
+			);
+
+			expect(payload.FirewallZones![0].Initiators).to.deep.equal([
+				{Name: 'cpu', Group: 'DMA::secure'}
+			]);
+			expect(payload.FirewallZones![0].Responders).to.deep.equal([
+				{
+					Name: 'region_0',
+					Group: 'Mem::fast',
+					BaseAddress: '0x61000000'
+				}
+			]);
+			expect(payload.ResponderOverrides).to.deep.equal([
+				{
+					Name: 'region_0',
+					Group: 'Mem::fast',
+					DisplayName: 'Renamed',
+					AddressStart: '0x61000000'
+				}
+			]);
+		});
+
+		it('should keep every selection across a save and reload', () => {
+			const selectedFirewalls = [SECURE_CPU, CPU_SECURE, FAST_REGION];
+			const responderConfigs = {[FAST_REGION]: {name: 'Renamed'}};
+
+			const restored = applyPersistedFirewall(
+				formatFirewallPersistencePayload(
+					stateWith({
+						firewallZones: [zoneWith(selectedFirewalls)],
+						responderConfigs
+					})
+				)
+			);
+
+			expect(
+				restored.firewallZones![0].selectedFirewalls
+			).to.deep.equal(selectedFirewalls);
+			expect(restored.responderConfigs).to.deep.equal(
+				responderConfigs
+			);
 		});
 	});
 });

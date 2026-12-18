@@ -25,6 +25,16 @@
 	pointer-events: none;
 	z-index: 9999;
 
+	// Reset user agent [popover] styles, the anchor is shown as a popover
+	right: auto;
+	bottom: auto;
+	margin: 0;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: inherit;
+	overflow: visible;
+
 	.tooltip {
 		position: absolute;
 		display: block;

@@ -157,7 +157,7 @@ export default function RemoteCard({
 							{url}
 						</span>
 					</div>
-					{/* Not reported for disabled custom remotes. */}
+					{/* Absent for a disabled custom remote whose auth wasn't saved. */}
 					{auth && (
 						<div className={styles.auth}>
 							<Tooltip

@@ -137,20 +137,15 @@ function CompatibilityIssueListItemTitle({
 	);
 }
 
-const memoryIssueTranslationKeys: Record<string, string> = {
-	model_storage_memory_overflow: 'memory-overflow',
-	model_storage_flash_overflow: 'flash-overflow',
-	model_storage_ram_overflow: 'ram-overflow'
-};
-
 function getIssueTitle(
 	l10n: TLocaleContext | undefined,
 	issue: CompatibilityIssue
 ): string {
 	if (isMemoryIssue(issue)) {
-		return l10n?.compatibility.memory.issues[
-			memoryIssueTranslationKeys[issue.type]
-		];
+		// l10n keys match the issue types emitted by the cfsai backend;
+		// fall back to the raw type for issues the UI doesn't know yet.
+		const title = l10n?.compatibility.memory.issues[issue.type];
+		return typeof title === 'string' ? title : issue.type;
 	}
 
 	if (isOperatorIssue(issue)) {

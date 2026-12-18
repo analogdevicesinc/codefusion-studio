@@ -43,52 +43,6 @@
 	margin-block-end: 0;
 }
 
-.uninstallModalCheckbox {
-	display: flex;
-	align-items: center;
-	gap: layout.$spacing-3;
-}
-
-.dependentsList {
-	display: grid;
-	grid-template-columns: 1fr auto;
-	column-gap: layout.$spacing-5;
-	row-gap: layout.$spacing-3;
-	align-self: stretch;
-	max-height: 200px;
-	width: 100%;
-	overflow-y: auto;
-	overflow-x: hidden;
-
-	// Override default list styles
-	margin-block-start: 0;
-	margin-block-end: 0;
-	padding-inline-start: 0;
-}
-
-.dependentItem {
-	// display: contents lets the two child spans become direct grid items,
-	// so all names share one column and all versions share another.
-	display: contents;
-}
-
-.dependentItemName,
-.dependentItemVersion {
-	@include fonts.body-b2;
-	color: colors.$description-foreground;
-	align-self: center;
-}
-
-.dependentItemName {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.dependentItemVersion {
-	white-space: nowrap;
-}
-
 .removalSection {
 	display: flex;
 	flex-direction: column;

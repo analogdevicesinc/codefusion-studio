@@ -30,6 +30,7 @@ import type {TNumericBase} from '../../../common/types/errorTypes';
 import type {CfsSocDataModel} from 'cfs-types';
 import {getTypeBasedDefault} from './control-defaults';
 import {formatPeripheralHexValue} from './peripheral';
+import {getCollator} from '@common/utils/collation';
 
 let peripheralDict: Record<
 	string,
@@ -227,6 +228,20 @@ export function getSocPeripheralDictionary() {
 }
 
 /**
+ * Determines whether the Peripheral Allocation screen should be available.
+ *
+ * @returns `true` when the data model defines any peripheral without an `Ai` property.
+ *           This is because when only Ai peripherals are available, we probably only
+ *           defined the peripheral in order to support the Ai Model flow, not really
+ *           peripheral config.
+ */
+export function getIsPeripheralConfigAvailable(): boolean {
+	return socPeripherals.some(
+		peripheral => peripheral.Ai === undefined
+	);
+}
+
+/**
  * Retrieves the list of peripherals that are preallocated to a project.
  * Initializes and caches the list if not already present.
  * @returns A record of preallocated peripherals grouped by project ID
@@ -279,10 +294,7 @@ export function getPeripheralSignals(peripheralName: string) {
 	return peripherals[peripheralName]?.signals ?? {};
 }
 
-const collator = new Intl.Collator(undefined, {
-	numeric: true,
-	sensitivity: 'base'
-});
+const collator = getCollator('natural');
 
 export function isPeripheralConfigurable(
 	peripheral: FormattedPeripheral<FormattedPeripheralSignal>

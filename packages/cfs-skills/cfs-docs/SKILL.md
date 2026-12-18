@@ -64,6 +64,7 @@ Match the user's question to a topic in the following table and read only those 
 | Zephyr build workflow | `references/user-guide/build-and-flash/zephyr.md` |
 | Build troubleshooting | `references/user-guide/build-and-flash/troubleshooting.md` |
 | cfsutil CLI overview | `references/user-guide/cfsutil/index.md` |
+| cfsutil autocomplete (shell tab completion for bash, zsh, PowerShell) | `references/user-guide/cfsutil/autocomplete.md` |
 | cfsutil catalog | `references/user-guide/cfsutil/catalog.md` |
 | cfsutil CFS plugins | `references/user-guide/cfsutil/cfs-plugins.md` |
 | cfsutil convert (TEF trace to `.cfsreport`) | `references/user-guide/cfsutil/convert.md` |
@@ -95,6 +96,7 @@ Match the user's question to a topic in the following table and read only those 
 | Install J-Link drivers | `references/user-guide/debugging/debug-drivers/install-jlink-drivers.md` |
 | Install Olimex drivers | `references/user-guide/debugging/debug-drivers/install-olimex-drivers.md` |
 | Install ICE drivers | `references/user-guide/debugging/debug-drivers/install-ice-drivers.md` |
+| Install CP210x USB to UART drivers / SHARC-FX serial port not listed | `references/user-guide/debugging/debug-drivers/install-cp210x-drivers.md` |
 | Connect hardware / debug hardware setup | `references/user-guide/debugging/connect-hardware.md` |
 | Debug an application (create configs, start debugging) | `references/user-guide/debugging/debug-an-application.md` |
 | Debug interface (breakpoints, call stack, memory, watches) | `references/user-guide/debugging/debug-interface.md` |
@@ -130,8 +132,9 @@ Match the user's question to a topic in the following table and read only those 
 | GDB tutorial | `references/tutorials/gdb-tutorial/index.md` (then sub-files as needed: `references/tutorials/gdb-tutorial/gdb-basics.md`, `references/tutorials/gdb-tutorial/gdb-command-types.md`, `references/tutorials/gdb-tutorial/gdb-commands.md`) |
 | Tutorials overview | `references/tutorials/index.md` |
 | MAX32657 Zephyr tutorial (blinky, low-power mode) | `references/tutorials/max32657-zephyr/index.md` (then sub-files as needed: `references/tutorials/max32657-zephyr/blinky.md`, `references/tutorials/max32657-zephyr/low-power-mode.md`) |
-| Release notes / what's new / changelog | `references/release-notes/index.md`, then the specific version file. Available versions: `references/release-notes/2.4.0.md`, `references/release-notes/2.3.0.md`, `references/release-notes/2.2.1.md`, `references/release-notes/2.2.0.md`, `references/release-notes/2.1.0.md`, `references/release-notes/2.0.2.md`, `references/release-notes/2.0.1.md`, `references/release-notes/2.0.0.md`, `references/release-notes/1.1.0.md`, `references/release-notes/1.0.2.md`, `references/release-notes/1.0.0.md` |
-| Known bugs / errata / workarounds | Read the relevant version's release notes file (for example, `references/release-notes/2.4.0.md`) |
+| Alif Zephyr tutorial for Ensemble E8 and Balletto B1 (getting started, blinky) | `references/tutorials/alif-zephyr/index.md` (then sub-files as needed: `references/tutorials/alif-zephyr/blinky.md`) |
+| Release notes / what's new / changelog | `references/release-notes/index.md`, then the specific version file. Available versions: `references/release-notes/2.5.0.md`, `references/release-notes/2.4.0.md`, `references/release-notes/2.3.0.md`, `references/release-notes/2.2.1.md`, `references/release-notes/2.2.0.md`, `references/release-notes/2.1.0.md`, `references/release-notes/2.0.2.md`, `references/release-notes/2.0.1.md`, `references/release-notes/2.0.0.md`, `references/release-notes/1.1.0.md`, `references/release-notes/1.0.2.md`, `references/release-notes/1.0.0.md` |
+| Known bugs / errata / workarounds | Read the relevant version's release notes file (for example, `references/release-notes/2.5.0.md`) |
 | Glossary / term definitions | `references/glossary.md` |
 | Hardware specs / datasheet links / chip documentation | `references/user-guide/about/supported-processors.md` — each SoC links to its analog.com product page, which links to the datasheet. See also rule 7. |
 
@@ -169,6 +172,7 @@ Match the user's question to a topic in the following table and read only those 
    - Show the command that was run.
    - Summarize the results and any recommended next steps.
    - Otherwise, explain that running commands is unavailable and provide the exact command for the user to run.
+9. **System Planner support varies by processor.** Before giving steps for a System Planner configuration tool (Peripheral Allocation, Pin Config, Clock Config, Memory Allocation, Registers, SRU Config) for a specific SoC, read `references/user-guide/about/supported-processors.md` and check the **Config Tools** column for that SoC. If it is **No**, say that the tool isn't supported for that SoC instead of giving steps. If it is **Partial**, check the table footnote for which tools are available. The Registers view only displays register values; don't suggest it as a way to set them. AI model support is listed separately in the **AI Tools** column.
 
 ## Common user journeys
 

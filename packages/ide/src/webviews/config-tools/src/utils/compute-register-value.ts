@@ -409,6 +409,16 @@ export function computeDefaultValues(
 			continue;
 		}
 
+		// Enum and boolean hints are literal values, not RPN expressions.
+		if (
+			control?.Hint &&
+			(controlType === 'boolean' || controlType === 'enum') &&
+			!inactiveEnumIds.has(control.Hint)
+		) {
+			defaultValueObj[controlValueKey] = control.Hint;
+			continue;
+		}
+
 		defaultValue = undefined;
 
 		// First, try to match using per-enum-ID config entries.

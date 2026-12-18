@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { fileURLToPath } from "node:url";
 import * as util from 'node:util';
+import rootManifest from '../../../package.json' with { type: 'json' };
 
 // This script adds a "resolutions" stanza to the cli package.json
 // so that the monorepo dependencies can be resolved correctly once
@@ -55,6 +56,13 @@ try {
 	}
 }
 
+// oclif pack installs from this manifest in an isolated copy, so root `patch:`
+// resolutions (e.g. the node-fetch redirect fix) must be carried over or the
+// tarball ships the unpatched package. cli-build-check.yml verifies the result.
+const patchResolutions = Object.fromEntries(
+	Object.entries(rootManifest.resolutions ?? {}).filter(([, reference]) => reference.startsWith('patch:'))
+);
+
 // For each workspace package, we create a resolution entry using the file: protocol
 // and a path relative to the tarball workspace directory.
 const resolutions = workspaces.reduce((resolved, { name, location }) => {
@@ -64,7 +72,7 @@ const resolutions = workspaces.reduce((resolved, { name, location }) => {
 		path.relative(tarballWorkspace, path.resolve(workspacesRoot, location))}`;
 		console.log(`\t${name} -> ${resolved[name]}`);
 	return resolved;
-}, {});
+}, patchResolutions);
 
 // Backup the existing package.json
 try {

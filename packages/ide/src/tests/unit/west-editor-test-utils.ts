@@ -16,7 +16,9 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
+import type { SchedulerClock } from "../../zephyr/west-editor/west/refresh-scheduler";
 import type {
+  CommandEnvironment,
   CommandResult,
   RunOptions,
 } from "../../zephyr/west-editor/west/runner";
@@ -48,7 +50,13 @@ export async function createTempDir(prefix: string): Promise<string> {
 }
 
 /** One command a {@link FakeRunner} received. */
-export type RunCall = { command: string; args: string[]; cwd: string };
+export type RunCall = {
+  command: string;
+  args: string[];
+  cwd: string;
+  env?: CommandEnvironment;
+  timeoutMs?: number;
+};
 
 /**
  * Stands in for `CommandRunner`: records each call and answers with
@@ -64,11 +72,61 @@ export class FakeRunner {
   async run(
     command: string,
     args: string[],
-    { cwd }: RunOptions,
+    { cwd, env, timeoutMs }: RunOptions,
   ): Promise<CommandResult> {
-    const call = { command, args, cwd };
+    const call: RunCall = {
+      command,
+      args,
+      cwd,
+      ...(env && { env }),
+      ...(timeoutMs !== undefined && { timeoutMs }),
+    };
     this.calls.push(call);
 
     return { stdout: "", stderr: "", exitCode: 0, ...this.respond(call) };
   }
 }
+
+/** A clock that only moves when told to. */
+export class FakeClock implements SchedulerClock {
+  private time = 0;
+  private nextId = 0;
+  private readonly timers = new Map<number, { at: number; run: () => void }>();
+
+  now = () => this.time;
+
+  setTimeout = (run: () => void, ms: number) => {
+    const id = this.nextId++;
+    this.timers.set(id, { at: this.time + ms, run });
+
+    return id;
+  };
+
+  clearTimeout = (id: unknown) => {
+    this.timers.delete(id as number);
+  };
+
+  /** Moves time forward by `ms`, firing due timers and settling their promises. */
+  async advance(ms: number): Promise<void> {
+    const end = this.time + ms;
+
+    for (;;) {
+      const due = [...this.timers.entries()]
+        .filter(([, timer]) => timer.at <= end)
+        .sort(([, a], [, b]) => a.at - b.at)[0];
+
+      if (!due) break;
+
+      this.timers.delete(due[0]);
+      this.time = due[1].at;
+      due[1].run();
+      await settle();
+    }
+
+    this.time = end;
+    await settle();
+  }
+}
+
+/** Lets pending promise callbacks run. */
+export const settle = () => new Promise((resolve) => setImmediate(resolve));

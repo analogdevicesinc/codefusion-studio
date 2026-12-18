@@ -38,7 +38,6 @@ async function main() {
       path.resolve(__dirname, "suite/*.test.js"),
       "max",
       {
-        useYarn: false,
         installDependencies: false,
       },
       {

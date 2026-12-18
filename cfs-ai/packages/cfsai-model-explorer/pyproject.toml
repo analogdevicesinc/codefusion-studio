@@ -1,6 +1,6 @@
 [project]
 name = "cfsai-model-explorer"
-version = "2.4.0"
+version = "2.5.0"
 description = "Model profiling and compatibility analysis for ADI targets"
 readme = "README.md"
 requires-python = ">=3.11.9"

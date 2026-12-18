@@ -26,6 +26,7 @@ import {
 	getSocPinDictionary
 } from '../../../utils/soc-pins';
 import {pinInConflict} from '../../../utils/pin-error';
+import {useLocaleContext} from '../../../../../common/contexts/LocaleContext';
 
 type PinDetailsProps = Readonly<{
 	targetPins: Array<Pin[] | undefined>;
@@ -38,6 +39,10 @@ export default function SideDetailsView({
 	peripheralPins = {},
 	handleBackClick
 }: PinDetailsProps) {
+	const l10n = useLocaleContext()?.pinConfig as
+		| Record<string, string>
+		| undefined;
+
 	const assignedPins = useAssignedPins();
 
 	const assignedPinsNames = assignedPins.map(
@@ -82,7 +87,7 @@ export default function SideDetailsView({
 							pinArray[0].Name === targetPin.Name) ||
 						pinArray.length === 1;
 
-					if (!shouldRenderPin || !hasSignals) return;
+					if (!shouldRenderPin) return;
 
 					return (
 						<div key={targetPin.Name} className={styles.body}>
@@ -102,7 +107,7 @@ export default function SideDetailsView({
 											data-test='pin:tooltip:conflictMarker'
 										>
 											<div className={styles.notification}>
-												<p>Pin conflict</p>
+												<p>{l10n?.pinConflict ?? 'Pin conflict'}</p>
 												<ConflictIcon />
 											</div>
 										</div>
@@ -110,6 +115,15 @@ export default function SideDetailsView({
 							</div>
 
 							<section id='pin-details-signals-container'>
+								{!hasSignals && (
+									<div
+										data-test='pin-details:reservedLabel'
+										className={styles.reservedPinContainer}
+									>
+										<h5>{l10n?.reservedPin ?? 'Reserved pin'}:</h5>
+										{targetPin.Description}
+									</div>
+								)}
 								{targetPin.Signals?.map(signal => {
 									const signalPins =
 										peripheralPins[

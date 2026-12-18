@@ -1,0 +1,38 @@
+{
+	"name": "Complex Tool V2",
+	"description": "A v2.0 tool with both env and variables",
+	"id": "complex.v2",
+	"vendor": "ADI",
+	"version": "2.3.0",
+	"schemaVersion": "2.0",
+	"license": "LICENSE.txt",
+	"env": [
+		{
+			"name": "PATH",
+			"value": "bin",
+			"relativePath": true,
+			"append": true
+		},
+		{
+			"name": "LIB_PATH",
+			"value": "lib",
+			"relativePath": true,
+			"append": true
+		}
+	],
+	"variables": {
+		"compilerPath": {
+			"value": "bin/arm-none-eabi-gcc",
+			"relativePath": true
+		},
+		"debuggerPath": {
+			"value": "bin/arm-none-eabi-gdb",
+			"relativePath": true
+		},
+		"version": "2.3.0",
+		"binaryPath": {
+			"value": "bin",
+			"relativePath": true
+		}
+	}
+}

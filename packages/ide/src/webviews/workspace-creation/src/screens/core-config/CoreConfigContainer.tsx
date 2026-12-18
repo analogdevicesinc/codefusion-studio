@@ -42,7 +42,9 @@ import {
 } from '../../state/slices/workspace-config/workspace-config.reducer';
 
 import styles from './CoreConfigContainer.module.scss';
-import {fetchPluginProperties} from '../../utils/api';
+import {HOST_EXTENSION} from 'vscode-messenger-common';
+import {messenger} from '@common/contexts/MessengerContext';
+import {getPluginPropertiesRequest} from '@constants/messages/workspace-creation-messages';
 import {findPluginInfo} from '../../utils/workspace-config';
 import WorkspaceEmptyPlugins from '../../components/workspace-empty-plugins/WorkspaceEmptyPlugins';
 
@@ -79,13 +81,22 @@ function CoreConfigContainer({
 
 	const propertiesPromise = useMemo(async () => {
 		if (selectedPluginInfo) {
-			return fetchPluginProperties(selectedPluginInfo, {
-				soc: selectedSocId,
-				coreId: core.coreId,
-				boardId,
-				packageId,
-				secure: core.Secure
-			});
+			return messenger
+				.sendRequest(getPluginPropertiesRequest, HOST_EXTENSION, {
+					pluginInfo: selectedPluginInfo,
+					scope: 'project',
+					context: {
+						soc: selectedSocId,
+						coreId: core.coreId,
+						boardId,
+						packageId,
+						secure: core.Secure
+					}
+				})
+				.catch(error => {
+					console.error(error);
+					throw error;
+				});
 		}
 
 		return [];
@@ -208,9 +219,11 @@ function CoreConfigContainer({
 						socName={selectedSocId}
 					/>
 				)}
-				<Suspense fallback={<ProgressRing />}>
+				<Suspense
+					key={`${coreId}|${selectedPluginInfo?.pluginId}|${selectedPluginInfo?.pluginVersion}`}
+					fallback={<ProgressRing />}
+				>
 					<PluginProperties
-						key={`${coreId}|${selectedPluginInfo?.pluginId}`}
 						coreId={coreId ?? ''}
 						propertiesPromise={propertiesPromise}
 						pluginInfo={selectedPluginInfo}

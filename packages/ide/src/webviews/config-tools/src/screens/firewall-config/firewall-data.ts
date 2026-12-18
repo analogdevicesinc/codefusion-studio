@@ -15,19 +15,26 @@
 
 import type {
 	FirewallZone,
-	FirewallZoneAccessModeId,
 	ResponderConfig,
 	ResponderConfigTarget
 } from '../../types/firewall';
 import type {
 	SocFirewallInitiator,
+	SocFirewallInitiatorGroup,
 	SocFirewallResponderGroup
 } from 'cfs-types';
 import {
 	formatSocAddress,
-	getSocFirewallInitiators,
+	getSocFirewallInitiatorGroups,
 	getSocFirewallResponderGroups
 } from '../../utils/firewall';
+import {getCollator} from '@common/utils/collation';
+import {
+	FIREWALL_ZONE_ACCESS_MODE_DATA_MODEL_IDS,
+	FIREWALL_ZONE_ACCESS_MODE_IDS
+} from './firewall-zones/constants';
+
+const collator = getCollator('natural');
 
 export type FirewallChild = {
 	name: string;
@@ -37,6 +44,8 @@ export type FirewallChild = {
 	endAddress?: string;
 	id?: number;
 	type?: string;
+	/** Ids of the firewall `AccessModes` an initiator supports. */
+	supportedAccessModes?: string[];
 };
 
 export type FirewallNode = {
@@ -48,25 +57,58 @@ export type FirewallNode = {
 export type FirewallColumn = 'initiators' | 'responders';
 
 /**
- * The supported access modes shown as badges for an initiator, paired with
- * the zone access mode they map to so a badge can reflect its checked state.
+ * Formats a data-model access mode id for an initiator badge, so `NS NP`
+ * reads as `NS, NP`.
+ *
+ * @param id - The firewall `AccessModes` id.
+ * @returns The badge label.
  */
-export const SUPPORTED_MODES: ReadonlyArray<{
-	id: FirewallZoneAccessModeId;
-	label: string;
-}> = [
-	{id: 'nonSecureNonPrivileged', label: 'NS, NP'},
-	{id: 'nonSecurePrivileged', label: 'NS, P'},
-	{id: 'secureNonPrivileged', label: 'S, NP'},
-	{id: 'securePrivileged', label: 'S, P'}
-];
+export const formatAccessModeBadgeLabel = (id: string): string =>
+	id.trim().split(/\s+/).join(', ');
 
-export const SUPPORTED_MODE_LABELS = SUPPORTED_MODES.map(
-	mode => mode.label
-);
+const ALLOW_ACCESS_MODE_ID = 'ALLOW';
 
 /**
- * Builds a stable, unique key for a selectable child entry.
+ * Resolves the access mode ids shown as badges for an initiator. An `ALLOW`
+ * initiator is not restricted by security or privilege, so it is shown with
+ * every zone permission rather than a separate `ALLOW` badge.
+ *
+ * @param supportedAccessModes - The initiator's `SupportedAccessModes`.
+ * @returns The access mode ids to render, without duplicates.
+ */
+export const getInitiatorBadgeModeIds = (
+	supportedAccessModes: readonly string[]
+): string[] => [
+	...new Set(
+		supportedAccessModes.flatMap(id =>
+			id === ALLOW_ACCESS_MODE_ID
+				? FIREWALL_ZONE_ACCESS_MODE_IDS.map(
+						zoneId => FIREWALL_ZONE_ACCESS_MODE_DATA_MODEL_IDS[zoneId]
+					)
+				: [id]
+		)
+	)
+];
+
+const ENTRY_KEY_SEPARATOR = '::';
+
+/**
+ * Escapes the characters that would make an entry key ambiguous. The data
+ * model allows `:` in group and entry names, so a raw `::` could otherwise be
+ * read as a separator.
+ */
+const encodeEntryKeyPart = (value: string): string =>
+	value.replace(/[%:]/g, char => (char === '%' ? '%25' : '%3A'));
+
+const decodeEntryKeyPart = (value: string): string =>
+	value.replace(/%(25|3A)/g, (_, code: string) =>
+		code === '25' ? '%' : ':'
+	);
+
+/**
+ * Builds a stable, unique key for a selectable child entry. The parent and
+ * child are escaped, so names containing `::` cannot collide; names without
+ * `%` or `:` appear unchanged.
  *
  * @param column - The active column the entry belongs to.
  * @param parent - The parent group name.
@@ -77,7 +119,50 @@ export const getEntryKey = (
 	column: FirewallColumn,
 	parent: string,
 	child: string
-): string => `${column}::${parent}::${child}`;
+): string =>
+	[
+		column,
+		encodeEntryKeyPart(parent),
+		encodeEntryKeyPart(child)
+	].join(ENTRY_KEY_SEPARATOR);
+
+/** The parts of an entry key, see {@link getEntryKey}. */
+export type ParsedEntryKey = {
+	column: FirewallColumn;
+	parent: string;
+	child: string;
+};
+
+/**
+ * Splits an entry key (`column::parent::child`, see {@link getEntryKey}) back
+ * into its unescaped parts.
+ *
+ * @param key - The entry key to parse.
+ * @returns The parsed parts, or `undefined` when the key is malformed.
+ */
+export function parseEntryKey(
+	key: string
+): ParsedEntryKey | undefined {
+	const parts = key.split(ENTRY_KEY_SEPARATOR);
+
+	if (parts.length !== 3) return undefined;
+
+	const [column, parent, child] = parts;
+
+	if (
+		(column !== 'initiators' && column !== 'responders') ||
+		!parent ||
+		!child
+	) {
+		return undefined;
+	}
+
+	return {
+		column,
+		parent: decodeEntryKeyPart(parent),
+		child: decodeEntryKeyPart(child)
+	};
+}
 
 /**
  * The responder `type` value that identifies a programmable memory region.
@@ -86,20 +171,24 @@ export const getEntryKey = (
  */
 const MEMORY_REGION_RESPONDER_TYPE = 'ProgrammableRegion';
 
-/**
- * The parent name every initiator entry key is built with. The data model
- * defines initiators as a flat list, so they share a single group. This is an
- * identity used in persisted entry keys, not a display label.
- */
-export const INITIATOR_GROUP_NAME = 'Initiators';
-
 function toInitiatorChild(
 	initiator: SocFirewallInitiator
 ): FirewallChild {
 	return {
 		name: initiator.Name,
 		description: initiator.Description,
-		baseAddress: formatSocAddress(initiator.BaseAddress)
+		baseAddress: formatSocAddress(initiator.BaseAddress),
+		supportedAccessModes: initiator.SupportedAccessModes ?? []
+	};
+}
+
+function toInitiatorNode(
+	group: SocFirewallInitiatorGroup
+): FirewallNode {
+	return {
+		name: group.Name,
+		description: group.Description,
+		children: group.Initiators.map(toInitiatorChild)
 	};
 }
 
@@ -120,37 +209,50 @@ function toResponderNode(
 	};
 }
 
+/**
+ * Sorts firewall nodes and their children alphabetically by name, using
+ * natural ordering so `DMA2` precedes `DMA10`.
+ *
+ * @param nodes - The firewall nodes to sort.
+ * @returns New sorted nodes; the input is not mutated.
+ */
+export const sortFirewallNodes = (
+	nodes: FirewallNode[]
+): FirewallNode[] =>
+	nodes
+		.map(node => ({
+			...node,
+			children: [...node.children].sort((a, b) =>
+				collator.compare(a.name, b.name)
+			)
+		}))
+		.sort((a, b) => collator.compare(a.name, b.name));
+
 // The mapped nodes are cached against the data model arrays they were built
 // from so repeated renders reuse the same object identities.
 let initiatorCache:
-	| {source: SocFirewallInitiator[]; nodes: FirewallNode[]}
+	| {source: SocFirewallInitiatorGroup[]; nodes: FirewallNode[]}
 	| undefined;
 let responderCache:
 	| {source: SocFirewallResponderGroup[]; nodes: FirewallNode[]}
 	| undefined;
+let sortedInitiatorCache:
+	| {source: FirewallNode[]; nodes: FirewallNode[]}
+	| undefined;
+let sortedResponderCache:
+	| {source: FirewallNode[]; nodes: FirewallNode[]}
+	| undefined;
 
 /**
- * Builds the initiator column from the SoC data model. The data model has no
- * initiator grouping, so they are returned as a single group.
+ * Builds the initiator column from the SoC data model initiator groups.
  *
  * @returns The initiator nodes, or an empty array when the SoC defines none.
  */
 export const getFirewallInitiators = (): FirewallNode[] => {
-	const source = getSocFirewallInitiators();
+	const source = getSocFirewallInitiatorGroups();
 
 	if (initiatorCache?.source !== source) {
-		initiatorCache = {
-			source,
-			nodes:
-				source.length > 0
-					? [
-							{
-								name: INITIATOR_GROUP_NAME,
-								children: source.map(toInitiatorChild)
-							}
-						]
-					: []
-		};
+		initiatorCache = {source, nodes: source.map(toInitiatorNode)};
 	}
 
 	return initiatorCache.nodes;
@@ -169,6 +271,40 @@ export const getFirewallResponders = (): FirewallNode[] => {
 	}
 
 	return responderCache.nodes;
+};
+
+/**
+ * Returns the initiator column sorted alphabetically for display. Lookups
+ * should keep using {@link getFirewallInitiators}, which preserves
+ * data-model order.
+ *
+ * @returns The alphabetically sorted initiator nodes.
+ */
+export const getSortedFirewallInitiators = (): FirewallNode[] => {
+	const source = getFirewallInitiators();
+
+	if (sortedInitiatorCache?.source !== source) {
+		sortedInitiatorCache = {source, nodes: sortFirewallNodes(source)};
+	}
+
+	return sortedInitiatorCache.nodes;
+};
+
+/**
+ * Returns the responder column sorted alphabetically for display. Lookups
+ * and defaults should keep using {@link getFirewallResponders}, which
+ * preserves data-model order.
+ *
+ * @returns The alphabetically sorted responder nodes.
+ */
+export const getSortedFirewallResponders = (): FirewallNode[] => {
+	const source = getFirewallResponders();
+
+	if (sortedResponderCache?.source !== source) {
+		sortedResponderCache = {source, nodes: sortFirewallNodes(source)};
+	}
+
+	return sortedResponderCache.nodes;
 };
 
 /**
@@ -202,6 +338,36 @@ export const findResponderGroupName = (
 	)?.name;
 
 /**
+ * Looks up an initiator child entry by its parent group and child name.
+ *
+ * @param parent - The initiator's parent group name.
+ * @param child - The initiator child entry name.
+ * @returns The matching initiator child, or `undefined` when not found.
+ */
+export const findInitiatorChild = (
+	parent: string,
+	child: string
+): FirewallChild | undefined =>
+	getFirewallInitiators()
+		.find(node => node.name === parent)
+		?.children.find(entry => entry.name === child);
+
+/**
+ * Resolves the group an initiator belongs to, by first match. An initiator
+ * name is only unique within its group, so this is a fallback for a reference
+ * that carries no group of its own.
+ *
+ * @param child - The initiator child entry name.
+ * @returns The parent group name, or `undefined` when no group defines it.
+ */
+export const findInitiatorGroupName = (
+	child: string
+): string | undefined =>
+	getFirewallInitiators().find(node =>
+		node.children.some(entry => entry.name === child)
+	)?.name;
+
+/**
  * Determines whether a responder is a programmable memory region, which enables
  * editing in the responder configuration sidebar.
  *
@@ -219,7 +385,10 @@ export const isMemoryRegionResponder = (
 /**
  * Builds the responder configuration panel subtitle in upper-case
  * `TYPE · PARENT` form, falling back to just the parent name when the
- * responder has no `type`.
+ * responder has no `type`. Programmable regions use `TYPE · RESPONDER` form
+ * instead, as their group name is generic and their title is user-editable.
+ * PascalCase types are split into words so `ProgrammableRegion` reads as
+ * `PROGRAMMABLE REGION`.
  *
  * @param parent - The responder's parent group name.
  * @param child - The responder child entry name.
@@ -229,9 +398,17 @@ export const getResponderSubtitle = (
 	parent: string,
 	child: string
 ): string => {
-	const type = findResponderChild(parent, child)?.type;
+	const rawType = findResponderChild(parent, child)?.type;
 
-	return (type ? `${type} · ${parent}` : parent).toUpperCase();
+	if (!rawType) {
+		return parent.toUpperCase();
+	}
+
+	const type = rawType.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+	const context =
+		rawType === MEMORY_REGION_RESPONDER_TYPE ? child : parent;
+
+	return `${type} · ${context}`.toUpperCase();
 };
 
 /**
@@ -388,16 +565,14 @@ export function groupEntriesByParent(
 	const groups = new Map<string, string[]>();
 
 	entries.forEach(key => {
-		const [entryColumn, parent, child] = key.split('::');
+		const parsed = parseEntryKey(key);
 
-		if (entryColumn !== column || !parent || !child) return;
+		if (parsed?.column !== column) return;
 
-		groups.set(parent, [...(groups.get(parent) ?? []), child]);
-	});
-
-	const collator = new Intl.Collator(undefined, {
-		numeric: true,
-		sensitivity: 'base'
+		groups.set(parsed.parent, [
+			...(groups.get(parsed.parent) ?? []),
+			parsed.child
+		]);
 	});
 
 	return Array.from(groups, ([parent, children]) => ({

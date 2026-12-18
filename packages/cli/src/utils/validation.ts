@@ -14,11 +14,12 @@
  */
 
 import {Config} from '@oclif/core';
-import {type CfsPluginInfo} from 'cfs-types';
+import type {CfsPluginInfo} from 'cfs-types';
 import fs from 'node:fs';
 
 import {getSocCatalog} from '../utils/catalog-manager.js';
 import {checkIfFileExists, findSocByName} from './utils.js';
+import {findSupportedSoc} from 'cfs-lib';
 
 export async function validateSoC(
   flags: {
@@ -104,28 +105,13 @@ export function isTemplateValid(
     core?: string;
   }
 ): boolean {
-  return (plugin.supportedSocs ?? []).some(
-    (supportedSoc) =>
-      supportedSoc.name.toLowerCase() === flags.soc?.toLowerCase() &&
-      (supportedSoc.cores && flags.core
-        ? supportedSoc.cores.some(
-            (core) => core.toLowerCase() === flags.core?.toLowerCase()
-          )
-        : true) &&
-      (flags.board
-        ? !supportedSoc.board ||
-          supportedSoc.board.toLowerCase() ===
-            flags.board.toLowerCase()
-        : true) &&
-      (flags.package
-        ? supportedSoc.package.toLowerCase() ===
-            flags.package?.toLowerCase() ||
-          // Backwards compatibility: MAX32675C plugins declaring
-          // TQFN match a requested package of LGA.
-          (supportedSoc.name.toLowerCase() === 'max32675c' &&
-            supportedSoc.package.toLowerCase() === 'tqfn' &&
-            flags.package.toLowerCase() === 'lga')
-        : true)
+  return (
+    findSupportedSoc(plugin, {
+      name: flags.soc ?? '',
+      board: flags.board,
+      package: flags.package,
+      core: flags.core
+    }) !== undefined
   );
 }
 
